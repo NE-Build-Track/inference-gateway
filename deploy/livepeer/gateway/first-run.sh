@@ -8,7 +8,8 @@ cd "$(dirname "$0")"
 AMOUNT_USD="${1:?Usage: deploy/livepeer/gateway/first-run.sh AMOUNT_USD (creates a funded grant)}"
 ENV_FILE=.env
 [ -f "$ENV_FILE" ] || { echo "copy .env.example to .env first" >&2; exit 1; }
-if grep -qE '^GATEWAY_TENANT_ID=.+' "$ENV_FILE"; then
+# A value, not the example's trailing comment: the untouched line is "GATEWAY_TENANT_ID=   # ...".
+if grep -qE '^GATEWAY_TENANT_ID=[^[:space:]#]' "$ENV_FILE"; then
   echo "GATEWAY_TENANT_ID is already set in $ENV_FILE; refusing to create another grant" >&2
   exit 1
 fi
