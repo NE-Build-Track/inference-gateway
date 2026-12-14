@@ -46,7 +46,7 @@ class LivepeerNativeBackend:
         self.approvals = approvals
         self.actor = ActorContext(
             actor_id=settings.actor_id,
-            application_id=settings.application_id,
+            tenant_id=settings.tenant_id,
             permissions=frozenset({"discover", "jobs.run", "jobs.read", "costs.read"}),
         )
 

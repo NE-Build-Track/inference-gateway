@@ -2,7 +2,7 @@ import json
 from dataclasses import replace
 
 import pytest
-from contract_helpers import approval, contract
+from contract_helpers import allot, approval, contract
 from contract_helpers import envelope as runner_envelope
 from livepeer_builder import JobRequest, NoCapacity
 from livepeer_builder.services.discovery import MostCapacityFirst
@@ -504,12 +504,10 @@ async def test_native_selection_embeds_in_real_engine_before_transport(status):
         runners=[wrong, right],
         decorate=decorate,
         supply=EngineSupply(transport=transport, selection=policy),
-        allocation_mode="per_application",
-        shared_payment_key="fixture",
-        shared_allocation_id="fixture",
     ) as engine:
+        await allot(engine, "a")
         actor = ActorContext(
-            actor_id="a", application_id="app", permissions=frozenset({"jobs.run", "jobs.read"})
+            actor_id="a", tenant_id="default", permissions=frozenset({"jobs.run", "jobs.read"})
         )
         stream = await engine.jobs.streaming.stream(
             actor,

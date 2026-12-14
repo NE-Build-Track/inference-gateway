@@ -70,7 +70,7 @@ class LivepeerBackend:
         self._routes = settings.routes
         self._actor = ActorContext(
             actor_id=settings.actor_id,
-            application_id=settings.application_id,
+            tenant_id=settings.tenant_id,
             permissions=frozenset({"discover", "jobs.run", "jobs.read", "costs.read"}),
         )
         self.accounting = LivepeerAccounting(engine, self._actor)

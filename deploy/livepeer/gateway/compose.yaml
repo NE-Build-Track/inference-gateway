@@ -82,8 +82,9 @@ services:
       # The embedded engine owns paid jobs; discovery supplies runner inventory.
       GATEWAY_BACKEND: ${GATEWAY_BACKEND:-livepeer}
       GATEWAY_ACCOUNTING_DB: ${GATEWAY_ACCOUNTING_DB:-/data/gateway.db}
-      GATEWAY_APPLICATION_ID: ${GATEWAY_APPLICATION_ID:-endpoint-gateway}
+      # One engine actor runs every job, allotted from the grant whose id is the tenant's id.
       GATEWAY_ACTOR_ID: ${GATEWAY_ACTOR_ID:-shared-application}
+      # GATEWAY_TENANT_ID and GATEWAY_ALLOTMENT_USD come from .env, where first-run.sh writes them.
       # The envelope model name runners publish; the route serves the `chat` capability.
       GATEWAY_MODEL_NAME: ${GATEWAY_MODEL_NAME:-qwen3.8-27b}
       GATEWAY_APPROVED_ORCHESTRATORS: ${GATEWAY_APPROVED_ORCHESTRATORS:-}

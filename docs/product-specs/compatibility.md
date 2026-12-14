@@ -127,5 +127,5 @@ and generation controls; the gateway owns auth, admission, transport and usage a
 Native request bodies must match their endpoint's request schema in the pinned registry, and native
 answers succeed only by the entry's success rule. See the [native contract](native-inference.md) for
 configuration, constraints and remaining live acceptance, and the [System One contract](system-one.md)
-for decision models. Dependencies pin Builder Core `releases/m3`; Node, Clearinghouse Batteries
-and the Python SDK come from `livepeer/` `main`.
+for decision models. Dependencies pin Builder Core `releases/m4`, which takes the Python SDK from PyPI; Node and
+Clearinghouse Batteries come from `livepeer/` `main`.

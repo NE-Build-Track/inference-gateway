@@ -99,16 +99,18 @@ def engine_env(monkeypatch, tmp_path, node_discovery):
 
     for name, value in {
         "LPB_DATABASE_URL": f"sqlite+aiosqlite:///{tmp_path}/engine.db",
-        "LPB_ALLOCATION_MODE": "per_application",
         "LPB_SIGNER_URL": "http://signer.test:8937",
         "LPB_BATTERIES_URL": "http://batteries.test:8081",
         "LPB_BATTERIES_TOKEN": "fixture-token",
-        "LPB_SHARED_PAYMENT_KEY": "fixture-payment-key",
-        "LPB_SHARED_ALLOCATION_ID": "fixture-allocation",
         "LPB_SECRET_KEY": Fernet.generate_key().decode(),
         "LPB_DISCOVERY_URL": f"{node_discovery}/discovery",
     }.items():
         monkeypatch.setenv(name, value)
+
+    async def allotted(engine, settings):
+        """No Batteries is served here; test_livepeer_runtime covers the allotment itself."""
+
+    monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
     return node_discovery
 
 
@@ -125,6 +127,7 @@ async def test_gateway_reads_node_discovery_and_admits_by_envelope_identity(
     settings = LivepeerSettings(
         routes=(ModelRoute(name="vision-model", capability="chat", mode="native"),),
         approved_orchestrators=(base,) if allowlisted else (),
+        allotment_usd=Decimal(5),
     )
     runner_policy = policy(approval(base, "vision-runner", "vision-model", revision=REVISION))
     engine = await build_engine(settings, runner_policy)

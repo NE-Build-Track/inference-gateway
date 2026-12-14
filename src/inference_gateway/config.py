@@ -3,6 +3,7 @@
 import math
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -70,8 +71,12 @@ class ModelRoute(BaseModel):
 
 class LivepeerSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
-    application_id: str = Field(default="endpoint-gateway", min_length=1)
+    # The engine tenant the gateway's actor belongs to: the id of the grant that pays for it.
+    tenant_id: str = Field(default="default", min_length=1)
+    # The one engine actor every job runs as; gateway users are attributed in the gateway's ledger.
     actor_id: str = Field(default="shared-application", min_length=1)
+    # What the live composition root allots to that actor from the grant when it has no allocation.
+    allotment_usd: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=6)
     routes: tuple[ModelRoute, ...] = (ModelRoute(name="qwen3.8-27b"),)
     approved_orchestrators: tuple[str, ...] = ()
     # A JSON array of approvals with their conformance reports, re-read when it changes.

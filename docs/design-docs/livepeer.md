@@ -6,11 +6,11 @@ serve the configured Livepeer model; an Anthropic interface does not imply that 
 [Native routes](../product-specs/native-inference.md), including System One, forward the original
 request instead. The rest of this page describes validated routes unless it says otherwise.
 
-Builder Core is pinned to its hardened `releases/m4`, `719378fef583a70f2321f0de5dcf8553df978667`: the M3
-release `v0.2.0` plus the hardening tickets #112 to #115. It includes the native HTTP merge `2134e29`. Since M3 a job that never reached a runner,
-such as one whose payment the signer refused, is dispatched again by a repeat of its request id
-(Core D57); both jobs carry the id, and accounting reads the newer one. Core pins the Python gateway SDK to upstream `2017a80`,
-recorded in `uv.lock`; no fork is pinned.
+Builder Core is pinned to `releases/m4` at `c180610f8ca7d3bfbe6ff21b97c874b8e767dcfa` (14 December
+2026). It includes the native HTTP merge `2134e29`. A job that never reached a runner, such as one
+whose payment the signer refused, is dispatched again by a repeat of its request id (Core D57); both
+jobs carry the id, and accounting reads the newer one. Core takes the Python gateway SDK from PyPI
+as `livepeer-gateway`, recorded in `uv.lock`; no fork is pinned.
 Only the backend and application composition import Livepeer packages.
 
 ## Configuration and ownership
@@ -20,10 +20,23 @@ loads settings at startup, creates the engine, validates streaming capability, s
 it, and closes it through FastAPI lifespan. Startup failure also closes acquired resources.
 An explicitly injected backend is borrowed; its creator remains responsible for its engine.
 
-The deployed engine requires `LPB_ALLOCATION_MODE=per_application`, `LPB_SIGNER_URL` (payments only),
-`LPB_DISCOVERY_URL` (runners, from livepeer/node's `livepeer-discovery`, builder-core D63; the signer
-is not a discovery source), `LPB_BATTERIES_URL`, `LPB_BATTERIES_TOKEN`, `LPB_SHARED_PAYMENT_KEY`,
-`LPB_SHARED_ALLOCATION_ID`, and `LPB_SECRET_KEY`. Settings errors omit secret values.
+The deployed engine requires `LPB_SIGNER_URL` (payments only), `LPB_DISCOVERY_URL` (runners, from
+livepeer/node's `livepeer-discovery`, builder-core D63; the signer is not a discovery source),
+`LPB_BATTERIES_URL`, `LPB_BATTERIES_TOKEN` and `LPB_SECRET_KEY`, with `LPB_ROLE` unset or `both`.
+The gateway refuses the `work` role, which pays through a payment clearinghouse, until it has been
+run against one. Settings errors omit secret values.
+
+Builder Core pays each actor from its own allocation and has no shared key (its D82).
+`LPB_ALLOCATION_MODE`, `LPB_SHARED_PAYMENT_KEY` and `LPB_SHARED_ALLOCATION_ID` are no longer read. The
+gateway runs every job as one engine actor, `GATEWAY_ACTOR_ID`, in the tenant `GATEWAY_TENANT_ID`. A
+tenant's id is the id of its Batteries grant (Core D83). At startup, before the engine starts, the
+gateway allots that actor `GATEWAY_ALLOTMENT_USD` from the grant, as an in-process tenant admin; the
+engine keeps the payment key in its encrypted secret store, and no setting holds one. The amount is
+part of the command's reference, so a restart is answered from the engine's own record without
+reaching Batteries, and a changed amount finds the actor already allotted. Neither moves money
+again. A failed allotment stops the engine and the gateway doesn't start; the error names the
+settings to check and no value. Topping up or revoking the allocation has no gateway command yet.
+
 `LPB_MAX_PAID_ATTEMPTS` (default 2, Compose sets it explicitly) bounds the paid attempts a job may
 fail over from; `1` turns paid failover off and keeps unpaid failover.
 The engine database must be durable; in-memory database URLs are rejected by the live
@@ -33,8 +46,9 @@ process per database and keep the database volume across restarts.
 | Gateway setting | Default | Meaning |
 | --- | --- | --- |
 | `GATEWAY_BACKEND` | `fake` locally; `livepeer` in Compose | Explicit backend selection; no silent fallback |
-| `GATEWAY_APPLICATION_ID` | `endpoint-gateway` | Server-controlled engine application identity |
-| `GATEWAY_ACTOR_ID` | `shared-application` | One server-controlled backend actor; gateway users are attributed in its own ledger |
+| `GATEWAY_TENANT_ID` | `default` | The engine tenant: the id of the grant that pays for the gateway. A deployment must set it |
+| `GATEWAY_ACTOR_ID` | `shared-application` | The one server-controlled engine actor every job runs as; gateway users are attributed in its own ledger |
+| `GATEWAY_ALLOTMENT_USD` | Unset | Required: what the gateway allots to the actor from the grant when it has no allocation |
 | `GATEWAY_MODEL_NAME` | `qwen3.8-27b` | Model name clients send, and the envelope's `model.name`; the route serves `chat` |
 | `GATEWAY_MODEL_ROUTES` | Unset | JSON route array overriding the single-model settings |
 | `GATEWAY_APPROVALS_FILE` | Unset | JSON approvals with conformance reports, re-read when it changes; unset admits no native traffic or private runner |
@@ -147,7 +161,7 @@ After validating its identity and JSON-object arguments, the adapter maps it to 
 
 Registry mode persists measured usage before settlement/reporting awaits and retries failed
 accounting reports through the [accounting workflow](accounting.md). It still uses one upstream
-application allocation. No accounting retry dispatches a new job.
+allocation, the gateway actor's. No accounting retry dispatches a new job.
 
 
 ## Extended capability status

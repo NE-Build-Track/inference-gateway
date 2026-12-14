@@ -13,7 +13,7 @@ import httpx
 import httpx2
 import pytest
 from anthropic import AsyncAnthropic
-from contract_helpers import approval, contract, policy
+from contract_helpers import allot, approval, contract, policy
 from contract_helpers import envelope as runner_envelope
 from livepeer_builder.testing import FakeEngine, Reply, runner
 from openai import AsyncOpenAI
@@ -611,10 +611,8 @@ async def test_real_engine_selects_pays_and_records_a_decision():
     async with make_engine(
         runners=[chat_runner, decision_runner],
         supply=EngineSupply(transport=transport, selection=selection),
-        allocation_mode="per_application",
-        shared_payment_key="fixture",
-        shared_allocation_id="fixture",
     ) as engine:
+        await allot(engine)
         options = LivepeerSettings(
             routes=(ModelRoute(name="clef", capability="decision", mode="native"),),
         )
@@ -637,7 +635,7 @@ async def test_real_engine_selects_pays_and_records_a_decision():
         assert (usage[0].input_tokens, usage[0].output_tokens) == (160, 0)
         assert len(transport.calls) == 1 and transport.calls[0][0] == decision_runner.url
         actor = ActorContext(
-            actor_id=options.actor_id, application_id=options.application_id,
+            actor_id=options.actor_id, tenant_id=options.tenant_id,
             permissions=frozenset({"jobs.read"}),
         )  # fmt: skip
         job = await engine.jobs.get(actor, UUID(jobs[0]))

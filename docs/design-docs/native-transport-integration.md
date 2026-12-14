@@ -25,7 +25,7 @@ still goes through Builder Core; no separate HTTP client bypasses payment/sessio
 
 ## Dependency review chain
 
-The gateway pins Builder Core's hardened `releases/m4` (`719378f`: the M3 release `v0.2.0` plus its hardening tickets), which includes `2134e29`, the merge of
+The gateway pins Builder Core's `releases/m4` at `c180610` (14 December 2026), which includes `2134e29`, the merge of
 [Builder Core PR #55](https://github.com/NE-Build-Track/livepeer-builder-core/pull/55) into
 `releases/m3` (28 October). Core sends the paid runner request itself (its D53), so native
 transport lives in Core: bounded raw bodies, content type, validated headers, operation identity,

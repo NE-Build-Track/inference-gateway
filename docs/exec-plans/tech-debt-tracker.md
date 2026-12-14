@@ -53,7 +53,7 @@ load/concurrency acceptance must address this. Four paid calls reconciled expect
 costs; winning-ticket chain finality remains separately observable in the retained paid node.
 
 Builder Core M3 upgrade: done on 29 October (Core `d3df806`, which includes the PR #55 merge
-`2134e29`; moved to the M3 merge `1514212` on 2 November to the `v0.2.0` tag `28ae6a9` on 13 November and to the hardened `releases/m4` `719378f` on 18 November; upstream SDK; `livepeer/` Node and Batteries); see the
+`2134e29`; moved to the M3 merge `1514212` on 2 November to the `v0.2.0` tag `28ae6a9` on 13 November to the hardened `releases/m4` `719378f` on 18 November and to `releases/m4` `c180610` on 14 December; upstream SDK; `livepeer/` Node and Batteries); see the
 [repin evidence](../../live-runner/tests/m3-upstream-2026-10-29.md). Paid failover is kept: Core
 may fail a paid 503, 404 or 409 over to another orchestrator, at most `LPB_MAX_PAID_ATTEMPTS` (2)
 paid attempts; set it to `1` to turn paid failover off. Live paid failover between two
@@ -70,3 +70,22 @@ The repin run left these open items:
   `finish_reason: "tool_calls"` for a forced named tool and read Anthropic `thinking` blocks
   as tool calls. Native vLLM returns `stop` and Qwen3 emits thinking blocks. Decide per route
   which semantics each suite asserts.
+
+Builder Core `releases/m4` `c180610` (14 December): the gateway runs every job as one engine actor
+and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open items:
+
+- Nothing was run against a signer, Batteries or a runner. The first start that allots, the
+  [migration from the shared allocation](../../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation)
+  and a paid job on each route mode are unverified.
+- The gateway has no command to top up, re-allot or revoke its actor's allocation. A spent
+  allowance answers 429 until the allocation is topped up at Batteries. An engine database lost
+  while its allocation still exists at Batteries leaves that allocation without a record.
+- Only the engine's `both` role is accepted. Paying through a payment clearinghouse (`LPB_ROLE=work`)
+  is refused at startup until it has been run against one.
+- `scripts/smoke-livepeer.py` allots its actor but was not run; its `ModelRoute(app=...)` and
+  one-argument engine factory predate runner contract v1.
+- Two jobs with one request id created in the same instant are listed in no useful order, so
+  accounting could read the older. A repeat arrives as a later HTTP request, so this needs a clock
+  that doesn't advance.
+- `backends/discovery.py` imports `DiscoverySource` and `SelectionPolicy` from
+  `livepeer_builder.protocols`, which the package root doesn't export.

@@ -2,16 +2,29 @@
 
 import functools
 import json
+from decimal import Decimal
+
+from livepeer_builder import ClearinghouseApi
 
 from inference_gateway.backends.approvals import Approval, FixedApprovals
 from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.backends.runner_contract import ENDPOINTS, RunnerContract
-from inference_gateway.runtime import RunnerPolicy
+from inference_gateway.config import LivepeerSettings
+from inference_gateway.runtime import RunnerPolicy, allot_actor
 
 REVISION = "sha256:" + "a" * 64
 FAR_FUTURE = 4102444800.0  # 2100-01-01
 # The chat profiles, as a chat runner serving every validated and native chat surface declares.
 CHAT = ("chat_completions", "responses", "messages")
+
+
+async def allot(engine: ClearinghouseApi, actor_id: str = "shared-application") -> None:
+    """Allots a test actor of the tenant `default`, as the live composition root allots its own.
+
+    Builder Core pays each actor from its own allocation (its D82): an actor without one fails
+    `not_provisioned` before any runner is called.
+    """
+    await allot_actor(engine, LivepeerSettings(actor_id=actor_id, allotment_usd=Decimal(5)))
 
 
 @functools.cache

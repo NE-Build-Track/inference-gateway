@@ -279,7 +279,7 @@ async def probe(engine, settings, route, feature, changes):
     operation = "probe_" + uuid4().hex
     actor = ActorContext(
         actor_id=settings.actor_id,
-        application_id=settings.application_id,
+        tenant_id=settings.tenant_id,
         permissions=frozenset({"discover", "jobs.run", "jobs.read", "costs.read"}),
     )
     row = {"feature": feature, "operation_ref": operation}

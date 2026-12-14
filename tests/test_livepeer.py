@@ -5,7 +5,7 @@ import httpx
 import pytest
 from anthropic import APIStatusError as AnthropicStatusError
 from anthropic import AsyncAnthropic
-from contract_helpers import CHAT, contract, envelope, validated_backend
+from contract_helpers import CHAT, allot, contract, envelope, validated_backend
 from livepeer_builder import ActorContext, EngineSupply, RunnerCallError
 from livepeer_builder.testing import (
     Fails,
@@ -46,7 +46,7 @@ PATH = "/v1/chat/completions"
 OPTIONS = LivepeerSettings(routes=(ModelRoute(name="qwen", capability=APP),))
 ACTOR = ActorContext(
     actor_id=OPTIONS.actor_id,
-    application_id=OPTIONS.application_id,
+    tenant_id=OPTIONS.tenant_id,
     permissions=frozenset({"jobs.run", "jobs.read", "costs.read"}),
 )
 REQUEST = Generate("qwen", (Message("user", (Text("hello"),)),), request_id="req_test")
@@ -128,7 +128,7 @@ async def test_livepeer_sdk_text(protocol, streaming):
                 text = (await client.messages.create(**args)).content[0].text
     assert text == "Héllo"
     actor, sent = engine.jobs.requests[0]
-    assert actor.actor_id == OPTIONS.actor_id and actor.application_id == OPTIONS.application_id
+    assert actor.actor_id == OPTIONS.actor_id and actor.tenant_id == OPTIONS.tenant_id
     assert sent.app == APP and sent.operation_ref.startswith("req_")
     assert sent.payload["stream_options"] == {"include_usage": True}
     assert sent.payload["chat_template_kwargs"] == {"enable_thinking": False}
@@ -341,11 +341,9 @@ async def test_real_engine_event_stream_is_read_whatever_its_parameters_and_case
     async with make_engine(
         runners=[runner(APP, metadata=envelope("qwen", CHAT))],
         supply=EngineSupply(transport=ScriptedStreamTransport(opens=[script])),
-        allocation_mode="per_application",
-        shared_payment_key="fixture-key",
-        shared_allocation_id="fixture-allocation",
         stream_settle_s=0.01,
     ) as engine:
+        await allot(engine)
         result = await GenerationService(validated_backend(engine, OPTIONS)).complete(REQUEST)
         assert result.content == (Text("done"),)
         assert (await engine.jobs.list_jobs(ACTOR))[0].state == "succeeded"
@@ -362,11 +360,9 @@ async def test_real_engine_records_completion_or_abandonment(disconnect):
     async with make_engine(
         runners=[runner(APP, metadata=envelope("qwen", CHAT))],
         supply=EngineSupply(transport=transport),
-        allocation_mode="per_application",
-        shared_payment_key="fixture-key",
-        shared_allocation_id="fixture-allocation",
         stream_settle_s=0.01,
     ) as engine:
+        await allot(engine)
         backend = validated_backend(engine, OPTIONS)
         if disconnect:
             stream = backend.stream(REQUEST)
@@ -378,7 +374,8 @@ async def test_real_engine_records_completion_or_abandonment(disconnect):
         job = (await engine.jobs.list_jobs(ACTOR))[0]
         assert job.state == ("uncertain" if disconnect else "succeeded")
         assert job.attempts[-1].outcome == ("abandoned" if disconnect else "succeeded")
-        assert job.attempts[-1].allocation_id == "fixture-allocation"
+        # The attempt is paid from the allocation of the one actor the gateway runs as (Core D82).
+        assert job.attempts[-1].allocation_id == "alloc_1"
         if not disconnect:
             assert job.usage.quantities == {
                 "prompt_tokens": 7,
@@ -395,10 +392,8 @@ async def test_real_engine_timeout_preserves_paid_uncertainty():
     async with make_engine(
         runners=[runner(APP, metadata=envelope("qwen", CHAT))],
         supply=EngineSupply(transport=transport),
-        allocation_mode="per_application",
-        shared_payment_key="fixture-key",
-        shared_allocation_id="fixture-allocation",
     ) as engine:
+        await allot(engine)
         options = OPTIONS.model_copy(
             update={"idle_timeout_seconds": 0.05, "first_byte_timeout_seconds": 0.05}
         )
@@ -492,10 +487,8 @@ async def test_no_capacity_failover_is_owned_by_engine_only():
             runner(APP, metadata=envelope("qwen", CHAT), url="https://runner-b"),
         ],
         supply=EngineSupply(transport=transport),
-        allocation_mode="per_application",
-        shared_payment_key="fixture-key",
-        shared_allocation_id="fixture-allocation",
     ) as engine:
+        await allot(engine)
         result = await GenerationService(validated_backend(engine, OPTIONS)).complete(REQUEST)
         assert result.content == (Text("second runner"),)
         jobs = await engine.jobs.list_jobs(ACTOR)
@@ -549,11 +542,9 @@ async def test_a_v1_chat_runner_serves_a_request_the_earlier_profile_describes()
     async with make_engine(
         runners=[candidate],
         supply=EngineSupply(transport=transport, selection=selection),
-        allocation_mode="per_application",
-        shared_payment_key="fixture-key",
-        shared_allocation_id="fixture-allocation",
         stream_settle_s=0.01,
     ) as engine:
+        await allot(engine)
         backend = validated_backend(engine, OPTIONS)
         assert backend.models() == ("qwen",)  # listed, so the gateway is ready
         result = await GenerationService(backend).complete(REQUEST)

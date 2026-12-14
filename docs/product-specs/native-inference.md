@@ -95,7 +95,7 @@ report covers.
 
 ## Dependency and release status
 
-The gateway pins Builder Core's hardened `releases/m4` (`719378f`: the M3 release `v0.2.0` plus its hardening tickets), which includes `2134e29`, the merge of
+The gateway pins Builder Core's `releases/m4` at `c180610` (14 December 2026), which includes `2134e29`, the merge of
 [NE-Build-Track PR #55](https://github.com/NE-Build-Track/livepeer-builder-core/pull/55).
 Core pins the SDK to upstream `livepeer/livepeer-python-gateway` `2017a80`; the earlier SDK fork
 pin (`cd6ed5e`, NE PR #6) is gone. Deployment images build Node and Clearinghouse Batteries from
