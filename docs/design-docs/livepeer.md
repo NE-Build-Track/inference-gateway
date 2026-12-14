@@ -147,8 +147,9 @@ engine decides from the job's whole record, so the same failure kind can answer 
 `refused` job is `retry` when every runner refused before the app ran, `check` when an earlier
 unpaid attempt lost its connection after the request went out, and `final` after a paid attempt.
 The kind and reason choose only between answers that give the same advice: a timeout is a 504, and
-a spent allowance a 429. An engine error raised before any job exists is a 503 for the engine's
-admission limit, a missing allocation or an unavailable payment provider, and a 502 otherwise.
+a spent allowance a 429. An engine error raised before any job exists is unchanged by the repin: on validated routes a 503
+for the engine's admission limit, a missing allocation or an unavailable payment provider and a 502
+otherwise; on native routes always a 503, since no job exists and nothing was paid.
 After headers commit, an error frame ends the response without a success terminator.
 Underlying messages and response bodies are not copied into public errors.
 

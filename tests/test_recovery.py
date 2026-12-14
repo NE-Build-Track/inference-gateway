@@ -332,19 +332,27 @@ async def test_an_actor_without_an_allocation_is_unavailable_until_the_operator_
         assert not transport.calls  # no runner was called and nothing was paid
 
 
-@pytest.mark.parametrize("mode", ["validated", "native"])
 @pytest.mark.parametrize(
-    "error,status",
+    "mode,error,status",
     [
-        (NoCapacity(SECRET), 503),  # the engine's own admission limit, before any payment
-        (ProviderUnavailable(SECRET), 503),
-        (EngineError(SECRET), 502),  # nothing says a repeat is safe
+        ("validated", NoCapacity(SECRET), 503),  # the engine's admission limit, before any payment
+        ("validated", ProviderUnavailable(SECRET), 503),
+        ("validated", EngineError(SECRET), 502),  # as before the repin
+        # The native route has always answered 503 here: no job exists, so nothing was paid.
+        ("native", NoCapacity(SECRET), 503),
+        ("native", ProviderUnavailable(SECRET), 503),
+        ("native", EngineError(SECRET), 503),
     ],
-    ids=["no-capacity", "provider-unavailable", "engine-error"],
+    ids=[
+        "validated-no-capacity",
+        "validated-provider-unavailable",
+        "validated-engine-error",
+        "native-no-capacity",
+        "native-provider-unavailable",
+        "native-engine-error",
+    ],
 )
-async def test_an_engine_error_with_no_job_is_unavailable_only_when_nothing_started(
-    mode, error, status
-):
+async def test_an_engine_error_with_no_job_keeps_each_routes_answer(mode, error, status):
     engine = FakeEngine(
         streaming=True, runners=[chat_runner()], replies={("chat", PATH): Raises(error)}
     )

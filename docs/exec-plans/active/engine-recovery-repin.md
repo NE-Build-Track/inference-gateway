@@ -64,7 +64,6 @@ Recovery, on validated and native routes alike, before response headers:
 | The runner's own 4xx on a validated route | 502 | 400 |
 | Native: the runner's own 4xx raised as a failed job | 503 | 400 |
 | Native: a runner error, or a job given up with nothing paid | 503 | 502 |
-| Native: an engine error with no job, other than a limit, a missing allocation or the payment provider | 503 | 502 |
 
 Native routes return a runner's HTTP error as the response, so the two 4xx and 5xx native rows are
 reached only when the engine fails the job instead.

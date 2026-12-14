@@ -11,11 +11,8 @@ from livepeer_builder import (
     JobFailed,
     JobRequest,
     JobStreamApi,
-    NoCapacity,
-    NotProvisioned,
     OperationConflict,
     OperationExists,
-    ProviderUnavailable,
 )
 from livepeer_runner_contract import ResultReader
 
@@ -157,12 +154,9 @@ class LivepeerNativeBackend:
             raise BackendConflict("Generation operation already dispatched") from None
         except JobFailed as exc:
             raise job_error(exc.job) from None
-        except (NoCapacity, NotProvisioned, ProviderUnavailable):
-            # Raised before any job exists: admission limits and the payment provider.
-            raise BackendUnavailable("Native job could not start") from None
         except EngineError:
-            # No job says what is safe next, so this is not "unavailable", which invites a repeat.
-            raise BackendError("Native engine failed") from None
+            # Raised before any job exists, so nothing ran and nothing was paid.
+            raise BackendUnavailable("Native job could not start") from None
         reader = self.contract.reader(
             request.endpoint, status=stream.status_code, content_type=stream.content_type
         )
