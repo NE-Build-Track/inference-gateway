@@ -570,7 +570,7 @@ async def test_native_routes_work_through_provider_sdks(endpoint):
     [
         ("timeout", True, 504),
         ("no_capacity", False, 503),
-        ("unreachable", False, 503),
+        ("unreachable", False, 502),  # sent, then dropped: a free runner may have run it
         ("unreachable", True, 502),  # uncertain: may have run and been charged, never 503
     ],
 )

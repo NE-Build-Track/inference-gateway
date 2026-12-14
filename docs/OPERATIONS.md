@@ -51,8 +51,11 @@ through the `x-request-id` header, the registry's request record and Core's matc
 reference. A `ledger_write_failed` record names the write and request ID of a ledger write that
 failed after being queued; reconciliation repairs usage from the engine where it can. `livepeer_usage_report_failed` retains counts for reconciliation, while
 the native `native_usage_report_failed` records only the request ID;
-network cost stays in the engine and may arrive later. A 503 indicates unavailable capacity
-or payment infrastructure; a 409 means the operation was already dispatched. The gateway
+network cost stays in the engine and may arrive later. A 503 means nothing ran and nothing was
+paid: no capacity, a refused payment, or an actor the operator must allot. A 502 or 504 on a
+Livepeer route can be a job that ran or was charged. On a validated route the
+`livepeer_job_failed` record carries the engine's `category` and `recovery` with the `job_id`;
+`recovery: check` means read that job and its cost before repeating the request. A 409 means the operation was already dispatched. The gateway
 does not retry inference. Registry mode retries accounting work separately; inspect
 `reconcile_failures` in admin request reports and use `gateway accounting retry REQUEST_ID`
 after repairing the cause. Reconciliation also stops by itself, a day after a request settles or a

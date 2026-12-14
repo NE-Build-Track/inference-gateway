@@ -28,15 +28,14 @@ from inference_gateway.backends.livepeer_request import runner_payload
 from inference_gateway.backends.native_responses import ResponsesDecoder
 from inference_gateway.backends.native_responses import payload as responses_payload
 from inference_gateway.backends.openai_events import CompletionDecoder
+from inference_gateway.backends.recovery import job_error
 from inference_gateway.backends.runner_contract import RunnerContract
 from inference_gateway.backends.sse import SSEDecoder
 from inference_gateway.config import LivepeerSettings, ModelRoute
 from inference_gateway.core.backend import (
     BackendConflict,
-    BackendDeadline,
     BackendError,
     BackendUnavailable,
-    QuotaExhausted,
     UnknownModel,
     UnsupportedFeature,
 )
@@ -290,26 +289,13 @@ class LivepeerBackend:
                         "request_id": operation_ref,
                         "job_id": str(exc.job.id),
                         "state": exc.job.state,
+                        # The engine's own classification; a 502 body does not tell them apart.
+                        "category": exc.job.category,
+                        "recovery": exc.job.recovery,
                     }
                 )
             )
-            failure = exc.job.failure
-            if failure is not None and failure.kind == "timeout":
-                raise BackendDeadline("Livepeer generation deadline exceeded") from exc
-            if exc.job.state == "uncertain":  # may have run and been charged: never "unavailable"
-                raise BackendError("Livepeer generation outcome unknown") from exc
-            if failure is not None and failure.reason == "allowance_exhausted":  # Core D58
-                raise QuotaExhausted("Livepeer allowance exhausted") from exc
-            if failure is not None and failure.kind in {
-                "no_offering",
-                "no_capacity",
-                "not_provisioned",
-                "refused",
-                "unreachable",
-                "payment",
-            }:
-                raise BackendUnavailable("Livepeer generation unavailable") from exc
-            raise BackendError("Livepeer generation failed") from exc
+            raise job_error(exc.job) from exc
         except (NoCapacity, NotProvisioned, ProviderUnavailable) as exc:
             raise BackendUnavailable("Livepeer generation unavailable") from exc
         except (OperationExists, OperationConflict) as exc:

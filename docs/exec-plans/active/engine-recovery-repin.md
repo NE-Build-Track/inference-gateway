@@ -31,6 +31,8 @@ Recovery, on validated and native routes alike, before response headers:
 | `final`, or a value the gateway doesn't know | 502 |
 
 - The failure kind and reason choose only between answers that give the same advice.
+- An engine error raised before any job exists is a 503 only for the engine's admission limit, a
+  missing allocation or an unavailable payment provider; otherwise a 502.
 - No public error repeats the engine's or the runner's text.
 - The gateway still never retries.
 
@@ -62,6 +64,7 @@ Recovery, on validated and native routes alike, before response headers:
 | The runner's own 4xx on a validated route | 502 | 400 |
 | Native: the runner's own 4xx raised as a failed job | 503 | 400 |
 | Native: a runner error, or a job given up with nothing paid | 503 | 502 |
+| Native: an engine error with no job, other than a limit, a missing allocation or the payment provider | 503 | 502 |
 
 Native routes return a runner's HTTP error as the response, so the two 4xx and 5xx native rows are
 reached only when the engine fails the job instead.

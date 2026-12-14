@@ -109,11 +109,23 @@ requests on enabled routes stream independently indexed calls; other requests pr
 normalization. Missing usage, malformed/truncated output, unsupported finish reasons, unenabled
 reasoning content, or text after tools fail explicitly. No token counts are fabricated.
 
-Engine capacity/payment failures map to 503, operation conflicts to 409, and deadlines to
-504 before headers. A payment the signer refused because the allowance is spent (Core D58,
-`allowance_exhausted`) maps to 429 with code `insufficient_quota`, as OpenAI reports a spent
-quota (type `insufficient_quota`; Anthropic shape: `rate_limit_error`), on routed and native
-requests alike; `x-should-retry: false` stops SDK retries until the allowance is funded. Public errors omit upstream details. See the [Livepeer contract](../design-docs/livepeer.md)
+Before headers, an operation conflict maps to 409. A failed job is answered from Builder Core's
+`recovery`, what the engine says is safe to do next, on routed and native requests alike:
+
+| Engine `recovery` | Status | OpenAI type | Anthropic type |
+| --- | --- | --- | --- |
+| `retry`: nothing ran and nothing was paid | 503 | `api_error` | `api_error` |
+| `admin`: the operator must act first; nothing was paid | 503 | `api_error` | `api_error` |
+| `admin`: the allowance is spent (Core D58, `allowance_exhausted`), whatever was paid | 429 | `insufficient_quota`, code `insufficient_quota` | `rate_limit_error` |
+| `admin`: otherwise, after a paid attempt | 502 | `api_error` | `api_error` |
+| `check`: it may have run or been charged | 504 for a timeout, else 502 | `timeout_error` or `api_error` | the same |
+| `fix_request`: the runner refused the request with its own 4xx | 400 | `invalid_request_error` | `invalid_request_error` |
+| `final`: it ran and failed, or was given up | 502 | `api_error` | `api_error` |
+
+Only a 503 says that nothing ran. A `check` job is never a 503, and its 502 has the same body as a
+`final` one: the response does not yet say which of the two it is. A 429 for a spent allowance is
+how OpenAI reports a spent quota; `x-should-retry: false` stops SDK retries until the allowance is
+funded. Public errors omit upstream details. See the [Livepeer contract](../design-docs/livepeer.md)
 for cancellation, tool-result translation, request correlation, and engine-owned accounting.
 
 See [accounting and reporting](../design-docs/accounting.md) for API-key permissions,

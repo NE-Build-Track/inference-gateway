@@ -127,10 +127,29 @@ in-memory engines are suitable only for controlled offline tests, not this runti
 Only Builder Core retries. It fails a job over to another runner when the runner refused it
 (503, 404, 409, or a refused payment), also after payment, but then only to another orchestrator
 and at most `LPB_MAX_PAID_ATTEMPTS` times (Core D52, D55). The gateway never retries a paid or
-partial job itself. Pre-header errors map to 400 for unknown models, 409 for operation conflicts,
-503 for unavailable capacity/payment infrastructure, 429 `insufficient_quota` for a spent
-allowance (the signer's 402, Core D58), 504 for timeouts, or 502 for other backend failures. A job Builder Core leaves `uncertain` (it may have run and been charged) is a 502, never a
-503: a 503 says nothing ran, so a retry is safe. Native routes follow the same rule. After headers commit, an error frame ends the response without a success terminator.
+partial job itself.
+
+Before headers, an unknown model is a 400 and an operation conflict a 409. For a job that failed,
+the gateway reads Builder Core's `recovery`, the engine's own statement of what is safe to do next
+(Core D71), and keeps no list of failure kinds. Validated and native routes follow one rule:
+
+| Engine `recovery` | Meaning | Client gets |
+| --- | --- | --- |
+| `retry` | Nothing reached a runner and nothing was paid | 503 |
+| `admin`, reason `allowance_exhausted` | The allowance is spent (the signer's 402, Core D58) | 429 `insufficient_quota`, whatever was paid |
+| `admin`, otherwise | The operator must allot or re-authorize first | 503 when nothing was paid, else 502 |
+| `check` | It may have run or been charged | 504 for a timeout, else 502; never 503 |
+| `fix_request` | The runner refused the request itself, with its own 4xx | 400 |
+| `final`, or a value this gateway doesn't know | It ran and failed, or was given up | 502 |
+
+A 503 says nothing ran, so a repeat is safe; that is why a job that may have run is never one. The
+engine decides from the job's whole record, so the same failure kind can answer differently: a
+`refused` job is `retry` when every runner refused before the app ran, `check` when an earlier
+unpaid attempt lost its connection after the request went out, and `final` after a paid attempt.
+The kind and reason choose only between answers that give the same advice: a timeout is a 504, and
+a spent allowance a 429. An engine error raised before any job exists is a 503 for the engine's
+admission limit, a missing allocation or an unavailable payment provider, and a 502 otherwise.
+After headers commit, an error frame ends the response without a success terminator.
 Underlying messages and response bodies are not copied into public errors.
 
 After completion, the gateway reports prompt, cached-input and completion counts to the engine.

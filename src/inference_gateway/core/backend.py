@@ -32,6 +32,13 @@ class UnknownModel(BackendError):
     public_message = "Unknown configured model"
 
 
+class RequestRejected(BackendError):
+    """The backend refused the request itself; sending the same request again cannot succeed."""
+
+    status_code = 400
+    public_message = "Backend rejected the request"
+
+
 class BackendUnavailable(BackendError):
     status_code = 503
     public_message = "Generation backend unavailable"

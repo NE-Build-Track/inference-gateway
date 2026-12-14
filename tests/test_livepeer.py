@@ -409,9 +409,10 @@ async def test_real_engine_timeout_preserves_paid_uncertainty():
     "kind,paid,status",
     [
         ("timeout", True, 504),
-        ("no_capacity", True, 503),
+        ("no_capacity", False, 503),  # nothing ran and nothing was paid: safe to retry
         ("runner_error", True, 502),
-        ("unreachable", False, 503),  # nothing ran and nothing was paid: safe to retry
+        # The request went out before the connection dropped: a free runner may have run it.
+        ("unreachable", False, 502),
         ("unreachable", True, 502),  # uncertain: may have run and been charged, never 503
     ],
 )
