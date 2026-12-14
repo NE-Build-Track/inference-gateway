@@ -122,3 +122,66 @@ def test_audio_fixture_has_valid_header_and_duration():
     with wave.open(io.BytesIO(base64.b64decode(probes.audio_fixture()))) as audio:
         assert audio.getnframes() == audio.getframerate() == 16000
         assert audio.getsampwidth() == 2 and audio.getnchannels() == 1
+
+
+async def test_a_probe_run_pays_as_its_own_actor_and_keeps_its_engine_database(
+    tmp_path, monkeypatch
+):
+    """The gateway's actor is allotted in the gateway's own engine database. A probe that borrowed
+    that actor with a fresh database would allot the gateway's amount from the grant again."""
+    import logging
+    import os
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from inference_gateway.config import LivepeerSettings
+
+    gateway = LivepeerSettings(
+        tenant_id="grant-1", actor_id="shared-application", allotment_usd=Decimal(5)
+    )
+    built = []
+
+    async def build_engine(settings, policy):
+        built.append(
+            (
+                settings.tenant_id,
+                settings.actor_id,
+                settings.allotment_usd,
+                os.environ["LPB_DATABASE_URL"],
+                os.environ["LPB_ENGINE_ID"],
+            )
+        )
+        raise RuntimeError("stop before anything is paid")
+
+    monkeypatch.setattr(probes, "load_livepeer_settings", lambda _: gateway)
+    monkeypatch.setattr(probes, "load_policy", lambda _: None)
+    monkeypatch.setattr(probes, "build_engine", build_engine)
+    monkeypatch.setenv("LPB_DATABASE_URL", "sqlite+aiosqlite:////data/gateway-engine.db")
+    monkeypatch.setenv("LPB_ENGINE_ID", "gateway")
+    state = tmp_path / "state"
+    options = SimpleNamespace(
+        model=None,
+        feature=None,
+        baseline_report=None,
+        output=str(tmp_path / "report.json"),
+        state_dir=str(state),
+        allotment_usd=Decimal("0.5"),
+    )
+    try:
+        await probes.run(options)
+        await probes.run(options)
+    finally:
+        logging.disable(logging.NOTSET)  # run() silences logging for the process
+    database = "sqlite+aiosqlite:///" + str(state / "engine.db")
+    assert (
+        built == [("grant-1", "capability-probe", Decimal("0.5"), database, "capability-probe")] * 2
+    )
+    assert state.is_dir()
+
+
+@pytest.mark.parametrize("text", ["0", "-1", "nan", "inf", "0.0000001", "five", ""])
+def test_a_probe_allotment_must_be_a_positive_amount(text):
+    import argparse
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        probes.allotment(text)

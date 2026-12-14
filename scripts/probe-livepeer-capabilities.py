@@ -1,8 +1,10 @@
 """Paid, opt-in runner contract probes through Builder Core; never log response bodies.
 
 Run in the gateway environment with --run. Each case is one operation with one
-attempt. The isolated engine database retains probe/payment evidence. No running
-gateway configuration or feature gate is changed by this program.
+attempt. Probes pay as their own engine actor, from their own allocation, and keep
+their own engine database between runs: it holds that allocation and the probe and
+payment evidence. No running gateway configuration, allocation or feature gate is
+changed by this program.
 """
 
 import argparse
@@ -14,10 +16,10 @@ import json
 import logging
 import os
 import struct
-import tempfile
 import wave
 import zlib
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import uuid4
 
@@ -365,6 +367,22 @@ async def probe(engine, settings, route, feature, changes):
     return row
 
 
+# Probes never share the gateway's actor or engine identity (see run).
+PROBE_ACTOR_ID = "capability-probe"
+PROBE_ENGINE_ID = "capability-probe"
+
+
+def allotment(text):
+    """A positive USD amount with at most six decimal places, as the gateway's own setting takes."""
+    try:
+        amount = Decimal(text)
+    except InvalidOperation:
+        raise argparse.ArgumentTypeError("not a decimal amount") from None
+    if not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal("0.000001")):
+        raise argparse.ArgumentTypeError("must be positive, with at most six decimal places")
+    return amount
+
+
 async def run(options):
     logging.disable(logging.CRITICAL)
     report = {
@@ -373,14 +391,21 @@ async def run(options):
         "scope": "runner wire probes, not end-to-end gateway certification",
         "results": [],
     }
-    # Never open the production database with a second engine.
-    directory = Path(tempfile.mkdtemp(prefix="gateway-capability-probes-"))
+    # Never open the production database with a second engine. The probe's own database is kept
+    # between runs: an engine finds an allocation again only in its own records, so a fresh
+    # database would allot the amount from the grant on every run.
+    directory = Path(options.state_dir)  # absolute: the database URL needs it (see --state-dir)
+    await asyncio.to_thread(directory.mkdir, mode=0o700, parents=True, exist_ok=True)
     os.environ["LPB_DATABASE_URL"] = "sqlite+aiosqlite:///" + str(directory / "engine.db")
-    os.environ["LPB_ENGINE_ID"] = "capability-probe-" + uuid4().hex
+    os.environ["LPB_ENGINE_ID"] = PROBE_ENGINE_ID
     report["evidence_database"] = str(directory / "engine.db")
     engine = None
     try:
-        settings = load_livepeer_settings(Settings(backend="livepeer"))
+        # Its own actor and allocation: the gateway's actor is allotted in the gateway's database,
+        # which this engine cannot read, and probe spend must not come out of the gateway's share.
+        settings = load_livepeer_settings(Settings(backend="livepeer")).model_copy(
+            update={"actor_id": PROBE_ACTOR_ID, "allotment_usd": options.allotment_usd}
+        )
         route = next(r for r in settings.routes if options.model is None or r.name == options.model)
         report.update(model=route.name, capability=route.capability)
         engine = await build_engine(settings, load_policy(settings))
@@ -444,7 +469,20 @@ if __name__ == "__main__":
     )
     parser.add_argument("--feature", choices=list(cases()), action="append")
     parser.add_argument("--output", default="capability-probes.json")
+    parser.add_argument(
+        "--allotment-usd",
+        type=allotment,
+        help="Allotted once from the grant to the probes' own actor; required with --run",
+    )
+    parser.add_argument(
+        "--state-dir",
+        type=lambda text: Path(text).resolve(),
+        default="capability-probe-state",
+        help="Keeps the probes' engine database, which holds their allocation; reuse it every run",
+    )
     options = parser.parse_args()
     if not options.run:
         parser.error("Use --run to dispatch paid probes")
+    if options.allotment_usd is None:
+        parser.error("--allotment-usd is required: probes pay from their own allocation")
     asyncio.run(run(options))

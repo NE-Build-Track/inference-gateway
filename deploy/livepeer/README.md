@@ -43,12 +43,14 @@ Fernet secret in `.env`. Keep all generated files private.
 ```sh
 docker compose -f deploy/livepeer/gateway/compose.yaml --profile payment-stack up -d clearinghouse signer
 # Only for a NEW grant: explicitly choose the funding amount.
-deploy/livepeer/gateway/first-run.sh AMOUNT_USD
+deploy/livepeer/gateway/first-run.sh GRANT_USD [GATEWAY_ALLOTMENT_USD]
 docker compose -f deploy/livepeer/gateway/compose.yaml up -d discovery gateway
 ```
 
-The first-run script creates a funded grant and writes its id as `GATEWAY_TENANT_ID`, with the amount
-as `GATEWAY_ALLOTMENT_USD`. It refuses to run when `GATEWAY_TENANT_ID` is already set. When the
+The first-run script creates a funded grant and writes its id as `GATEWAY_TENANT_ID`, with the
+gateway's share as `GATEWAY_ALLOTMENT_USD`: the second argument, or the whole grant without one. Keep
+some of the grant back if you will run the capability probes, which pay from an allocation of their
+own ([operations](../../docs/OPERATIONS.md#capability-probes)). It refuses to run when `GATEWAY_TENANT_ID` is already set. When the
 gateway first starts it allots that amount from the grant to its one engine actor, and Builder Core
 keeps the payment key encrypted in its own database; `.env` holds no payment key. Later starts move
 no money. To allot less than the whole grant, lower `GATEWAY_ALLOTMENT_USD` before the first start;

@@ -84,20 +84,28 @@ capability its runners serve (`"capability":"chat"`, the default), remove `GATEW
 `scripts/probe-livepeer-capabilities.py` bypasses the gateway's extended-feature guard and sends
 bounded runner requests through the public Builder Core API. Use it in an environment with the
 same `LPB_*` payment/discovery settings and `GATEWAY_MODEL_ROUTES` as the intended deployment.
-It creates a separate temporary engine database and engine ID; it never opens the production
-engine database or changes the running gateway. Requests are paid, sequential and use one attempt.
+It never opens the production engine database or changes the running gateway. Requests are paid,
+sequential and use one attempt.
+
+Probes pay as their own engine actor, `capability-probe`, from their own allocation. An engine finds
+an allocation again only in its own database, so the probes cannot share the gateway actor's. The
+first run allots `--allotment-usd` to that actor from the grant in `GATEWAY_TENANT_ID`, which must
+hold that much unallocated: keep some back when the grant is created (`first-run.sh GRANT_USD
+GATEWAY_ALLOTMENT_USD`) or top the grant up at Batteries. The probes' engine database is kept in
+`--state-dir` (default `capability-probe-state`). Use the same directory on every run: later runs
+find the allocation there and allot nothing, and a lost directory strands that allocation.
 
 ```sh
-uv run python scripts/probe-livepeer-capabilities.py --run --output capability-probes.json \
-  | tee capability-probes.jsonl
+uv run python scripts/probe-livepeer-capabilities.py --run --allotment-usd 1 \
+  --state-dir capability-probe-state --output capability-probes.json | tee capability-probes.jsonl
 ```
 
 Use `--model NAME` to select a configured route or repeat `--feature NAME` to limit cases. A
 baseline runs first; failure leaves remaining features unverified without dispatch. To reuse a
 successful same-route baseline less than one hour old, pass `--baseline-report PATH`. This starts
-new feature operations, never retries the failed operation. Keep the output report and isolated
-engine database for payment/job evidence. Temporary evidence in a container may disappear at restart;
-copy it to durable operator storage if needed.
+new feature operations, never retries the failed operation. Keep the output report and the state
+directory for payment/job evidence. In a container, put the state directory on durable storage: a
+directory lost at restart takes the probes' allocation with it.
 
 Reports contain operation/job IDs and structural signals, never raw prompts, tool arguments,
 responses, credentials or exceptions. `observed` means the probe saw the requested wire shape,

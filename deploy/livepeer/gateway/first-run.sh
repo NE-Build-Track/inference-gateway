@@ -5,7 +5,10 @@
 # engine actor when it first starts. Requires the clearinghouse service to be healthy.
 set -euo pipefail
 cd "$(dirname "$0")"
-AMOUNT_USD="${1:?Usage: deploy/livepeer/gateway/first-run.sh AMOUNT_USD (creates a funded grant)}"
+AMOUNT_USD="${1:?Usage: deploy/livepeer/gateway/first-run.sh GRANT_USD [GATEWAY_ALLOTMENT_USD] (creates a funded grant)}"
+# What the gateway's actor is allotted from the grant. The default is all of it, which leaves nothing
+# for the capability probes or anything else that pays from this grant: pass less to keep some back.
+ALLOTMENT_USD="${2:-$AMOUNT_USD}"
 ENV_FILE=.env
 [ -f "$ENV_FILE" ] || { echo "copy .env.example to .env first" >&2; exit 1; }
 # A value, not the example's trailing comment: the untouched line is "GATEWAY_TENANT_ID=   # ...".
@@ -18,7 +21,7 @@ echo "creating grant (\$$AMOUNT_USD)…"
 GRANT_JSON=$(ch grant create --name EndpointGateway --sponsor EndpointGateway --amount-usd "$AMOUNT_USD" --status active)
 GRANT_ID=$(printf '%s' "$GRANT_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("id") or d["grant"]["id"])')
 echo "grant $GRANT_ID"
-python3 - "$ENV_FILE" "$GRANT_ID" "$AMOUNT_USD" <<'PY'
+python3 - "$ENV_FILE" "$GRANT_ID" "$ALLOTMENT_USD" <<'PY'
 import re, sys, pathlib
 path, grant, amount = sys.argv[1:]
 text = pathlib.Path(path).read_text()
@@ -33,5 +36,5 @@ put("GATEWAY_ALLOTMENT_USD", amount)
 pathlib.Path(path).write_text(text)
 PY
 chmod 600 "$ENV_FILE"
-echo "wrote GATEWAY_TENANT_ID=$GRANT_ID and GATEWAY_ALLOTMENT_USD=$AMOUNT_USD to $ENV_FILE"
+echo "wrote GATEWAY_TENANT_ID=$GRANT_ID and GATEWAY_ALLOTMENT_USD=$ALLOTMENT_USD to $ENV_FILE"
 echo "now: docker compose up -d discovery gateway"

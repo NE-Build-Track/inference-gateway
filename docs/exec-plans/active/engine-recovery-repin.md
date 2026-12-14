@@ -43,10 +43,16 @@ Recovery, on validated and native routes alike, before response headers:
   actor and keeps identity, prices and charges per key in its own ledger, so a network allocation
   per user would enforce nothing the ledger doesn't. Core's upgrade note names this form: "run every
   job as one actor and allot that one". Revisit if a user's network spend must be capped by the
-  signer. The owner must confirm.
+  signer. Confirmed by the owner on 14 December 2026.
 - **The gateway allots, at startup.** Allotment is an admin command with no `lpb` subcommand, and
   an embedded engine serves no REST. The amount is part of the command's reference, so a repeat is
   answered from the engine's record and a changed amount finds the actor allotted.
+- **Capability probes pay as their own actor** (review of the pull request, 14 December 2026). The
+  probe script builds a second engine on its own database, and an engine finds an allocation only
+  in its own records: borrowing the gateway's actor would allot the gateway's amount from the grant
+  again on every run. The probes take `--allotment-usd` for the actor `capability-probe` and keep
+  their database in `--state-dir`. `first-run.sh` takes the gateway's share as a second argument,
+  so a grant can keep some back.
 - **Only the `both` role.** The `work` role, which pays through a payment clearinghouse, is refused
   until it has been run against one.
 - **A spent allowance stays 429 after a paid attempt.** The engine still says `admin`, and the
@@ -88,5 +94,6 @@ reached only when the engine fails the job instead.
 ## Unresolved
 
 - Top-up and revocation of the gateway actor's allocation have no gateway command.
+- A lost probe state directory strands the probes' allocation; nothing reclaims it.
 - `scripts/smoke-livepeer.py` was not run; its route and factory arguments predate runner
   contract v1.
