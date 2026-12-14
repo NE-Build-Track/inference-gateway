@@ -41,3 +41,4 @@ Use a short task note for small edits.
 - [System One route](active/system-one-route.md): decision models and per-SDK model lists; verified offchain on four backends, paid acceptance pending.
 - [Upstream repin and publication](active/upstream-repin-publication.md): Core M3 and `livepeer/` dependencies accepted; image publication pending.
 - [Runner contract v1](active/runner-contract-v1.md): gateway and bundled runners on the live runner standard; verified offline, live cutover pending.
+- [Builder Core `releases/m4` repin and failure recovery](active/engine-recovery-repin.md): one allotted engine actor and answers read from `recovery`; verified offline, live run pending.
