@@ -12,7 +12,7 @@ from starlette.types import Receive, Scope, Send
 
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
-from inference_gateway.core.backend import BackendError, QuotaExhausted
+from inference_gateway.core.backend import BackendError, QuotaExhausted, RequestRejected
 from inference_gateway.core.native import NativeBackend, NativeRequest
 from inference_gateway.native import forward
 
@@ -165,7 +165,7 @@ class NativeHTTPResponse(Response):
             )
             message = (
                 exc.public_message
-                if isinstance(exc, QuotaExhausted)
+                if isinstance(exc, QuotaExhausted | RequestRejected)
                 else "Generation deadline exceeded"
                 if status == 504
                 else "Native backend unavailable"

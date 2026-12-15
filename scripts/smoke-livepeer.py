@@ -6,6 +6,7 @@ Run inside the image with --network none. This uses fixture credentials, not dep
 import asyncio
 import json
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -14,6 +15,7 @@ from livepeer_builder.testing import ScriptedStreamTransport, StreamScript, make
 
 from inference_gateway.app import Settings, create_app
 from inference_gateway.config import LivepeerSettings, ModelRoute
+from inference_gateway.runtime import allot_actor
 
 
 def frames() -> list[bytes]:
@@ -39,10 +41,10 @@ async def main() -> None:
             runners=[runner("fixture/chat")],
             supply=EngineSupply(transport=transport),
             database_url=f"sqlite+aiosqlite:///{Path(directory) / 'engine.db'}",
-            allocation_mode="per_application",
-            shared_payment_key="fixture-key",
-            shared_allocation_id="fixture-allocation",
         ) as engine:
+            # The fixture engine holds a grant for the tenant `default`; the gateway's one actor
+            # is allotted from it, as the live composition root does at startup.
+            await allot_actor(engine, options.model_copy(update={"allotment_usd": Decimal(5)}))
 
             async def factory(settings):
                 return engine

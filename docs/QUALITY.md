@@ -14,7 +14,7 @@ checks with the lockfile. These are behavior checks, not a claim of complete API
 | Observability | Correlated logs and response headers | Metrics, traces, operational SLOs |
 
 The fake provides deterministic fixtures, not inference quality or accurate token counts. It
-generates schema examples only for strict tools and structured output. Live verification used the configured Livepeer shared application allocation.
+generates schema examples only for strict tools and structured output. Live verification used a shared application allocation, which Builder Core has since removed; the gateway now runs every job as one allotted engine actor, and no paid job has run in that form.
 Request models define the supported schema; generated OpenAPI request-body coverage is
 tracked as debt. See the [debt tracker](exec-plans/tech-debt-tracker.md).
 
@@ -187,6 +187,14 @@ On 18 November the gateway, at runner contract v1 (v0.3.0), moved to Builder Cor
 identity comes only from its envelope. `make check` passes 700 tests, including the gateway's engine
 reading a node-shaped document from a local server. No paid job has run on this combination: on
 18 November no runner on the network declared the v2 chat profiles the gateway selects.
+
+On 14 December the gateway moved to `releases/m4` at `c180610`. Builder Core pays each actor from
+its own allocation there (its D82), so the gateway allots one engine actor at startup and runs every
+job as it, and it answers a failed job from the engine's `recovery` (its D71). `make check` passes
+with the engine's real allotment, failover and failure classification over its test doubles for
+Batteries and the runner transport. Nothing was run against a signer, Batteries or a runner: the
+first start that allots, the migration of a deployment that holds a shared allocation, and a paid
+job are unverified. See the [plan](exec-plans/active/engine-recovery-repin.md).
 
 System One and per-SDK model lists pass `make check` with 589 tests, including round trips and model
 lists through the real `typesafe-sdk`, OpenAI and Anthropic clients and one decision through Builder

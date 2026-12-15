@@ -8,8 +8,20 @@ from dataclasses import dataclass, replace
 from typing import Literal, cast
 
 import anyio
-from livepeer_builder import ActorApi, BuilderEngine, EngineParts, EngineSettings, JobRequest
-from livepeer_builder.api import JobStreamApi
+from livepeer_builder import (
+    ActorApi,
+    ActorContext,
+    AllotRequest,
+    AlreadyAllotted,
+    BuilderEngine,
+    ClearinghouseApi,
+    EngineError,
+    EngineParts,
+    EngineSettings,
+    JobRequest,
+    JobStreamApi,
+    Money,
+)
 
 from inference_gateway.backends.approvals import ApprovalFile, Approvals, FixedApprovals
 from inference_gateway.backends.discovery import ContractSelection, FilteredDiscovery, origin
@@ -29,6 +41,9 @@ class RunnerPolicy:
 
 
 EngineFactory = Callable[[LivepeerSettings, RunnerPolicy], Awaitable[ActorApi]]
+# The in-process tenant admin that divides the grant; never the actor that runs jobs.
+ALLOTTER_ID = "gateway-allotter"
+ALLOTMENT_REQUIRED = "Livepeer requires GATEWAY_ALLOTMENT_USD for the gateway actor's allocation"
 
 
 def load_policy(settings: LivepeerSettings, contract: RunnerContract | None = None) -> RunnerPolicy:
@@ -80,8 +95,11 @@ def load_livepeer_settings(
                 if x.strip()
             ),
         }
+        # Left empty in a copied .env until the grant exists: unset, and refused at engine start.
+        for field in ["tenant_id", "allotment_usd"]:
+            if given := values.get("GATEWAY_" + field.upper(), "").strip():
+                options[field] = given
         for field in [
-            "application_id",
             "actor_id",
             "first_byte_timeout_seconds",
             "idle_timeout_seconds",
@@ -97,7 +115,44 @@ def load_livepeer_settings(
         return settings
     except (ValueError, TypeError):
         raise ValueError(
-            "Invalid gateway Livepeer configuration; check model routes and limits"
+            "Invalid gateway Livepeer configuration; check model routes, limits and allotment"
+        ) from None
+
+
+async def allot_actor(engine: ClearinghouseApi, settings: LivepeerSettings) -> None:
+    """Gives the gateway's one engine actor its allocation from the tenant's grant.
+
+    Builder Core pays each actor from its own allocation and has no shared key (its D82), so the
+    gateway runs every job as one actor and allots that actor once. The amount is part of the
+    reference: a restart repeats the command, which the engine answers from its own record without
+    reaching the payment provider, and a changed amount finds the actor already allotted. Neither
+    moves money again. Errors name settings, never values.
+    """
+    if settings.allotment_usd is None:
+        raise ValueError(ALLOTMENT_REQUIRED)
+    admin = ActorContext(
+        actor_id=ALLOTTER_ID,
+        tenant_id=settings.tenant_id,
+        credential_kind="tenant_admin",
+        permissions=frozenset({"admin.allocations"}),
+    )
+    try:
+        request = AllotRequest(
+            tenant_id=settings.tenant_id,
+            actor_id=settings.actor_id,
+            amount=Money(amount=settings.allotment_usd, currency="USD"),
+            label="inference-gateway",
+            operation_ref=f"gateway-allot-{settings.actor_id}-{settings.allotment_usd}",
+        )
+        await engine.payments.allot(admin, request)
+    except AlreadyAllotted:
+        return
+    except (EngineError, ValueError):
+        # Engine and provider error text can quote identifiers; keep it out of the startup error.
+        raise ValueError(
+            "Livepeer could not allot the gateway actor's allocation; check that GATEWAY_TENANT_ID "
+            "is the grant's id, that the grant has GATEWAY_ALLOTMENT_USD unallocated, and that the "
+            "payment provider is reachable"
         ) from None
 
 
@@ -111,6 +166,8 @@ async def build_engine(settings: LivepeerSettings, policy: RunnerPolicy) -> Acto
                 "Installed Builder Core lacks the native HTTP contract; "
                 "restore this gateway's locked dependencies with uv sync --locked"
             )
+    if settings.allotment_usd is None:
+        raise ValueError(ALLOTMENT_REQUIRED)
     try:
         engine_settings = EngineSettings.from_env()
         if (
@@ -118,15 +175,14 @@ async def build_engine(settings: LivepeerSettings, policy: RunnerPolicy) -> Acto
             or "mode=memory" in engine_settings.database_url
         ):
             raise ValueError("Livepeer requires a durable engine database")
-        if engine_settings.allocation_mode != "per_application":
-            raise ValueError("Shared application allocation required")
+        if engine_settings.role != "both":
+            # The gateway runs jobs and allots from Batteries itself; other roles are unverified.
+            raise ValueError("Unsupported engine role")
         required = (
             engine_settings.signer_url,
             engine_settings.discovery_url,
             engine_settings.batteries_url,
             engine_settings.batteries_token,
-            engine_settings.shared_payment_key,
-            engine_settings.shared_allocation_id,
             engine_settings.secret_key,
         )
         if not all(required):
@@ -134,8 +190,8 @@ async def build_engine(settings: LivepeerSettings, policy: RunnerPolicy) -> Acto
     except ValueError:
         # Pydantic error strings can contain input values; never expose configuration secrets.
         raise ValueError(
-            "Livepeer requires LPB_DISCOVERY_URL, valid LPB_* payment settings, "
-            "and a shared application allocation"
+            "Livepeer requires LPB_DISCOVERY_URL, valid LPB_* payment settings (signer, Batteries "
+            "and secret key), LPB_ROLE unset or both, and a durable engine database"
         ) from None
 
     def decorate(parts: EngineParts) -> EngineParts:
@@ -149,7 +205,14 @@ async def build_engine(settings: LivepeerSettings, policy: RunnerPolicy) -> Acto
             ),
         )
 
-    return await BuilderEngine.create(engine_settings, decorate=decorate)
+    engine = await BuilderEngine.create(engine_settings, decorate=decorate)
+    try:
+        await allot_actor(engine, settings)
+    except BaseException:
+        with anyio.CancelScope(shield=True):
+            await engine.stop()
+        raise
+    return engine
 
 
 @asynccontextmanager

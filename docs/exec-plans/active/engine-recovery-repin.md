@@ -1,0 +1,99 @@
+# Builder Core `releases/m4` repin and failure recovery (ISS-28)
+
+Move the embedded engine from `719378f` (17 November 2026) to `c180610` (14 December 2026), taken
+from PyPI as `livepeer-builder==0.3.0rc3`, the tag at that commit, and
+answer a failed job from the engine's own `recovery` in place of the gateway's lists of failure
+kinds. The move crosses the engine's removal of the shared allocation (its D82), its domain-language
+renames (D83) and its failure classification (D71).
+
+## Acceptance
+
+Allocation:
+
+- Every job runs as one engine actor, `GATEWAY_ACTOR_ID`, in the tenant `GATEWAY_TENANT_ID`, whose
+  id is the id of the grant that pays for it. Gateway users stay in the gateway's own ledger.
+- At startup the gateway allots that actor `GATEWAY_ALLOTMENT_USD` from the grant. A restart, and a
+  changed amount, move no money again.
+- Startup refuses, before the engine database is opened, without `GATEWAY_ALLOTMENT_USD`, without
+  the signer, Batteries, discovery or secret-key settings, with an in-memory database, or with an
+  engine role other than `both`. A failed allotment stops the engine the gateway opened. No refusal
+  repeats a configured value.
+- An actor with no allocation is a 503: no runner was called and nothing was paid.
+
+Recovery, on validated and native routes alike, before response headers:
+
+| Engine `recovery` | Client gets |
+| --- | --- |
+| `retry` | 503 |
+| `admin`, spent allowance | 429 `insufficient_quota`, whatever was paid |
+| `admin`, otherwise | 503 when nothing was paid, else 502 |
+| `check` | 504 for a timeout, else 502; never 503 |
+| `fix_request` | 400 `invalid_request_error` |
+| `final`, or a value the gateway doesn't know | 502 |
+
+- The failure kind and reason choose only between answers that give the same advice.
+- An engine error raised before any job exists is a 503 only for the engine's admission limit, a
+  missing allocation or an unavailable payment provider; otherwise a 502.
+- No public error repeats the engine's or the runner's text.
+- The gateway still never retries.
+
+## Decisions
+
+- **One actor, not one per user.** The gateway already ran every job as one server-controlled
+  actor and keeps identity, prices and charges per key in its own ledger, so a network allocation
+  per user would enforce nothing the ledger doesn't. Core's upgrade note names this form: "run every
+  job as one actor and allot that one". Revisit if a user's network spend must be capped by the
+  signer. Confirmed by the owner on 14 December 2026.
+- **The gateway allots, at startup.** Allotment is an admin command with no `lpb` subcommand, and
+  an embedded engine serves no REST. The amount is part of the command's reference, so a repeat is
+  answered from the engine's record and a changed amount finds the actor allotted.
+- **Capability probes pay as their own actor** (review of the pull request, 14 December 2026). The
+  probe script builds a second engine on its own database, and an engine finds an allocation only
+  in its own records: borrowing the gateway's actor would allot the gateway's amount from the grant
+  again on every run. The probes take `--allotment-usd` for the actor `capability-probe` and keep
+  their database in `--state-dir`. `first-run.sh` takes the gateway's share as a second argument,
+  so a grant can keep some back.
+- **Only the `both` role.** The `work` role, which pays through a payment clearinghouse, is refused
+  until it has been run against one.
+- **A spent allowance stays 429 after a paid attempt.** The engine still says `admin`, and the
+  compatibility contract already promised it.
+- **No new wire shape.** `check` and `final` share today's 502 body. Telling a client "it may have
+  run" in words is left to the owner.
+
+## Client-visible changes
+
+| Case | Before | Now |
+| --- | --- | --- |
+| A runner dropped the connection after the request went out, nothing paid | 503 | 502 |
+| A capacity or payment refusal after such an attempt, or after an unpaid timeout | 503 | 502 |
+| A capacity or payment refusal after a paid attempt | 503 | 502 |
+| A payer the signer no longer authorizes, after a paid attempt | 503 | 502 |
+| The runner's own 4xx on a validated route | 502 | 400 |
+| Native: the runner's own 4xx raised as a failed job | 503 | 400 |
+| Native: a runner error, or a job given up with nothing paid | 503 | 502 |
+
+Native routes return a runner's HTTP error as the response, so the two 4xx and 5xx native rows are
+reached only when the engine fails the job instead.
+
+## Work
+
+- [x] Repin; `uv.lock` resolves the engine from PyPI as `livepeer-builder` 0.3.0rc3 and the SDK as
+      `livepeer-gateway` 1.1.0.
+- [x] `application_id` to `tenant_id`; drop the shared-allocation settings; allot at startup.
+- [x] Read `recovery` in both backends; tests for every value on both, with `FakeEngine` and the
+      real engine.
+- [x] Compose, `.env.example`, `first-run.sh` and the documents.
+- [ ] Run the stack: `first-run.sh` against a Clearinghouse, a first start that allots, a restart,
+      and one paid job on each route mode.
+- [ ] Migrate the deployed gateway: see [deployment](../../../deploy/livepeer/README.md).
+
+## Verification
+
+`make check`. Nothing here was run against a signer, Batteries or a runner.
+
+## Unresolved
+
+- Top-up and revocation of the gateway actor's allocation have no gateway command.
+- A lost probe state directory strands the probes' allocation; nothing reclaims it.
+- `scripts/smoke-livepeer.py` was not run; its route and factory arguments predate runner
+  contract v1.

@@ -200,3 +200,18 @@ The check runs before payment, where the v2 check already ran.
 Don't extend this to Responses or to native routes without new evidence: the two Responses entries
 read an answer differently, and an approval and its conformance report name one profile.
 
+
+## One engine actor, allotted by the gateway
+
+On 18 November 2026 Builder Core removed its shared allocation: each actor is paid from its own
+allocation, and no setting holds a payment key (its D82). Run every job as one engine actor and allot
+that one, rather than allot an allocation for each gateway user. The gateway already ran every job
+as one server-controlled actor, and it keeps identity, prices and charges per key in its own ledger,
+so an allocation per user would enforce nothing the ledger doesn't and would spread one grant over
+many small balances. Revisit if a user's network spend must be capped by the signer rather than by
+the gateway.
+
+Allot from the gateway at startup, because allotment is an admin command, the engine's CLI has none,
+and an embedded engine serves no REST. Make the amount part of the command's reference, so a restart
+is answered from the engine's record and a changed amount finds the actor allotted; neither moves
+money twice. Refuse to start when the allotment fails, since every job would fail `not_provisioned`.

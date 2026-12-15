@@ -6,7 +6,7 @@ from dataclasses import replace
 import httpx
 import pytest
 from anthropic import AsyncAnthropic
-from contract_helpers import CHAT, envelope, validated_backend
+from contract_helpers import CHAT, allot, envelope, validated_backend
 from livepeer_builder.testing import FakeEngine, FakeJobStream, Reply, runner
 from openai import AsyncOpenAI
 from pydantic import ValidationError
@@ -393,12 +393,10 @@ async def test_real_engine_extended_disconnect_and_deadline(tmp_path, feature, e
     async with make_engine(
         runners=[runner(ROUTE.capability, metadata=envelope("extended", CHAT))],
         supply=EngineSupply(transport=transport),
-        allocation_mode="per_application",
-        shared_payment_key="fixture-key",
-        shared_allocation_id="fixture-allocation",
         database_url=f"sqlite+aiosqlite:///{tmp_path}/engine.db",
         stream_settle_s=0.01,
     ) as engine:
+        await allot(engine)
         options = OPTIONS.model_copy(update={"idle_timeout_seconds": 0.05})
         service = GenerationService(validated_backend(engine, options))
         if expire_deadline:
@@ -410,7 +408,7 @@ async def test_real_engine_extended_disconnect_and_deadline(tmp_path, feature, e
             await events.aclose()
         actor = ActorContext(
             actor_id=options.actor_id,
-            application_id=options.application_id,
+            tenant_id=options.tenant_id,
             permissions=frozenset({"jobs.read"}),
         )
         jobs = await engine.jobs.list_jobs(actor)

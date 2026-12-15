@@ -1,14 +1,28 @@
 import json
+from decimal import Decimal
 
 import httpx
 import pytest
 from contract_helpers import CHAT, envelope, policy
-from livepeer_builder.testing import FakeEngine, runner
+from cryptography.fernet import Fernet
+from livepeer_builder import ActorContext, BuilderEngine, EngineSupply, JobFailed, JobRequest
+from livepeer_builder.testing import (
+    FakeAllocationManager,
+    FakeEngine,
+    ScriptedTransport,
+    make_engine,
+    runner,
+)
 
 from inference_gateway.app import Settings, create_app
 from inference_gateway.backends.discovery import FilteredDiscovery
 from inference_gateway.config import LivepeerSettings, ModelRoute
-from inference_gateway.runtime import build_engine, load_livepeer_settings, load_settings
+from inference_gateway.runtime import (
+    allot_actor,
+    build_engine,
+    load_livepeer_settings,
+    load_settings,
+)
 
 
 async def test_lifespan_owns_engine_and_readiness():
@@ -113,6 +127,9 @@ def test_routes_and_limits_from_environment():
         {"GATEWAY_MAX_ATTEMPTS": "0"},
         {"GATEWAY_APPROVED_ORCHESTRATORS": "https://user:private-secret@host"},
         {"GATEWAY_IDLE_TIMEOUT_SECONDS": "nan"},
+        {"GATEWAY_ALLOTMENT_USD": "-1"},
+        {"GATEWAY_ALLOTMENT_USD": "private-secret"},
+        {"GATEWAY_ALLOTMENT_USD": "NaN"},
     ],
 )
 def test_bad_livepeer_configuration_is_sanitized(values):
@@ -121,13 +138,181 @@ def test_bad_livepeer_configuration_is_sanitized(values):
     assert "private-secret" not in str(exc.value)
 
 
-async def test_payment_configuration_fails_without_values_or_secrets_in_error(monkeypatch):
-    # Explicitly clear potential developer configuration without reading it into output.
-    monkeypatch.setenv("LPB_ALLOCATION_MODE", "per_actor")
-    monkeypatch.setenv("LPB_SHARED_PAYMENT_KEY", "private-secret")
+ALLOTTED = LivepeerSettings(allotment_usd=Decimal(5))
+
+
+def engine_env(monkeypatch, tmp_path, **changes):
+    """A complete live engine configuration; a `None` leaves that variable unset."""
+    values = {
+        "LPB_DATABASE_URL": f"sqlite+aiosqlite:///{tmp_path}/engine.db",
+        "LPB_DISCOVERY_URL": "http://discovery.test:8939/discovery",
+        "LPB_SIGNER_URL": "http://signer.test:8937",
+        "LPB_BATTERIES_URL": "http://batteries.test:8081",
+        "LPB_BATTERIES_TOKEN": "private-secret",
+        "LPB_SECRET_KEY": Fernet.generate_key().decode(),
+        **changes,
+    }
+    for name in ("LPB_ROLE", "LPB_CLEARINGHOUSE_URL", *values):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in values.items():
+        if value is not None:
+            monkeypatch.setenv(name, value)
+
+
+def no_engine(monkeypatch):
+    async def unexpected_create(*args, **kwargs):
+        pytest.fail("A refused configuration must not open the engine database")
+
+    monkeypatch.setattr(BuilderEngine, "create", unexpected_create)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"LPB_SIGNER_URL": None},
+        {"LPB_BATTERIES_URL": None},
+        {"LPB_BATTERIES_TOKEN": None},
+        {"LPB_SECRET_KEY": None},
+        {"LPB_DATABASE_URL": "sqlite+aiosqlite:///:memory:"},
+        {"LPB_SIGNER_URL": "http://user:private-secret@signer.test"},
+        # The gateway runs jobs and allots from Batteries itself: only the `both` role is supported.
+        {"LPB_ROLE": "clearinghouse", "LPB_HTTP_PRIVATE_PORT": "9000"},
+        {
+            "LPB_ROLE": "work",
+            "LPB_BATTERIES_URL": None,
+            "LPB_BATTERIES_TOKEN": None,
+            "LPB_CLEARINGHOUSE_URL": "https://clearinghouse.test",
+            "LPB_CLEARINGHOUSE_TOKEN": "private-secret",
+            "LPB_CLEARINGHOUSE_TENANT_ID": "default",
+        },
+    ],
+    ids=lambda changes: "+".join(changes),
+)
+async def test_payment_configuration_fails_without_values_or_secrets_in_error(
+    monkeypatch, tmp_path, changes
+):
+    engine_env(monkeypatch, tmp_path, **changes)
+    no_engine(monkeypatch)
     with pytest.raises(ValueError) as exc:
+        await build_engine(ALLOTTED, policy())
+    assert "private-secret" not in str(exc.value) and "LPB_" in str(exc.value)
+
+
+async def test_the_removed_shared_allocation_settings_configure_nothing(monkeypatch, tmp_path):
+    """Builder Core no longer reads them (its D82): a deployment that still has only the shared
+    key is refused for the allotment it lacks, before the engine database is opened."""
+    engine_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("LPB_ALLOCATION_MODE", "per_application")
+    monkeypatch.setenv("LPB_SHARED_PAYMENT_KEY", "private-secret")
+    monkeypatch.setenv("LPB_SHARED_ALLOCATION_ID", "fixture-allocation")
+    no_engine(monkeypatch)
+    with pytest.raises(ValueError, match="GATEWAY_ALLOTMENT_USD") as exc:
         await build_engine(LivepeerSettings(), policy())
     assert "private-secret" not in str(exc.value)
+
+
+def test_tenant_and_allotment_are_read_from_the_environment():
+    config = load_livepeer_settings(
+        Settings(), {"GATEWAY_TENANT_ID": "grant_42", "GATEWAY_ALLOTMENT_USD": "12.50"}
+    )
+    assert (config.tenant_id, config.allotment_usd) == ("grant_42", Decimal("12.50"))
+    assert load_livepeer_settings(Settings(), {}).allotment_usd is None
+    # A copied .env leaves both empty until the grant exists; the engine start then refuses.
+    empty = load_livepeer_settings(
+        Settings(), {"GATEWAY_TENANT_ID": "", "GATEWAY_ALLOTMENT_USD": ""}
+    )
+    assert (empty.tenant_id, empty.allotment_usd) == ("default", None)
+    # The engine's earlier name for the tenant is not read as it.
+    renamed = load_livepeer_settings(Settings(), {"GATEWAY_APPLICATION_ID": "grant_42"})
+    assert renamed.tenant_id == "default"
+
+
+class CountingManager(FakeAllocationManager):
+    """Batteries, as Builder Core's fake plays it, with a grant for the tenant `default`."""
+
+    def __init__(self):
+        super().__init__()
+        self.add_grant("default")
+
+    @property
+    def allotments(self):
+        return [call for call in self.calls if call == "create_key_for_grant"]
+
+
+async def test_the_gateway_actor_is_allotted_once_and_a_repeat_moves_no_money():
+    manager = CountingManager()
+    transport = ScriptedTransport(steps=[ScriptedTransport.ok()])
+    supply = EngineSupply(allocation_manager=manager, grants_manager=manager, transport=transport)
+    actor = ActorContext(actor_id=ALLOTTED.actor_id, permissions=frozenset({"jobs.run"}))
+    request = JobRequest(app="chat", path="/v1/chat/completions")
+    async with make_engine(runners=[runner("chat")], supply=supply) as engine:
+        with pytest.raises(JobFailed) as unallotted:
+            await engine.jobs.run(actor, request)
+        assert unallotted.value.job.failure.kind == "not_provisioned"
+
+        await allot_actor(engine, ALLOTTED)
+        assert len(manager.allotments) == 1
+        admin = ActorContext(actor_id="operator", credential_kind="clearinghouse_admin")
+        held = await engine.payments.get_actor(admin, "default", ALLOTTED.actor_id)
+        assert held.allocation_id and held.credential_custody == "secret_store"
+        assert (await engine.jobs.run(actor, request)).job.state == "succeeded"
+
+        # A restart repeats the command: the engine answers from its record, not the provider.
+        await allot_actor(engine, ALLOTTED)
+        # A changed amount finds the actor allotted and tops nothing up.
+        await allot_actor(engine, ALLOTTED.model_copy(update={"allotment_usd": Decimal(9)}))
+        assert len(manager.allotments) == 1
+        again = await engine.payments.get_actor(admin, "default", ALLOTTED.actor_id)
+        assert again.allocation_id == held.allocation_id
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        ALLOTTED.model_copy(update={"tenant_id": "private-grant"}),  # no such grant
+        ALLOTTED.model_copy(update={"allotment_usd": Decimal(10**9)}),  # more than the grant holds
+        ALLOTTED.model_copy(update={"actor_id": "private-actor-" + "x" * 200}),  # not storable
+    ],
+    ids=["unknown-grant", "over-the-grant", "long-actor"],
+)
+async def test_a_failed_allotment_names_settings_and_no_values(settings):
+    async with make_engine() as engine:
+        with pytest.raises(ValueError, match="GATEWAY_TENANT_ID") as exc:
+            await allot_actor(engine, settings)
+        assert "private" not in str(exc.value) and exc.value.__cause__ is None
+
+
+async def test_allotment_needs_an_amount():
+    async with make_engine() as engine:
+        with pytest.raises(ValueError, match="GATEWAY_ALLOTMENT_USD"):
+            await allot_actor(engine, LivepeerSettings())
+
+
+@pytest.mark.parametrize("tenant", ["default", "missing-grant"])
+async def test_build_engine_allots_before_it_hands_the_engine_over(monkeypatch, tmp_path, tenant):
+    engine_env(monkeypatch, tmp_path)
+    stopped = []
+    async with make_engine() as engine:
+
+        async def create(settings, **kwargs):
+            return engine
+
+        async def stop():
+            stopped.append(True)
+
+        monkeypatch.setattr(BuilderEngine, "create", create)
+        monkeypatch.setattr(engine, "stop", stop)
+        settings = ALLOTTED.model_copy(update={"tenant_id": tenant})
+        if tenant == "default":
+            assert await build_engine(settings, policy()) is engine
+            admin = ActorContext(actor_id="operator", credential_kind="clearinghouse_admin")
+            assert (await engine.payments.get_actor(admin, tenant, settings.actor_id)).allocation_id
+            assert not stopped
+        else:
+            with pytest.raises(ValueError, match="GATEWAY_TENANT_ID"):
+                await build_engine(settings, policy())
+            assert stopped == [True]  # what the gateway opened, it closes
+        monkeypatch.undo()
 
 
 async def test_discovery_filters_capability_and_origin_without_owning_source():
@@ -151,23 +336,10 @@ async def test_discovery_filters_capability_and_origin_without_owning_source():
 async def test_discovery_configuration_is_required_before_engine_creation(
     monkeypatch, tmp_path, mode
 ):
-    from cryptography.fernet import Fernet
-
-    from inference_gateway.runtime import BuilderEngine
-
-    for name, value in {
-        "LPB_DATABASE_URL": f"sqlite+aiosqlite:///{tmp_path}/engine.db",
-        "LPB_ALLOCATION_MODE": "per_application",
-        "LPB_SIGNER_URL": "http://signer.test:8937",
-        "LPB_BATTERIES_URL": "http://batteries.test:8081",
-        "LPB_BATTERIES_TOKEN": "fixture-token",
-        "LPB_SHARED_PAYMENT_KEY": "fixture-payment-key",
-        "LPB_SHARED_ALLOCATION_ID": "fixture-allocation",
-        "LPB_SECRET_KEY": Fernet.generate_key().decode(),
-    }.items():
-        monkeypatch.setenv(name, value)
-    options = LivepeerSettings(routes=(ModelRoute(name="m", capability="chat", mode=mode),))
-    monkeypatch.delenv("LPB_DISCOVERY_URL", raising=False)
+    engine_env(monkeypatch, tmp_path, LPB_DISCOVERY_URL=None)
+    options = LivepeerSettings(
+        routes=(ModelRoute(name="m", capability="chat", mode=mode),), allotment_usd=Decimal(5)
+    )
     created = []
     engine = FakeEngine(streaming=True)
 
@@ -175,11 +347,15 @@ async def test_discovery_configuration_is_required_before_engine_creation(
         created.append(settings.discovery_url)
         return engine
 
+    async def allotted(built, settings):
+        assert built is engine and settings == options
+
     monkeypatch.setattr(BuilderEngine, "create", create)
+    monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
     with pytest.raises(ValueError) as exc:
         await build_engine(options, policy())
     assert "LPB_DISCOVERY_URL" in str(exc.value)
-    assert "fixture-payment-key" not in str(exc.value)
+    assert "private-secret" not in str(exc.value)
     assert created == []
     monkeypatch.setenv("LPB_DISCOVERY_URL", "http://discovery.test:8939/discovery")
     assert await build_engine(options, policy()) is engine

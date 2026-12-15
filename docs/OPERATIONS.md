@@ -51,8 +51,11 @@ through the `x-request-id` header, the registry's request record and Core's matc
 reference. A `ledger_write_failed` record names the write and request ID of a ledger write that
 failed after being queued; reconciliation repairs usage from the engine where it can. `livepeer_usage_report_failed` retains counts for reconciliation, while
 the native `native_usage_report_failed` records only the request ID;
-network cost stays in the engine and may arrive later. A 503 indicates unavailable capacity
-or payment infrastructure; a 409 means the operation was already dispatched. The gateway
+network cost stays in the engine and may arrive later. A 503 means nothing ran and nothing was
+paid: no capacity, a refused payment, or an actor the operator must allot. A 502 or 504 on a
+Livepeer route can be a job that ran or was charged. On a validated route the
+`livepeer_job_failed` record carries the engine's `category` and `recovery` with the `job_id`;
+`recovery: check` means read that job and its cost before repeating the request. A 409 means the operation was already dispatched. The gateway
 does not retry inference. Registry mode retries accounting work separately; inspect
 `reconcile_failures` in admin request reports and use `gateway accounting retry REQUEST_ID`
 after repairing the cause. Reconciliation also stops by itself, a day after a request settles or a
@@ -81,20 +84,28 @@ capability its runners serve (`"capability":"chat"`, the default), remove `GATEW
 `scripts/probe-livepeer-capabilities.py` bypasses the gateway's extended-feature guard and sends
 bounded runner requests through the public Builder Core API. Use it in an environment with the
 same `LPB_*` payment/discovery settings and `GATEWAY_MODEL_ROUTES` as the intended deployment.
-It creates a separate temporary engine database and engine ID; it never opens the production
-engine database or changes the running gateway. Requests are paid, sequential and use one attempt.
+It never opens the production engine database or changes the running gateway. Requests are paid,
+sequential and use one attempt.
+
+Probes pay as their own engine actor, `capability-probe`, from their own allocation. An engine finds
+an allocation again only in its own database, so the probes cannot share the gateway actor's. The
+first run allots `--allotment-usd` to that actor from the grant in `GATEWAY_TENANT_ID`, which must
+hold that much unallocated: keep some back when the grant is created (`first-run.sh GRANT_USD
+GATEWAY_ALLOTMENT_USD`) or top the grant up at Batteries. The probes' engine database is kept in
+`--state-dir` (default `capability-probe-state`). Use the same directory on every run: later runs
+find the allocation there and allot nothing, and a lost directory strands that allocation.
 
 ```sh
-uv run python scripts/probe-livepeer-capabilities.py --run --output capability-probes.json \
-  | tee capability-probes.jsonl
+uv run python scripts/probe-livepeer-capabilities.py --run --allotment-usd 1 \
+  --state-dir capability-probe-state --output capability-probes.json | tee capability-probes.jsonl
 ```
 
 Use `--model NAME` to select a configured route or repeat `--feature NAME` to limit cases. A
 baseline runs first; failure leaves remaining features unverified without dispatch. To reuse a
 successful same-route baseline less than one hour old, pass `--baseline-report PATH`. This starts
-new feature operations, never retries the failed operation. Keep the output report and isolated
-engine database for payment/job evidence. Temporary evidence in a container may disappear at restart;
-copy it to durable operator storage if needed.
+new feature operations, never retries the failed operation. Keep the output report and the state
+directory for payment/job evidence. In a container, put the state directory on durable storage: a
+directory lost at restart takes the probes' allocation with it.
 
 Reports contain operation/job IDs and structural signals, never raw prompts, tool arguments,
 responses, credentials or exceptions. `observed` means the probe saw the requested wire shape,

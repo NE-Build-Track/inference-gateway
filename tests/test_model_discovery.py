@@ -4,7 +4,7 @@ import json
 import logging
 
 import pytest
-from contract_helpers import CHAT, approval, contract, envelope
+from contract_helpers import CHAT, allot, approval, contract, envelope
 from livepeer_builder import ActorContext, EngineSupply, JobRequest, NoCapacity
 from livepeer_builder.services.discovery import MostCapacityFirst
 from livepeer_builder.testing import (
@@ -216,12 +216,10 @@ async def test_injected_selection_real_engine_never_pays_wrong_model(tmp_path):
     async with make_engine(
         runners=candidates,
         supply=EngineSupply(transport=transport, selection=selection()),
-        allocation_mode="per_application",
-        shared_payment_key="fixture",
-        shared_allocation_id="fixture",
     ) as engine:
+        await allot(engine, "a")
         actor = ActorContext(
-            actor_id="a", application_id="app", permissions=frozenset({"jobs.run", "jobs.read"})
+            actor_id="a", tenant_id="default", permissions=frozenset({"jobs.run", "jobs.read"})
         )
         stream = await engine.jobs.streaming.stream(
             actor, JobRequest(app="chat", model="gemma", path=CHAT_PATH)
@@ -251,12 +249,10 @@ async def test_no_matching_candidate_never_opens_paid_transport():
     async with make_engine(
         runners=[runner("chat", metadata=envelope("qwen", CHAT))],
         supply=EngineSupply(transport=transport, selection=selection()),
-        allocation_mode="per_application",
-        shared_payment_key="fixture",
-        shared_allocation_id="fixture",
     ) as engine:
+        await allot(engine, "a")
         actor = ActorContext(
-            actor_id="a", application_id="app", permissions=frozenset({"jobs.run", "jobs.read"})
+            actor_id="a", tenant_id="default", permissions=frozenset({"jobs.run", "jobs.read"})
         )
         with pytest.raises(NoCapacity):
             await engine.jobs.streaming.stream(

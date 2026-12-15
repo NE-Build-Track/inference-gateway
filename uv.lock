@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -824,7 +824,7 @@ dev = [
 requires-dist = [
     { name = "anyio", specifier = ">=4,<5" },
     { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "livepeer-builder", git = "https://github.com/NE-Build-Track/livepeer-builder-core.git?rev=719378fef583a70f2321f0de5dcf8553df978667" },
+    { name = "livepeer-builder", specifier = "==0.3.0rc3" },
     { name = "livepeer-runner-contract", git = "https://github.com/NE-Build-Track/live-runner-standard.git?subdirectory=python%2Frunner-contract&rev=fa020206d8785a5768a54decd9479b106fe750ae" },
     { name = "livepeer-runner-registry", git = "https://github.com/NE-Build-Track/live-runner-standard.git?subdirectory=python%2Frunner-registry&rev=1b71cabc5d70adb0378a8c5ff39e5fde11f28692" },
     { name = "pydantic", specifier = ">=2.7,<3" },
@@ -1080,8 +1080,8 @@ wheels = [
 
 [[package]]
 name = "livepeer-builder"
-version = "0.2.2.dev166+g719378f"
-source = { git = "https://github.com/NE-Build-Track/livepeer-builder-core.git?rev=719378fef583a70f2321f0de5dcf8553df978667#719378fef583a70f2321f0de5dcf8553df978667" }
+version = "0.3.0rc3"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "aiosqlite" },
@@ -1094,14 +1094,22 @@ dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "yarl" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/99/2c/eab2829a738af08de7f416fbfa739884ab8495108d5feb86c6b6eed58899/livepeer_builder-0.3.0rc3.tar.gz", hash = "sha256:6bc056c6a035b4a5b6a9aa46ad418aae15115b2ba43aea52db228426068755fd", size = 1874740, upload-time = "2026-12-14T21:26:15.35Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/22/45/222bb93895007f7de14453381b7e79684596074876580e43d131227b0296/livepeer_builder-0.3.0rc3-py3-none-any.whl", hash = "sha256:38a738ebc5db00778d20a7813b345b4b2056bfc0e230b4b0e6f1ad5039811f8f", size = 523695, upload-time = "2026-12-14T21:26:13.462Z" },
+]
 
 [[package]]
 name = "livepeer-gateway"
-version = "1.0.0"
-source = { git = "https://github.com/livepeer/livepeer-python-gateway.git?rev=2017a80c740af5fcb0fef4ee84659af9b07fb90c#2017a80c740af5fcb0fef4ee84659af9b07fb90c" }
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "av" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9e/53/40bb68902fdd164087573936b209b1555754630afb3a5e15f1d372d113b2/livepeer_gateway-1.1.0.tar.gz", hash = "sha256:1c8698e5cead9070d1354f0d5fbb1ee9eb79f5c17fa389f697f702e5e8c63d7e", size = 206373, upload-time = "2026-12-11T07:48:27.065Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d3/a1/2d1b77233123edb4c2c216a52d4926c913b70ebb3d743494bcbddb6d092c/livepeer_gateway-1.1.0-py3-none-any.whl", hash = "sha256:d6151df699e5e8d260fa79855e0c99d972138a10c1416a2f1009a7c047a050f2", size = 74522, upload-time = "2026-12-11T07:48:25.897Z" },
 ]
 
 [[package]]

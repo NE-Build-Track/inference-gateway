@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import httpx
 import pytest
 import uvicorn
-from contract_helpers import CHAT, envelope, validated_backend
+from contract_helpers import CHAT, allot, envelope, validated_backend
 
 from inference_gateway.app import Settings, create_app
 from inference_gateway.core.models import BlockStart, Delta
@@ -91,18 +91,16 @@ async def test_livepeer_socket_disconnect_preserves_engine_outcome(protocol, mod
     options = LivepeerSettings(routes=(ModelRoute(name="qwen", capability=app_name),))
     actor = ActorContext(
         actor_id=options.actor_id,
-        application_id=options.application_id,
+        tenant_id=options.tenant_id,
         permissions=frozenset({"jobs.read"}),
     )
     async with make_engine(
         runners=[runner(app_name, metadata=envelope("qwen", CHAT))],
         supply=EngineSupply(transport=transport),
-        allocation_mode="per_application",
-        shared_payment_key="fixture-key",
-        shared_allocation_id="fixture-allocation",
         stream_settle_s=0.01,
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'engine.db'}",
     ) as engine:
+        await allot(engine)
         app = create_app(validated_backend(engine, options), Settings(timeout_seconds=30))
         async with serve(app) as url:
             path = "/v1/chat/completions" if protocol == "openai" else "/v1/messages"

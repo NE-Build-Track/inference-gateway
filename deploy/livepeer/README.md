@@ -32,23 +32,32 @@ then `docker compose -f deploy/livepeer/gateway/compose.yaml pull` and start ser
 tag covers all four; `--build` would overwrite that tag with a local build.
 
 Edit `.env` with your routing and payment settings. `GATEWAY_ACCOUNTING_DB=/data/gateway.db`
-enables registry authentication. Leave `GATEWAY_API_KEY` unset in this mode. The gateway uses
-one upstream application allocation; users and their retail charges remain separate.
+enables registry authentication. Leave `GATEWAY_API_KEY` unset in this mode. The gateway runs
+every job as one engine actor with one upstream allocation; users and their retail charges remain separate.
 
 For a new payment installation, run `python3 deploy/livepeer/gateway/init-secrets.py` once,
 then provide the payer keystore, exact-byte password and RPC URL files described by that
 script. It refuses to overwrite a populated secrets directory. Set the engine token and
-Fernet secret in `.env`, along with the allocation settings. Keep all generated files private.
+Fernet secret in `.env`. Keep all generated files private.
 
 ```sh
 docker compose -f deploy/livepeer/gateway/compose.yaml --profile payment-stack up -d clearinghouse signer
-# Only for a NEW allocation: explicitly choose the funding amount.
-deploy/livepeer/gateway/first-run.sh AMOUNT_USD
+# Only for a NEW grant: explicitly choose the funding amount.
+deploy/livepeer/gateway/first-run.sh GRANT_USD [GATEWAY_ALLOTMENT_USD]
 docker compose -f deploy/livepeer/gateway/compose.yaml up -d discovery gateway
 ```
 
-The first-run script creates a grant/allocation and refuses to replace an existing allocation
-key. It does not fund the payer's on-chain deposit/reserve. Those require separate operator
+The first-run script creates a funded grant and writes its id as `GATEWAY_TENANT_ID`, with the
+gateway's share as `GATEWAY_ALLOTMENT_USD`: the second argument, or the whole grant without one. Keep
+some of the grant back if you will run the capability probes, which pay from an allocation of their
+own ([operations](../../docs/OPERATIONS.md#capability-probes)). It refuses to run when `GATEWAY_TENANT_ID` is already set. When the
+gateway first starts it allots that amount from the grant to its one engine actor, and Builder Core
+keeps the payment key encrypted in its own database; `.env` holds no payment key. Later starts move
+no money. To allot less than the whole grant, lower `GATEWAY_ALLOTMENT_USD` before the first start;
+changing it afterwards does nothing, because the actor is already allotted. The gateway does not
+start if the allotment fails: check that the grant exists, holds the amount unallocated, and that
+Batteries is reachable with the engine token.
+It does not fund the payer's on-chain deposit/reserve. Those require separate operator
 actions. Never run two signers using the same payer/state. To use independently managed
 payment services, omit the profile and set their reachable `LPB_SIGNER_URL` and
 `LPB_BATTERIES_URL` instead. No external Docker network is required by the manifests.
@@ -192,3 +201,22 @@ volumes with services stopped. The gateway is single-process/single-replica; do 
 database with another instance. Only the orchestrator deployment requires a GPU. Compose
 validation does not establish GPU inference or on-chain readiness; those require operator
 hardware/credentials and a separate acceptance run.
+
+## Moving a deployment from the shared allocation
+
+Before Builder Core `releases/m4` of December 2026, `first-run.sh` created one allocation and its key
+and wrote them to `.env` as `LPB_SHARED_PAYMENT_KEY` and `LPB_SHARED_ALLOCATION_ID`. Builder Core no
+longer reads either (its D82), and the gateway doesn't start until its actor can be allotted. These
+steps have not been run against a deployment.
+
+1. In `.env`, remove `LPB_ALLOCATION_MODE`, `LPB_SHARED_PAYMENT_KEY`, `LPB_SHARED_ALLOCATION_ID` and
+   `GATEWAY_APPLICATION_ID`.
+2. Set `GATEWAY_TENANT_ID` to the grant's id. The earlier script recorded it as `GATEWAY_GRANT_ID`.
+3. Set `GATEWAY_ALLOTMENT_USD`. The earlier script gave the whole grant to the shared allocation, so
+   the grant holds nothing unallocated until that allocation is revoked at Batteries, which returns
+   its unspent funds to the grant, or the grant is topped up.
+4. Start the gateway. It allots a new allocation for its actor. Keep the engine database volume:
+   it holds the new payment key, encrypted with `LPB_SECRET_KEY`.
+
+Attempts paid before the move still name the shared allocation in the engine's records.
+

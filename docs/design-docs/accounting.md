@@ -26,7 +26,7 @@ Registry mode rejects anonymous requests and cannot be combined with `GATEWAY_AP
 When `GATEWAY_ACCOUNTING_DB` is absent, the original shared-key/anonymous development
 mode remains available, without reporting endpoints. Existing anonymous history is not
 retroactively assigned to users. Existing Builder Core jobs and payment state are retained.
-The shared upstream payment allocation is independent of gateway user identities.
+The one upstream payment allocation, held by the gateway's single engine actor, is independent of gateway user identities.
 
 ## Retail is independent of wholesale
 
@@ -77,7 +77,7 @@ is `unknown`; absent or pending monetary evidence is null, never zero.
 The gateway stores dated wholesale projections, while Builder Core remains their authority.
 An administrative margin is calculated only for rows with both costs in the same currency;
 unresolved rows are counted separately. Reports cover attributed gateway requests, not the
-entire shared allocation or unattributed spend from other applications.
+entire allocation or unattributed spend from other applications.
 
 ## Durable lifecycle and recovery
 

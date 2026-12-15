@@ -10,22 +10,21 @@ from livepeer_builder import (
     EngineError,
     JobFailed,
     JobRequest,
+    JobStreamApi,
     OperationConflict,
     OperationExists,
 )
-from livepeer_builder.api import JobStreamApi
 from livepeer_runner_contract import ResultReader
 
 from inference_gateway.backends.approvals import Approvals
 from inference_gateway.backends.discovery import NATIVE, origin
+from inference_gateway.backends.recovery import job_error
 from inference_gateway.backends.runner_contract import ENDPOINTS, RunnerContract
 from inference_gateway.config import LivepeerSettings, ModelRoute
 from inference_gateway.core.backend import (
     BackendConflict,
-    BackendDeadline,
     BackendError,
     BackendUnavailable,
-    QuotaExhausted,
 )
 from inference_gateway.core.models import Finished
 from inference_gateway.core.native import NativeRequest
@@ -46,7 +45,7 @@ class LivepeerNativeBackend:
         self.approvals = approvals
         self.actor = ActorContext(
             actor_id=settings.actor_id,
-            application_id=settings.application_id,
+            tenant_id=settings.tenant_id,
             permissions=frozenset({"discover", "jobs.run", "jobs.read", "costs.read"}),
         )
 
@@ -154,14 +153,9 @@ class LivepeerNativeBackend:
         except (OperationConflict, OperationExists):
             raise BackendConflict("Generation operation already dispatched") from None
         except JobFailed as exc:
-            if exc.job.failure and exc.job.failure.kind == "timeout":
-                raise BackendDeadline("Native job deadline exceeded") from None
-            if exc.job.state == "uncertain":  # may have run and been charged: not "could not start"
-                raise BackendError("Native job outcome unknown") from None
-            if exc.job.failure and exc.job.failure.reason == "allowance_exhausted":  # Core D58
-                raise QuotaExhausted("Native job allowance exhausted") from None
-            raise BackendUnavailable("Native job could not start") from None
+            raise job_error(exc.job) from None
         except EngineError:
+            # Raised before any job exists, so nothing ran and nothing was paid.
             raise BackendUnavailable("Native job could not start") from None
         reader = self.contract.reader(
             request.endpoint, status=stream.status_code, content_type=stream.content_type

@@ -3,7 +3,7 @@ import time
 from decimal import Decimal
 from uuid import uuid4
 
-from contract_helpers import CHAT, envelope, validated_backend
+from contract_helpers import CHAT, allot, envelope, validated_backend
 from livepeer_builder import ActorContext
 from livepeer_builder.contracts import AttemptCost, Fees, JobCost
 from livepeer_builder.testing import FakeEngine, Reply, runner
@@ -18,7 +18,7 @@ async def test_wholesale_adapter_preserves_pending_recovers_usage_and_classifies
     app = "chat"
     actor = ActorContext(
         actor_id="shared-application",
-        application_id="endpoint-gateway",
+        tenant_id="default",
         permissions=frozenset({"jobs.run", "jobs.read", "costs.read"}),
     )
 
@@ -100,17 +100,15 @@ async def test_usage_reporting_retries_do_not_repeat_generation():
     app = "chat"
     actor = ActorContext(
         actor_id="a",
-        application_id="app",
+        tenant_id="default",
         permissions=frozenset({"jobs.run", "jobs.read", "costs.read"}),
     )
     transport = ScriptedTransport(steps=[ScriptedTransport.ok()])
     async with make_engine(
         runners=[runner(app, metadata=envelope("test", CHAT))],
         supply=EngineSupply(transport=transport),
-        allocation_mode="per_application",
-        shared_payment_key="fixture-key",
-        shared_allocation_id="fixture-allocation",
     ) as engine:
+        await allot(engine, "a")
         job = (
             await engine.jobs.run(actor, JobRequest(app=app, path="/", operation_ref="req_x"))
         ).job
@@ -128,12 +126,12 @@ async def test_a_repeat_after_a_refused_payment_is_the_job_accounting_finds():
     request id as a new job (builder-core D57). Both carry the id; accounting reads the newer
     one."""
     from livepeer_builder import EngineSupply, JobFailed, JobRequest, RunnerCallError
-    from livepeer_builder.testing import ScriptedTransport, make_engine
+    from livepeer_builder.testing import FixedClock, ScriptedTransport, make_engine
 
     app = "chat"
     actor = ActorContext(
         actor_id="a",
-        application_id="app",
+        tenant_id="default",
         permissions=frozenset({"jobs.run", "jobs.read", "costs.read"}),
     )
     refused = RunnerCallError(
@@ -144,13 +142,12 @@ async def test_a_repeat_after_a_refused_payment_is_the_job_accounting_finds():
         reason="allowance_exhausted",
     )
     transport = ScriptedTransport(steps=[refused, ScriptedTransport.ok()])
+    clock = FixedClock()
     async with make_engine(
         runners=[runner(app, metadata=envelope("test", CHAT))],
-        supply=EngineSupply(transport=transport),
-        allocation_mode="per_application",
-        shared_payment_key="fixture-key",
-        shared_allocation_id="fixture-allocation",
+        supply=EngineSupply(transport=transport, clock=clock),
     ) as engine:
+        await allot(engine, "a")
         request = JobRequest(app=app, path="/", operation_ref="req_r")
         try:
             await engine.jobs.run(actor, request)
@@ -158,6 +155,8 @@ async def test_a_repeat_after_a_refused_payment_is_the_job_accounting_finds():
             first = exc.job
         else:
             raise AssertionError("the refused payment should fail the first job")
+        # A repeat arrives later. Jobs created in the same instant are listed in no useful order.
+        clock.advance(1)
         second = (await engine.jobs.run(actor, request)).job
         assert second.id != first.id
         # This engine runs on a test clock, so admission time comes from it as well.
