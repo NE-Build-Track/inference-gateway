@@ -175,23 +175,37 @@ async def build_engine(settings: LivepeerSettings, policy: RunnerPolicy) -> Acto
             or "mode=memory" in engine_settings.database_url
         ):
             raise ValueError("Livepeer requires a durable engine database")
-        if engine_settings.role != "both":
-            # The gateway runs jobs and allots from Batteries itself; other roles are unverified.
+        # The gateway runs jobs and allots its one actor at startup, which the `both` and `work`
+        # roles both allow; `clearinghouse` runs no jobs, so it is refused here too.
+        required: tuple[object | None, ...]
+        if engine_settings.role == "work":
+            required = (
+                engine_settings.signer_url,
+                engine_settings.discovery_url,
+                engine_settings.clearinghouse_url,
+                engine_settings.clearinghouse_token,
+                engine_settings.clearinghouse_tenant_id,
+                engine_settings.secret_key,
+            )
+        elif engine_settings.role == "both":
+            required = (
+                engine_settings.signer_url,
+                engine_settings.discovery_url,
+                engine_settings.batteries_url,
+                engine_settings.batteries_token,
+                engine_settings.secret_key,
+            )
+        else:
+            # The gateway runs jobs; a payment clearinghouse runs none.
             raise ValueError("Unsupported engine role")
-        required = (
-            engine_settings.signer_url,
-            engine_settings.discovery_url,
-            engine_settings.batteries_url,
-            engine_settings.batteries_token,
-            engine_settings.secret_key,
-        )
         if not all(required):
             raise ValueError("Missing payment or discovery configuration")
     except ValueError:
         # Pydantic error strings can contain input values; never expose configuration secrets.
         raise ValueError(
-            "Livepeer requires LPB_DISCOVERY_URL, valid LPB_* payment settings (signer, Batteries "
-            "and secret key), LPB_ROLE unset or both, and a durable engine database"
+            "Livepeer requires LPB_DISCOVERY_URL, valid LPB_* payment settings (signer, a secret "
+            "key, and either Batteries with LPB_ROLE unset or both, or a clearinghouse with "
+            "LPB_ROLE=work), and a durable engine database"
         ) from None
 
     def decorate(parts: EngineParts) -> EngineParts:

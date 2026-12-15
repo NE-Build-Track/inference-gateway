@@ -80,8 +80,9 @@ and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open 
 - The gateway has no command to top up, re-allot or revoke its actor's allocation. A spent
   allowance answers 429 until the allocation is topped up at Batteries. An engine database lost
   while its allocation still exists at Batteries leaves that allocation without a record.
-- Only the engine's `both` role is accepted. Paying through a payment clearinghouse (`LPB_ROLE=work`)
-  is refused at startup until it has been run against one.
+- The `work` role (paying through a payment clearinghouse) is accepted at startup and allots through
+  the clearinghouse, but no paid job has been run against a clearinghouse yet; the first start that
+  allots there and a paid job through it are unverified.
 - `scripts/smoke-livepeer.py` allots its actor but was not run; its `ModelRoute(app=...)` and
   one-argument engine factory predate runner contract v1.
 - Two jobs with one request id created in the same instant are listed in no useful order, so
