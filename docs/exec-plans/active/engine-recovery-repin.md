@@ -1,6 +1,7 @@
 # Builder Core `releases/m4` repin and failure recovery (ISS-28)
 
-Move the embedded engine from `719378f` (17 November 2026) to `c180610` (14 December 2026), and
+Move the embedded engine from `719378f` (17 November 2026) to `c180610` (14 December 2026), taken
+from PyPI as `livepeer-builder==0.3.0rc3`, the tag at that commit, and
 answer a failed job from the engine's own `recovery` in place of the gateway's lists of failure
 kinds. The move crosses the engine's removal of the shared allocation (its D82), its domain-language
 renames (D83) and its failure classification (D71).
@@ -70,7 +71,8 @@ reached only when the engine fails the job instead.
 
 ## Work
 
-- [x] Repin; `uv.lock` resolves the SDK from PyPI as `livepeer-gateway` 1.1.0.
+- [x] Repin; `uv.lock` resolves the engine from PyPI as `livepeer-builder` 0.3.0rc3 and the SDK as
+      `livepeer-gateway` 1.1.0.
 - [x] `application_id` to `tenant_id`; drop the shared-allocation settings; allot at startup.
 - [x] Read `recovery` in both backends; tests for every value on both, with `FakeEngine` and the
       real engine.

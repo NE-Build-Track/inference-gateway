@@ -824,7 +824,7 @@ dev = [
 requires-dist = [
     { name = "anyio", specifier = ">=4,<5" },
     { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "livepeer-builder", git = "https://github.com/NE-Build-Track/livepeer-builder-core.git?rev=c180610f8ca7d3bfbe6ff21b97c874b8e767dcfa" },
+    { name = "livepeer-builder", specifier = "==0.3.0rc3" },
     { name = "livepeer-runner-contract", git = "https://github.com/NE-Build-Track/live-runner-standard.git?subdirectory=python%2Frunner-contract&rev=fa020206d8785a5768a54decd9479b106fe750ae" },
     { name = "livepeer-runner-registry", git = "https://github.com/NE-Build-Track/live-runner-standard.git?subdirectory=python%2Frunner-registry&rev=1b71cabc5d70adb0378a8c5ff39e5fde11f28692" },
     { name = "pydantic", specifier = ">=2.7,<3" },
@@ -1080,8 +1080,8 @@ wheels = [
 
 [[package]]
 name = "livepeer-builder"
-version = "0.3.0rc3.dev86+gc180610f"
-source = { git = "https://github.com/NE-Build-Track/livepeer-builder-core.git?rev=c180610f8ca7d3bfbe6ff21b97c874b8e767dcfa#c180610f8ca7d3bfbe6ff21b97c874b8e767dcfa" }
+version = "0.3.0rc3"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "aiosqlite" },
@@ -1093,6 +1093,10 @@ dependencies = [
     { name = "pyjwt", extra = ["crypto"] },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "yarl" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/99/2c/eab2829a738af08de7f416fbfa739884ab8495108d5feb86c6b6eed58899/livepeer_builder-0.3.0rc3.tar.gz", hash = "sha256:6bc056c6a035b4a5b6a9aa46ad418aae15115b2ba43aea52db228426068755fd", size = 1874740, upload-time = "2026-12-14T21:26:15.35Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/22/45/222bb93895007f7de14453381b7e79684596074876580e43d131227b0296/livepeer_builder-0.3.0rc3-py3-none-any.whl", hash = "sha256:38a738ebc5db00778d20a7813b345b4b2056bfc0e230b4b0e6f1ad5039811f8f", size = 523695, upload-time = "2026-12-14T21:26:13.462Z" },
 ]
 
 [[package]]
