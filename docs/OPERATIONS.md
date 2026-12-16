@@ -79,6 +79,28 @@ capability its runners serve (`"capability":"chat"`, the default), remove `GATEW
 `GATEWAY_APPROVALS_FILE` with each runner's conformance report. The accounting database is unchanged.
 
 
+## The engine database with a payment clearinghouse
+
+With `LPB_ROLE=work`, the clearinghouse hands the gateway actor's payment key over once, at the first
+start. The engine keeps it in its database, encrypted with `LPB_SECRET_KEY`, and the clearinghouse
+keeps no copy. **Put the database on durable storage before the first start.** On Railway, attach the
+volume at `/data` first. Back up the database and `LPB_SECRET_KEY` together.
+
+If the database is lost, the gateway doesn't start, and no money moves. To recover:
+
+1. Revoke the actor's allocation at the clearinghouse, with the tenant admin key:
+   `POST /v1/clearinghouse/actors/{GATEWAY_ACTOR_ID}/allocation/revoke`. What it has not spent returns
+   to the grant.
+2. **Change `GATEWAY_ALLOTMENT_USD`**, if only by a cent. The amount is part of the allotment's
+   reference, and the clearinghouse answers a reference it has finished without a key, also after the
+   revoke.
+3. Start the gateway. It allots a new allocation and stores the new key. Keep the new amount from then on.
+
+Usage recorded before the loss stays at the clearinghouse. The engine's own job records are gone.
+
+These steps were run on 16 December 2026 against a Builder Core `v0.3.0rc3` clearinghouse over test
+funds. Either step alone is refused, and nothing is allotted.
+
 ## Capability probes
 
 `scripts/probe-livepeer-capabilities.py` bypasses the gateway's extended-feature guard and sends

@@ -26,9 +26,11 @@ livepeer/node's `livepeer-discovery`, builder-core D63; the signer is not a disc
 `LPB_BATTERIES_TOKEN`: the gateway allots from Batteries itself. With `LPB_ROLE=work` it instead
 requires `LPB_CLEARINGHOUSE_URL`, `LPB_CLEARINGHOUSE_TOKEN` and `LPB_CLEARINGHOUSE_TENANT_ID`, and
 holds no Batteries setting: allotment, the allowance and usage reach the clearinghouse, and the
-gateway still signs at `LPB_SIGNER_URL` with each actor's own key. `LPB_DISCOVERY_URL` may be left
-unset in the `work` role, where the engine defaults it to the clearinghouse's runner list. The
-gateway refuses the `clearinghouse` role, which runs no jobs. Settings errors omit secret values.
+gateway still signs at `LPB_SIGNER_URL` with each actor's own key. `GATEWAY_TENANT_ID` must be the
+same id as `LPB_CLEARINGHOUSE_TENANT_ID`: with another, startup is refused and nothing is allotted.
+`LPB_DISCOVERY_URL` may be left unset in the `work` role, where the engine defaults it to the
+clearinghouse's runner list. The gateway refuses the `clearinghouse` role, which runs no jobs.
+Settings errors omit secret values.
 
 Builder Core pays each actor from its own allocation and has no shared key (its D82).
 `LPB_ALLOCATION_MODE`, `LPB_SHARED_PAYMENT_KEY` and `LPB_SHARED_ALLOCATION_ID` are no longer read. The
@@ -43,6 +45,8 @@ settings to check and no value. Topping up or revoking the allocation has no gat
 
 `LPB_MAX_PAID_ATTEMPTS` (default 2, Compose sets it explicitly) bounds the paid attempts a job may
 fail over from; `1` turns paid failover off and keeps unpaid failover.
+With `LPB_ROLE=work` a lost engine database also loses the payment key, which the clearinghouse hands
+over once: see [recovery](../OPERATIONS.md#the-engine-database-with-a-payment-clearinghouse).
 The engine database must be durable; in-memory database URLs are rejected by the live
 composition root. Engine initialization applies its migrations by default. Run one engine
 process per database and keep the database volume across restarts.
