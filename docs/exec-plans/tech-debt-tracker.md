@@ -80,8 +80,10 @@ and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open 
 - The gateway has no command to top up, re-allot or revoke its actor's allocation. A spent
   allowance answers 429 until the allocation is topped up at Batteries. An engine database lost
   while its allocation still exists at Batteries leaves that allocation without a record.
-- Only the engine's `both` role is accepted. Paying through a payment clearinghouse (`LPB_ROLE=work`)
-  is refused at startup until it has been run against one.
+- The `work` role was run against the `builder-engine` clearinghouse on Railway (15–16 December 2026):
+  the first start allots there (`201`) and one paid job reached `applied` (`computed_fee_usd`
+  0.000119658…, payment signed through the builder-engine signer). Still open: a failed allotment and
+  a paid job in each route mode against a clearinghouse.
 - `scripts/smoke-livepeer.py` allots its actor but was not run; its `ModelRoute(app=...)` and
   one-argument engine factory predate runner contract v1.
 - Two jobs with one request id created in the same instant are listed in no useful order, so

@@ -21,10 +21,14 @@ it, and closes it through FastAPI lifespan. Startup failure also closes acquired
 An explicitly injected backend is borrowed; its creator remains responsible for its engine.
 
 The deployed engine requires `LPB_SIGNER_URL` (payments only), `LPB_DISCOVERY_URL` (runners, from
-livepeer/node's `livepeer-discovery`, builder-core D63; the signer is not a discovery source),
-`LPB_BATTERIES_URL`, `LPB_BATTERIES_TOKEN` and `LPB_SECRET_KEY`, with `LPB_ROLE` unset or `both`.
-The gateway refuses the `work` role, which pays through a payment clearinghouse, until it has been
-run against one. Settings errors omit secret values.
+livepeer/node's `livepeer-discovery`, builder-core D63; the signer is not a discovery source) and
+`LPB_SECRET_KEY`. With `LPB_ROLE` unset or `both` it also requires `LPB_BATTERIES_URL` and
+`LPB_BATTERIES_TOKEN`: the gateway allots from Batteries itself. With `LPB_ROLE=work` it instead
+requires `LPB_CLEARINGHOUSE_URL`, `LPB_CLEARINGHOUSE_TOKEN` and `LPB_CLEARINGHOUSE_TENANT_ID`, and
+holds no Batteries setting: allotment, the allowance and usage reach the clearinghouse, and the
+gateway still signs at `LPB_SIGNER_URL` with each actor's own key. `LPB_DISCOVERY_URL` may be left
+unset in the `work` role, where the engine defaults it to the clearinghouse's runner list. The
+gateway refuses the `clearinghouse` role, which runs no jobs. Settings errors omit secret values.
 
 Builder Core pays each actor from its own allocation and has no shared key (its D82).
 `LPB_ALLOCATION_MODE`, `LPB_SHARED_PAYMENT_KEY` and `LPB_SHARED_ALLOCATION_ID` are no longer read. The

@@ -152,7 +152,13 @@ def engine_env(monkeypatch, tmp_path, **changes):
         "LPB_SECRET_KEY": Fernet.generate_key().decode(),
         **changes,
     }
-    for name in ("LPB_ROLE", "LPB_CLEARINGHOUSE_URL", *values):
+    for name in (
+        "LPB_ROLE",
+        "LPB_CLEARINGHOUSE_URL",
+        "LPB_CLEARINGHOUSE_TOKEN",
+        "LPB_CLEARINGHOUSE_TENANT_ID",
+        *values,
+    ):
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         if value is not None:
@@ -175,8 +181,30 @@ def no_engine(monkeypatch):
         {"LPB_SECRET_KEY": None},
         {"LPB_DATABASE_URL": "sqlite+aiosqlite:///:memory:"},
         {"LPB_SIGNER_URL": "http://user:private-secret@signer.test"},
-        # The gateway runs jobs and allots from Batteries itself: only the `both` role is supported.
+        # The gateway runs jobs; a payment clearinghouse runs none.
         {"LPB_ROLE": "clearinghouse", "LPB_HTTP_PRIVATE_PORT": "9000"},
+        # A work-role engine pays through the clearinghouse and holds no Batteries setting.
+        {
+            "LPB_ROLE": "work",
+            "LPB_BATTERIES_URL": None,
+            "LPB_BATTERIES_TOKEN": None,
+            "LPB_CLEARINGHOUSE_URL": "https://clearinghouse.test",
+            "LPB_CLEARINGHOUSE_TOKEN": "private-secret",
+        },
+        {
+            "LPB_ROLE": "work",
+            "LPB_BATTERIES_URL": None,
+            "LPB_BATTERIES_TOKEN": None,
+            "LPB_CLEARINGHOUSE_TOKEN": "private-secret",
+            "LPB_CLEARINGHOUSE_TENANT_ID": "default",
+        },
+        {
+            "LPB_ROLE": "work",
+            "LPB_BATTERIES_URL": None,
+            "LPB_BATTERIES_TOKEN": None,
+            "LPB_CLEARINGHOUSE_URL": "https://clearinghouse.test",
+            "LPB_CLEARINGHOUSE_TENANT_ID": "default",
+        },
         {
             "LPB_ROLE": "work",
             "LPB_BATTERIES_URL": None,
@@ -184,6 +212,16 @@ def no_engine(monkeypatch):
             "LPB_CLEARINGHOUSE_URL": "https://clearinghouse.test",
             "LPB_CLEARINGHOUSE_TOKEN": "private-secret",
             "LPB_CLEARINGHOUSE_TENANT_ID": "default",
+            "LPB_SIGNER_URL": None,
+        },
+        {
+            "LPB_ROLE": "work",
+            "LPB_BATTERIES_URL": None,
+            "LPB_BATTERIES_TOKEN": None,
+            "LPB_CLEARINGHOUSE_URL": "https://clearinghouse.test",
+            "LPB_CLEARINGHOUSE_TOKEN": "private-secret",
+            "LPB_CLEARINGHOUSE_TENANT_ID": "default",
+            "LPB_SECRET_KEY": None,
         },
     ],
     ids=lambda changes: "+".join(changes),
@@ -313,6 +351,34 @@ async def test_build_engine_allots_before_it_hands_the_engine_over(monkeypatch, 
                 await build_engine(settings, policy())
             assert stopped == [True]  # what the gateway opened, it closes
         monkeypatch.undo()
+
+
+async def test_build_engine_allots_through_the_clearinghouse_in_the_work_role(
+    monkeypatch, tmp_path
+):
+    """The worker-role deployment: no Batteries setting, a clearinghouse instead, and the actor
+    still allotted once at startup."""
+    engine_env(
+        monkeypatch,
+        tmp_path,
+        LPB_ROLE="work",
+        LPB_BATTERIES_URL=None,
+        LPB_BATTERIES_TOKEN=None,
+        LPB_CLEARINGHOUSE_URL="https://clearinghouse.test",
+        LPB_CLEARINGHOUSE_TOKEN="private-secret",
+        LPB_CLEARINGHOUSE_TENANT_ID="default",
+    )
+    manager = CountingManager()
+    transport = ScriptedTransport(steps=[ScriptedTransport.ok()])
+    supply = EngineSupply(allocation_manager=manager, grants_manager=manager, transport=transport)
+    async with make_engine(supply=supply) as engine:
+
+        async def create(settings, **kwargs):
+            return engine
+
+        monkeypatch.setattr(BuilderEngine, "create", create)
+        assert await build_engine(ALLOTTED, policy()) is engine
+        assert len(manager.allotments) == 1
 
 
 async def test_discovery_filters_capability_and_origin_without_owning_source():
