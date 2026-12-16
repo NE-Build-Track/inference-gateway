@@ -151,8 +151,10 @@ async def allot_actor(engine: ClearinghouseApi, settings: LivepeerSettings) -> N
         # Engine and provider error text can quote identifiers; keep it out of the startup error.
         raise ValueError(
             "Livepeer could not allot the gateway actor's allocation; check that GATEWAY_TENANT_ID "
-            "is the grant's id, that the grant has GATEWAY_ALLOTMENT_USD unallocated, and that the "
-            "payment provider is reachable"
+            "is the grant's id (with LPB_ROLE=work, the same as LPB_CLEARINGHOUSE_TENANT_ID), that "
+            "the grant has GATEWAY_ALLOTMENT_USD unallocated, that the payment provider is "
+            "reachable, and that the engine database is the one the gateway first started with "
+            "(docs/OPERATIONS.md)"
         ) from None
 
 

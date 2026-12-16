@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # Builds the Inference Gateway from its own checkout for Railway.
 # Context is the inference-gateway repository root (see its .dockerignore), because the
 # Python package, pyproject.toml and uv.lock have to be in the Docker context.
@@ -5,7 +6,6 @@
 # Railway builds with BuildKit but its cache mounts need an id, and it refuses a Docker
 # VOLUME (use Railway volumes for /data). Both differ from the Compose Dockerfile, which
 # stays the source of truth for the local payment stack.
-# syntax=docker/dockerfile:1
 FROM python:3.12-slim-bookworm AS python
 COPY --from=ghcr.io/astral-sh/uv:0.12.12 /uv /uvx /bin/
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*

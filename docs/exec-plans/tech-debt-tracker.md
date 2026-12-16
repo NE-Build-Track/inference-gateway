@@ -79,7 +79,9 @@ and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open 
   and a paid job on each route mode are unverified.
 - The gateway has no command to top up, re-allot or revoke its actor's allocation. A spent
   allowance answers 429 until the allocation is topped up at Batteries. An engine database lost
-  while its allocation still exists at Batteries leaves that allocation without a record.
+  while its allocation still exists at Batteries leaves that allocation without a record. With a
+  payment clearinghouse the gateway then doesn't start until an operator
+  [recovers it](../OPERATIONS.md#the-engine-database-with-a-payment-clearinghouse).
 - The `work` role was run against the `builder-engine` clearinghouse on Railway (15–16 December 2026):
   the first start allots there (`201`) and one paid job reached `applied` (`computed_fee_usd`
   0.000119658…, payment signed through the builder-engine signer). Still open: a failed allotment and

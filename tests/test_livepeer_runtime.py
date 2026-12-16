@@ -353,11 +353,10 @@ async def test_build_engine_allots_before_it_hands_the_engine_over(monkeypatch, 
         monkeypatch.undo()
 
 
-async def test_build_engine_allots_through_the_clearinghouse_in_the_work_role(
-    monkeypatch, tmp_path
-):
+async def test_build_engine_accepts_the_work_role_and_allots_its_actor_once(monkeypatch, tmp_path):
     """The worker-role deployment: no Batteries setting, a clearinghouse instead, and the actor
-    still allotted once at startup."""
+    still allotted once at startup. The engine and its allocation manager are test doubles, so this
+    does not show that the allotment goes through the clearinghouse."""
     engine_env(
         monkeypatch,
         tmp_path,
