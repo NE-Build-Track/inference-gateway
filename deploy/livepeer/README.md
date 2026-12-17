@@ -152,8 +152,9 @@ metadata. Add this orchestrator to `Nodes` in
 The existing gateway payment backend still requires its normal engine/signer configuration even
 when the runner is free.
 
-This stack serves vLLM through a validated route. For native routes and decision models, render a
-runner from the [live-runner bundle](../../live-runner/README.md) and add its route to the
+This stack serves vLLM through a validated route. For native chat routes, render a runner from the
+[live-runner bundle](../../live-runner/README.md). For decision models, use
+[Run Clef-Flash](../../live-runner/runtimes/clef/README.md). Then add the route to the
 gateway's `.env`, with its orchestrator in `GATEWAY_APPROVED_ORCHESTRATORS`. See the [native contract](../../docs/product-specs/native-inference.md) and the
 [System One deployment steps](../../docs/product-specs/system-one.md#deploy).
 
@@ -187,8 +188,10 @@ host access and map ownership if changing its runtime UID.
 ## Verification and operations
 
 `make check` is offline. `make test-live` exercises the OpenAI and Anthropic SDKs against a running
-gateway using `GATEWAY_TEST_URL`, `GATEWAY_MODEL_NAME` and `GATEWAY_API_KEY`. No live suite covers
-System One yet. The accounting black-box suite is:
+gateway using `GATEWAY_TEST_URL`, `GATEWAY_MODEL_NAME` and `GATEWAY_API_KEY`.
+`make test-live-sdks` covers the OpenAI, Anthropic and TypeSafe SDKs, System One included, and
+`scripts/test-live-realtime.py` covers realtime; see
+[operations](../../docs/OPERATIONS.md#live-test-with-each-sdk). The accounting black-box suite is:
 
 ```sh
 make test-accounting-live
@@ -202,7 +205,8 @@ retail arithmetic, report totals, user isolation and wholesale evidence. It does
 final ticket redemption settlement. Offline CI runs the same HTTP suite with a fake backend.
 
 Use `/healthz` for liveness and `/readyz` for backend readiness. Retain and back up complete
-volumes with services stopped. The gateway is single-process/single-replica; do not share its
+volumes with services stopped. Back up `.env` and `secrets/` with them: `.env` holds `LPB_SECRET_KEY`, and without
+it a restored engine database can't be used to pay. The gateway is single-process/single-replica; do not share its
 database with another instance. Only the orchestrator deployment requires a GPU. Compose
 validation does not establish GPU inference or on-chain readiness; those require operator
 hardware/credentials and a separate acceptance run.

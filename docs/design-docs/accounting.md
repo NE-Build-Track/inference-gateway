@@ -161,7 +161,9 @@ one. A bucket report reads only the buckets on its page, and one page may cover 
 authorized requests; lower `limit` or narrow the window if it does. Request lists have no such cap.
 
 Reports run in worker threads, at most two at once, so a large read never stalls inference. Each read
-uses an index; schema version 4 added `entries(request_id, created, id)` and `requests(created, id)`.
+uses an index; schema version 4 added `entries(request_id, created, id)` and `requests(created, id)`. Version 5 added prices by the minute and the
+seconds of a realtime session, which `/v1/gateway/usage` reports as `session_seconds`. Older gateways refuse a
+newer database.
 `X-Gateway-Accounting-As-Of` identifies report generation time. Request records expose the
 actual wholesale observation time; it may be older. Responses use `Cache-Control: no-store`.
 

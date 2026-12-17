@@ -1,5 +1,8 @@
 # System One route and per-SDK model lists
 
+Status: complete. Paid decisions passed on 17 December 2026 on one SGLang runner. What is still unmeasured is in the
+[debt tracker](../tech-debt-tracker.md).
+
 Decision models such as Cloudflare Clef answer typed questions with probabilities instead of
 generating text. SGLang, vLLM, llama.cpp and Ollama serve them at `POST /v1/systemone`, the shape of
 TypeSafe's System One API. Clef refuses chat and generation requests, so no existing gateway route can reach it.
@@ -35,8 +38,8 @@ can use, in the format it parses.
 | TypeSafe | `X-TypeSafe-SDK` header | `systemone` | `{"models":[...]}` |
 | Anything else | Default | `chat_completions` and `responses` | OpenAI list |
 
-- A native model counts as serving an endpoint only if a runner advertises it and an operator
-  approved it. Metadata alone cannot widen a list.
+- A native model counts as serving an endpoint only if a runner on an approved orchestrator advertises it.
+  Approval was per runner when this was written.
 - Validated routes appear for OpenAI and Anthropic and never for System One, because the gateway
   translates them and nothing translates decisions.
 - A runner whose contract metadata does not declare a validated route's upstream endpoint is
@@ -81,7 +84,7 @@ known, stays 503.
 - [x] Inline image rule, and metadata that admits vLLM, Ollama and llama.cpp runners.
 - [x] Per-backend configuration in `live-runner/runtimes/clef`.
 - [x] [Offchain acceptance on all four backends](../../../live-runner/tests/clef-backends-2026-11-02.md).
-- [ ] Paid acceptance on a real Clef runner.
+- [x] [Paid acceptance](../../../live-runner/tests/sdk-live-2026-12-17.md) on a real Clef runner.
 
 ## Rollout
 
@@ -96,8 +99,8 @@ an unknown profile.
 
 The [backend comparison](../../../live-runner/tests/clef-backends-2026-11-02.md) ran decision round
 trips, images, exact input-only retail charges, backend refusals and each list view on all four
-backends through the v0.2.1 image, with the node offchain. Paid acceptance still needs a Clef runner
-reachable by a paying gateway, and it must show wholesale reconciliation for a decision.
+backends through the v0.2.1 image, with the node offchain. Paid
+decisions, text and image, passed later, [on 17 December](../../../live-runner/tests/sdk-live-2026-12-17.md).
 
 ## Unresolved
 

@@ -42,7 +42,8 @@ the gateway from starting. Going back to an earlier version with its own rate wo
 - The file replaces `GATEWAY_MODEL_ROUTES`: setting both is an error. `GATEWAY_MODEL_NAME` and `GATEWAY_CHAT_APP` are
   ignored.
 - `gateway prices set` refuses a model that the file prices.
-- Any mistake stops the gateway from starting, and the message names the model and the setting.
+- Any mistake stops the gateway from starting. The message names the model and the setting, except for a repeated
+  model and app pair or one model with two modes, which give a general configuration error.
 - It holds no secrets, so it can be kept in version control. Keys and payment settings stay in the environment.
 
 Without the file, `GATEWAY_MODEL_ROUTES` and `gateway prices set` work as before. For a realtime model's price, use

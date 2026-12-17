@@ -37,12 +37,13 @@ The runner is reserved before the socket opens, so a failure is an HTTP status w
 
 | Status | Why |
 | --- | --- |
-| 400 | No model, a model that isn't realtime or has no price, a dialect its runner doesn't speak, `intent` or `call_id` |
+| 400 | No model, a model that isn't realtime or has no price, a dialect its runner doesn't speak, `intent` or `call_id`, or the runner refused the reservation with a 4xx |
 | 401, 403 | A bad key, or one without `inference` |
 | 429 `rate_limit_exceeded` | The customer has as many sessions open as they may |
 | 429 `insufficient_quota` | The gateway's own allowance is spent |
-| 502 | The runner refused or failed, or went silent for 10 seconds while the session was set up |
+| 502 | The runner refused or failed, or went silent for 10 seconds after it was reserved |
 | 503 with `Retry-After` | Every runner is busy or away, or the gateway is at its limit |
+| 504 | The runner didn't answer the reservation in time. The network may have been paid |
 
 ## How a session ends
 

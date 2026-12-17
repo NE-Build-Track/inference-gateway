@@ -62,6 +62,7 @@ process per database and keep the database volume across restarts.
 | `GATEWAY_CHAT_APP` | `blueclaw/chat/qwen3.8-27b` | Runner app selected by discovery |
 | `GATEWAY_UPSTREAM_MODEL` | Omitted | Legacy explicit name; must equal route name and metadata `model_name` |
 | `GATEWAY_MODEL_ROUTES` | Unset | JSON route array overriding the single-model settings |
+| `GATEWAY_CATALOG_FILE` | Unset | [One file](../product-specs/catalog.md) with models, apps and prices; replaces the four settings above, and can't be combined with `GATEWAY_MODEL_ROUTES` |
 | `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat, and [hide it from a client that didn't](../product-specs/sdk-alterations.md) |
 | `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` [whatever the client asks](../product-specs/sdk-alterations.md) |
 | `GATEWAY_APPROVED_ORCHESTRATORS` | Empty | Comma-separated HTTP(S) origins; empty trusts the configured discovery source |
@@ -69,8 +70,8 @@ process per database and keep the database volume across restarts.
 | `GATEWAY_FIRST_BYTE_TIMEOUT_SECONDS` | `60` | Engine opening/first-byte budget, capped by total |
 | `GATEWAY_IDLE_TIMEOUT_SECONDS` | `60` | Maximum upstream idle interval |
 | `GATEWAY_MAX_ATTEMPTS` | `3` | Runners Builder Core may try for one job, maximum 10; paid ones are also capped by `LPB_MAX_PAID_ATTEMPTS` |
-| `GATEWAY_MAX_EVENT_BYTES` | `1048576` | Maximum buffered SSE frame bytes |
-| `GATEWAY_MAX_OUTPUT_BYTES` | `8388608` | Output text and tool data limit per generation |
+| `GATEWAY_MAX_EVENT_BYTES` | `1048576` | Maximum buffered SSE frame bytes, on validated routes; pass-through routes have a fixed 8 MiB |
+| `GATEWAY_MAX_OUTPUT_BYTES` | `8388608` | Output text and tool data limit per generation, on validated routes |
 
 For multiple routes, configure:
 
@@ -92,6 +93,14 @@ apps and, when supplied, approved origins including scheme and port. Builder Cor
 runner's `orchestrator_url` only when the runner URL is on that orchestrator's origin (its D63), so a
 runner served from another host matches no origin. A validated route sends `chat_template_kwargs.enable_thinking=false`
 by default. Routes for other runners can omit that extension with `disable_thinking=false`.
+
+## Realtime routes
+
+A route with `"mode":"realtime"` holds [live sessions](../product-specs/realtime.md) instead of sending jobs. It
+needs a runner registered in `persistent` mode on an approved orchestrator with a free slot, and doesn't read its
+metadata. When several routes share a name, only the first is used. The gateway raises Builder Core's
+`LPB_MAX_SESSIONS` and `LPB_MAX_SESSIONS_PER_ACTOR` to `GATEWAY_REALTIME_MAX_SESSIONS` when they are lower, and
+doesn't start if `LPB_SESSION_MAX_DURATION_S` is too short for a route.
 
 ## Request and response path
 

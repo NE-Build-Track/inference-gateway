@@ -9,21 +9,30 @@ and Anthropic Messages remain available.
 
 ## Model identity and routing
 
-Runner discovery metadata must be a JSON object containing a nonempty string `model_name`:
+What a runner's discovery metadata must hold depends on the route's mode:
+
+- A **pass-through** route, the default, needs the full `inference_contract: 1` record; see the
+  [native contract](native-inference.md#configure-a-native-route).
+- A **`validated`** route needs only a JSON object with a nonempty string `model_name`, as below.
+- A **`realtime`** route doesn't read metadata.
 
 ```json
 {"model_name":"gemma4:26b"}
 ```
 
 That exact string is the public model name and upstream request `model`. App names identify
-applications, never model identities. Invalid/missing metadata excludes a runner. There is no
+applications, never model identities. Except on realtime routes, invalid or missing metadata excludes a runner. There is no
 fallback to an app suffix or default model. Existing routes using public aliases must migrate.
 `upstream_model` is retained only when it equals `name`; differing aliases fail configuration.
 
-Operators explicitly approve model/app pairs through `GATEWAY_MODEL_ROUTES`. Duplicate model
-names across different apps are allowed; duplicate pairs are rejected. The gateway chooses the
-eligible app with the most available runner capacity among routes supporting the request.
-An injected Builder Core `SelectionPolicy` filters candidates by exact model metadata and positive
+Operators explicitly approve model/app pairs through `GATEWAY_MODEL_ROUTES` or the [catalog file](catalog.md). Duplicate model
+names across different apps are allowed; duplicate pairs are rejected. When several apps serve one model:
+
+- A `validated` model uses the app with the most free capacity among routes supporting the request.
+- A pass-through model uses the first configured app with an eligible runner, which must report free capacity.
+- A realtime model uses only its first configured app.
+
+On validated routes an injected Builder Core `SelectionPolicy` filters candidates by exact model metadata and positive
 (or unknown) capacity, then delegates ordering to the existing policy. This also filters every
 retry candidate within the chosen app. No cross-app retry is introduced, and paid attempts retain
 the engine's existing retry restrictions. Builder Core itself is unchanged.
@@ -51,7 +60,8 @@ capacity leaves the lists until capacity returns.
 
 The OpenAI row requires both endpoints because one SDK covers chat and Responses, and a list
 request does not say which the caller will use. A chat-only native model therefore leaves the
-OpenAI list but stays callable by name.
+OpenAI list but stays callable by name. [Realtime](realtime.md) models with a free runner also appear in
+the OpenAI list, and in no other.
 
 Validated routes appear for OpenAI and Anthropic, because the gateway translates them, and never
 for System One. If a runner's contract metadata does not declare the route's upstream endpoint, the
@@ -123,7 +133,9 @@ deadlines to collect terminal usage, records usage once with a failed outcome, a
 after their completion event, never from incomplete argument deltas.
 
 Omitted `store` defaults to **false**, a deliberate difference from OpenAI's storage default.
-Only `store:false`, `background:false` and null/omitted `previous_response_id` are accepted.
+`store` may be `true` or `false`, and nothing is stored either way; with `GATEWAY_FORCE_STORE_FALSE=false`,
+`store: true` is refused. `background` must be `false` or omitted, and `previous_response_id` null or omitted.
+`store: null` and `background: null` are refused.
 Stored retrieval/deletion, conversation IDs, background execution, hosted tools, reasoning output,
 annotations and generated media are outside this subset. Unknown request fields fail with 400
 before paid dispatch; unsupported runner output fails with `unsupported_response`.

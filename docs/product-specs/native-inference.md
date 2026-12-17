@@ -30,8 +30,8 @@ forwards original JSON bytes through Builder Core, apart from the
 extension events survive unchanged. Only routing/accounting/state fields are inspected:
 
 - `model` must identify a configured native route; `stream` must be a boolean.
-- Chat streaming always asks the runner for usage, and hides it from a client that didn't ask.
-- Responses always go out with `store: false`. Background requests, previous-response IDs and
+- By default, chat streaming asks the runner for usage, and hides it from a client that didn't ask.
+- By default, Responses go out with `store: false`, and so does a chat completion that asks to be stored. Background requests, previous-response IDs and
   conversation state are refused. [How the gateway changes SDK requests](sdk-alterations.md) covers
   both, with their reasons and flags.
 - System One accepts `images` only as inline image bytes, and rejects `stream: true`, `audio`, `videos`,
@@ -44,6 +44,7 @@ extension events survive unchanged. Only routing/accounting/state fields are ins
 
 Request headers use an allowlist: content type, accept, Anthropic version and beta fields.
 Customer keys, cookies, hop-by-hop and Livepeer payment headers do not pass to the runner.
+An `Idempotency-Key` is ignored: every HTTP request is a new job and may be paid for again.
 Native Anthropic version values are backend-owned; validated mode retains its existing
 version check. Response status and body are preserved, including backend HTTP errors.
 Only approved public response headers pass; gateway request IDs remain authoritative.
@@ -88,7 +89,8 @@ Example route configuration:
 [{"name":"served-model","app":"inference/vllm"}]
 ```
 
-Supply it in `GATEWAY_MODEL_ROUTES` with `GATEWAY_BACKEND=livepeer`. Existing registry,
+Supply it in `GATEWAY_MODEL_ROUTES` with `GATEWAY_BACKEND=livepeer`, or put the route and its price in the
+[catalog file](catalog.md), which replaces that setting. Existing registry,
 price and LPB payment configuration still applies. `name` must equal the runner metadata's
 `model_name`. `disable_thinking`, `capabilities`, `upstream_api`, `reasoning_efforts` and `input_media`
 shape a translated request, so a native route that sets one stops the gateway from starting.
@@ -109,14 +111,14 @@ names its model serves validated routes but no native one, and a record in any o
 The gateway pins Builder Core `v0.3.0rc3` from PyPI (`releases/m4` at `c180610`, 14 December 2026), which includes `2134e29`, the merge of
 [NE-Build-Track PR #55](https://github.com/NE-Build-Track/livepeer-builder-core/pull/55).
 Core takes the SDK from PyPI as `livepeer-gateway`, recorded in `uv.lock`; the earlier SDK fork
-pin (`cd6ed5e`, NE PR #6) is gone. Deployment images build Node and Clearinghouse Batteries from
-`livepeer/` `main`. Image publication is restricted to NE-Build-Track infrastructure; no upstream
+pin (`cd6ed5e`, NE PR #6) is gone. Deployment images build Node and Clearinghouse Batteries from pinned
+`livepeer/` commits. Image publication is restricted to NE-Build-Track infrastructure; no upstream
 Livepeer PR or push is part of this release chain.
 
 See the [runner bundle](../../live-runner/README.md) and
-[active plan](../exec-plans/active/native-inference-forwarding.md). Remaining acceptance
-covers the exact runtime deployments, node metadata propagation, real paid settlement and
-shared-capacity behavior. The development stack stays stopped.
+[implementation record](../exec-plans/completed/native-inference-forwarding.md). Paid requests on all four endpoints
+[passed on 17 December 2026](../../live-runner/tests/sdk-live-2026-12-17.md). Remaining acceptance
+covers the exact runtime deployments, ticket redemption on chain and shared-capacity behavior.
 
 ## Input modalities
 
@@ -134,7 +136,7 @@ The 1,024-byte metadata bound includes the field; the renderer rejects oversized
 than truncating them.
 
 The gateway must understand every profile a runner advertises, so `systemone` needs v0.2.0 or later on
-SGLang and v0.2.1 or later on any other runtime.
+SGLang and v0.2.1 or later on any other runtime. v0.3.0 is the exception: it reads only the removed runner contract v1. Use v0.2.3, or a build after v0.3.0.
 
 Native startup requires Core's raw-body, content-type, protocol-header and HTTP-error
 request fields plus its response-header stream facade. An incompatible dependency

@@ -1,8 +1,9 @@
 # Native transport integration boundary
 
-Status: opt-in HTTP implementation verified offline. See the
+Status: implemented, and the default route mode since 17 December 2026
+([decision](decisions.md#pass-through-by-default)). See the
 [native contract](../product-specs/native-inference.md) for operator settings and limits.
-Validated routes remain the default. Subsequent bounded GPU and paid evidence is linked
+Set `"mode":"validated"` to translate instead. Bounded GPU and paid evidence is linked
 from [quality status](../QUALITY.md); release promotion remains separate.
 
 ## Ownership
@@ -10,7 +11,7 @@ from [quality status](../QUALITY.md); release promotion remains separate.
 | Component | Responsibility |
 | --- | --- |
 | `core/native.py` | Opaque HTTP request/response transport, separate from generation DTOs |
-| `adapters/native_request.py` | Routing/accounting/state envelope and safe request headers; original bytes retained |
+| `adapters/native_request.py` | Routing/accounting/state envelope and safe request headers; original bytes retained, apart from the [documented alterations](../product-specs/sdk-alterations.md) |
 | `backends/native_selection.py`, `backends/discovery.py` | Eligible runners by app, model, endpoint and orchestrator, applied before ranking/payment |
 | `backends/native_livepeer.py` | Builder Core raw jobs, response ownership and usage reporting |
 | `adapters/native_usage.py` | Bounded read-only JSON/SSE usage and terminal observations |
@@ -57,7 +58,7 @@ GPU/paid probes are recorded in quality status.
 
 The dependency PRs have merged and the gateway is repinned. Paid acceptance has passed on vLLM; see
 the [release candidate check](../../live-runner/tests/release-candidate-2026-10-29.md). Remaining work
-is to test each other exact GPU/model/parser configuration and promote accepted runner revisions. Approval automation, shared-capacity multi-model layouts,
+is to test each other exact GPU/model/parser configuration and promote accepted runner revisions. Shared-capacity multi-model layouts,
 compressed payload observation and stateful APIs remain outside the current native profile.
 
 The [cross-repository review](../references/repository-compatibility-2026-10-27.md) verifies

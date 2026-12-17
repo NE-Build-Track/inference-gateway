@@ -26,11 +26,11 @@ For Chat Completions, put text and image parts in one message's content array:
 
 Send this JSON to `/v1/chat/completions` with the gateway bearer key. Replace the model
 with its configured public name and BASE64_BYTES with the encoded PNG. For streaming,
-add `stream: true` and `stream_options: {"include_usage": true}`.
+add `stream: true`, and `stream_options: {"include_usage": true}` if you want to see the usage.
 
 Responses uses `input` messages containing `input_text` and
-`{"type":"input_image","image_url":"data:image/png;base64,..."}`. Send to `/v1/responses`
-and set `store: false`; `stream: true` enables streaming.
+`{"type":"input_image","image_url":"data:image/png;base64,..."}`. Send to `/v1/responses`;
+the gateway sets `store: false` itself. `stream: true` enables streaming.
 
 Anthropic Messages uses `messages` with text and
 `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"..."}}`.
@@ -68,7 +68,7 @@ that check, so check this path before admitting an SGLang vision route; see the
 Only Chat Completions, Responses and Messages are admitted native generation endpoints. System One
 decisions have [their own input rules](system-one.md), which refuse audio and video.
 Passing an unknown JSON field unchanged does not certify that a backend understands it.
-Endpoint approval remains separate from feature/modality evidence; automatic modality-aware
+A runner that declares an endpoint says nothing about the features or media it supports; automatic modality-aware
 selection is not implemented. Bind evidence to the exact deployed model, runtime and revision.
 
 Primary runtime references:

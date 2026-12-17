@@ -1,8 +1,10 @@
 # Native inference forwarding
 
-Status: offline checks, limited offchain GPU acceptance and paid vLLM acceptance verified. The
-released runner bundle remains open; image publication is tracked in the
-[upstream repin plan](upstream-repin-publication.md).
+Status: complete, and the default route mode since 17 December 2026
+([decision](../../design-docs/decisions.md#pass-through-by-default)), which supersedes three points below: validated
+routes are no longer the default, and the gateway now asks for stream usage and sets `store: false` itself. Checking
+the released runner bundle and publishing images are tracked in the
+[publication plan](../active/upstream-repin-publication.md).
 Supported backend families are vLLM, Ollama and SGLang. The user has authorized isolated
 GPU acceptance on a remote RTX 5090, with the runner/node and gateway local.
 The existing development stack stays stopped. Publish only to NE-Build-Track
@@ -20,7 +22,8 @@ forks; do not push branches or create PRs in upstream Livepeer repositories.
 - [x] Existing validated routes retain their default behavior.
 - [x] Review/merge NE dependency and gateway PRs; repin accepted revisions as needed.
 - [x] Limited offchain GPU matrix for three runtime families, using a patched local node.
-- [ ] Verify the complete released runner bundle. The node discovery fix is no longer needed.
+- Moved to the [publication plan](../active/upstream-repin-publication.md): verify the complete released runner bundle.
+  The node discovery fix is no longer needed.
 - [x] Paid-path acceptance on vLLM; see the [release candidate check](../../../live-runner/tests/release-candidate-2026-10-29.md).
 
 GPU acceptance compares direct runtime calls with calls through the local node, real
@@ -41,7 +44,7 @@ records implementation ownership and the dependency review chain.
 
 Runner scaffold: all three generated Compose configurations validate using explicit fixture
 model pins. No model downloads or services were started. See the
-[scaffold record](../completed/live-runner-scaffold.md).
+[scaffold record](live-runner-scaffold.md).
 
 Gateway: `make check` passes 465 tests, plus lint, formatting, typing and documentation.
 Tests include native HTTP bytes, accounting, failures, expiry, auth, deadlines and ASGI
@@ -61,12 +64,12 @@ resolved. Paid failover stays on, with `LPB_MAX_PAID_ATTEMPTS=2` set explicitly 
 `.env.example`. A job Core leaves `uncertain` is now a 502 on both validated and native routes, not a
 503 "unavailable" or "could not start". Batteries and node build from upstream `livepeer/*`.
 Combined GPU/payment acceptance ran on 29 October on `d3df806`; see the
-[upstream repin plan](upstream-repin-publication.md).
+[upstream repin plan](../active/upstream-repin-publication.md).
 
 ## Decisions and remaining limits
 
-- Require chat stream usage opt-in instead of silently rewriting the body.
-- Require Responses `store: false`; reject stateful/background/query extensions.
+- Require chat stream usage opt-in instead of silently rewriting the body (superseded).
+- Require Responses `store: false` (superseded); reject stateful/background/query extensions.
 - Selection binds app, model, declared endpoint and approved orchestrator. Approvals per runner were
   dropped on 17 December 2026 ([decision](../../design-docs/decisions.md#the-live-runner-standard-removed)).
 - Metadata remains a candidate declaration; the generated node stays offchain on loopback until
@@ -80,5 +83,5 @@ The [GPU follow-up](native-gpu-followup.md) records the later 472-test check, th
 Qwen3.8 matrix, four paid calls and published NE candidate images. The node lock now
 includes the discovery identity fix. Chain finality and production admission remain open.
 
-Superseding the earlier node-patch requirement: [metadata runner identity](../completed/metadata-runner-identity.md)
+Superseding the earlier node-patch requirement: [metadata runner identity](metadata-runner-identity.md)
 takes IDs from metadata in this gateway; Builder Core has no top-level runner ID. The current node lock is unpatched; node PR #1 is optional.

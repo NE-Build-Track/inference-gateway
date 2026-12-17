@@ -1,8 +1,8 @@
 # Architecture
 
 On validated routes, the gateway translates the OpenAI and Anthropic conversation protocols into
-a small generation contract. On native routes, it forwards the original request and only observes
-usage. System One decisions always use native routes. The gateway owns no conversation history;
+a small generation contract. On native routes, the default, it forwards the original request, apart from
+[two documented changes](docs/product-specs/sdk-alterations.md), and observes usage. System One decisions always use native routes. The gateway owns no conversation history;
 clients submit history on every request.
 
 ```text
@@ -28,16 +28,18 @@ application. Identity and retail accounting have durable state in a separate gat
 | `adapters/ledger.py` | SQLite identity, retail ledger and dated wholesale projections | Core, standard library |
 | `adapters/ledger_writer.py` | Apply ledger writes on one thread, in order | Standard library |
 | `adapters/reports.py` | Authorized provider and gateway report formats | Core, ledger adapter, FastAPI |
-| `cli.py` | Local user/key/price/adjustment administration | Core, ledger adapter |
+| `cli.py` | Local user/key/price/adjustment administration | Core, ledger adapter, catalog |
 | `core/service.py` | Enforce event order; assemble nonstream responses | Core only |
 | `adapters/schemas.py` | Supported external request shapes | Pydantic, core JSON type |
 | `adapters/translate.py` | Convert requests and validate tool-result references | Schemas, core |
+| `adapters/alterations.py` | Every change made to an SDK's request or its answer, and its flags | Core, standard library |
+| `adapters/response_api.py` | Translate the stateless Responses subset | Schemas, core |
 | `adapters/responses.py` | JSON and SSE wire encoders | Core, standard library |
 | `adapters/model_catalog.py` | Per-SDK model visibility and list formats | Standard library |
 | `testing.py` | Reusable deterministic fake | Core, standard library |
 | `core/native.py` | Opaque native transport port | Core models |
-| `native.py` | Native forwarding lifecycle and usage observation | Core, native usage adapter |
-| `adapters/native_request.py`, `native_usage.py`, `native_http.py` | Inspect the routing envelope, read usage, deliver over ASGI | Core, runner metadata |
+| `native.py` | Native forwarding lifecycle and usage observation | Core, native usage and alterations adapters |
+| `adapters/native_request.py`, `native_usage.py`, `native_http.py` | Inspect the routing envelope, read usage, deliver over ASGI | Core, runner metadata, alterations, ledger adapter, SSE decoder, `native.py` |
 | `adapters/runner_metadata.py` | Endpoint profiles and the discovery metadata runners publish | Pydantic, standard library |
 | `core/realtime.py` | Live session port | Standard library |
 | `adapters/realtime_socket.py` | Admit, relay, limit and charge a client's realtime socket | Core, ledger adapter, Starlette |
@@ -46,8 +48,8 @@ application. Identity and retail accounting have durable state in a separate gat
 | `backends/native_selection.py` | Which runners may serve a native request, for the backend and Builder Core's selection | Runner metadata, public Livepeer API |
 | `backends/recovery.py` | Choose a failed job's client error from Builder Core's `recovery` | Core, public Livepeer API |
 | `backends/` | Encode runner requests, decode SSE, call Builder Core, filter discovery | Core, configuration, runner metadata, public Livepeer API |
-| `config.py` | Frozen gateway and routing settings | Standard library, Pydantic |
-| `runtime.py` | Load environment, construct/start/stop the engine | Configuration, backends, public Livepeer API |
+| `config.py` | Frozen gateway and routing settings | Core, alterations adapter, Pydantic |
+| `runtime.py` | Load environment, construct/start/stop the engine | Configuration, catalog, alterations adapter, backends, public Livepeer API |
 | `app.py` | Own lifespan, authenticate, enforce deadlines, route and log | All layers |
 | `__main__.py` | Process entry point and logging setup | Uvicorn |
 

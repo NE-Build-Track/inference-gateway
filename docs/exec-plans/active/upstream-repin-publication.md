@@ -1,5 +1,10 @@
 # Upstream repin and image publication
 
+Status, 17 December 2026: the repin is done and has moved on, to Builder Core `v0.3.0rc3` from PyPI. What remains is
+publishing the next release. `main` is ahead of `v0.3.0` and incompatible with its images
+([upgrading](../../OPERATIONS.md#unreleased-changes-since-v030)). The unticked items below are the open work; the rest is
+the record of October's repin, with that month's versions.
+
 Publish the next gateway, node and payment-stack images built on current dependencies:
 Builder Core from NE-Build-Track `releases/m3`, and Node, Clearinghouse Batteries and the
 Python SDK from `main` in the `livepeer/` organization. Publication goes to NE-Build-Track
@@ -32,19 +37,17 @@ infrastructure only; nothing is pushed to upstream Livepeer repositories.
       before payment.
 - [x] Compose image names match the registry repositories; `IMAGE_REGISTRY` and `IMAGE_TAG`
       select a published release.
-- [ ] Push all three images under one release tag to `registry.livepeer.tools/ne-build-track/`.
+- [ ] Push all four images under one release tag to `registry.livepeer.tools/ne-build-track/`: gateway, node,
+      Clearinghouse and, since Builder Core `v0.2.0`, `inference-discovery` (livepeer/node `f45d83f`). Record the
+      manifest digests here. October's history:
       The `m3-upstream-20261029` tag was never pushed. Releases moved to version tags instead:
       the gateway was published as `v0.2.0` (`sha256:1dc05620…`) and `v0.2.1` (`sha256:e145772b…`),
       but `inference-node` and `inference-clearinghouse` were not, so neither tag can be pulled
       whole. `v0.2.2` went out the same way: only the gateway (`sha256:d417cd74…`). On
-      4 November 2026 the registry still had no `v0.2` node or Clearinghouse tag. Publish `v0.2.3`
-      as all three: the gateway built from `main`, and the tested `inference-node:a4b68ed` (signer,
-      orchestrator and runner bundle) and `inference-clearinghouse:d47d1ff` retagged, since their
-      sources are unchanged. Record the manifest digests here. Leave `v0.0.1` unchanged.
-- [ ] From the Builder Core `v0.2.0` move on, a release is four images: also publish
-      `inference-discovery`, livepeer/node `f45d83f`'s `livepeer-discovery`.
+      4 November 2026 the registry still had no `v0.2` node or Clearinghouse tag. Leave `v0.0.1` unchanged.
+- [ ] Verify the complete released runner bundle (from the [native forwarding plan](../completed/native-inference-forwarding.md)).
 - [ ] Update `live-runner/images.lock.json` with the published node digest; regenerate
-      bundles and issue approvals for the new deployment revision. Then update the node-lock
+      bundles. Then update the node-lock
       statements in `docs/product-specs/native-inference.md` and `live-runner/contract/README.md`.
 - [x] On-chain ticket terms are configurable; rendering rejects a face value below the capped
       redemption gas cost (the previous fixed values cost 9.6 times the ticket to redeem).
@@ -52,7 +55,7 @@ infrastructure only; nothing is pushed to upstream Livepeer repositories.
 - [x] Advertise capacity 8 in the supported vLLM manifest; the renderer sets `--max-num-seqs`
       from capacity. A paid check passed at 8 concurrent streams; see the
       [capacity benchmark](../../../live-runner/tests/vllm-capacity-2026-10-29.md).
-- [ ] Observe finality for the 29 October winning tickets held by the private paid node.
+- [ ] Observe finality for the October winning tickets held by the private paid node.
 
 ## Verification
 

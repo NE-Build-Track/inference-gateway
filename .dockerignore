@@ -1,24 +1,20 @@
-.git
-.venv
-.idea
-.local
-.mypy_cache
-.pytest_cache
-.ruff_cache
-dist
+# Only what the two gateway Dockerfiles copy may enter a build, so a new file is left out by default.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!LICENSE
+!src
+
+# Never, even inside src.
 **/__pycache__
 **/.env
 **/.env.*
 **/secrets
-deploy/livepeer/gateway/config/pinned-certs
 **/*.db
 **/*.db-*
+**/*.db.lock
 **/*.sqlite
 **/*.sqlite-*
-deploy/livepeer/gateway/config/runner-trust
-
-**/*.db.lock
-
-**/config/pinned-certs
-**/config/runner-trust
-**/config/generated
+**/*.key
+**/*.pem

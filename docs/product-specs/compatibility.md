@@ -17,11 +17,13 @@ It does not mean every provider feature or every agent application is supported.
 | Model list | `GET /v1/models` | Format and contents follow the calling SDK; see [model lists](models-and-responses.md#model-lists) |
 | OpenAI Responses | `POST /v1/responses` | Stateless text/image/function subset; Bearer authentication |
 | System One | `POST /v1/systemone` | Native routes only; Bearer authentication; text and inline images; see the [System One contract](system-one.md) |
+| OpenAI Realtime | WebSocket `/v1/realtime` | Realtime routes only; Bearer authentication; see [realtime sessions](realtime.md) |
 | Liveness | `GET /healthz` | Unauthenticated; returns `{"status":"ok"}` |
 | Readiness | `GET /readyz` | Backend/discovery readiness; 503 when unavailable |
 
 OpenAI uses `/v1` in the SDK base URL; Anthropic and TypeSafe use the server root.
 Every inference endpoint returns `x-request-id` and `request-id` headers.
+Anthropic token counting, `/v1/messages/count_tokens`, isn't offered and returns 404.
 The fake makes no upstream calls. Livepeer mode dispatches paid jobs through Builder Core.
 
 ## Supported inputs
@@ -56,7 +58,7 @@ tool-use blocks only when null; their non-null features are unsupported.
 
 Unknown fields, unsupported content types, malformed JSON, and invalid supported
 fields return HTTP 400 with a protocol-specific error envelope. Unsupported fields
-are never silently dropped. Optional fields generally should be omitted rather than
+are never silently dropped, except [`store`](sdk-alterations.md#storage). Optional fields generally should be omitted rather than
 sent as null unless the request model explicitly allows null.
 
 ## Output and streaming
@@ -104,15 +106,17 @@ manually parsed request bodies; this document and request models define the cont
 
 ## Livepeer backend
 
-Livepeer mode requires a configured model route; the default public name is `qwen3.8-27b`.
-It preserves the interfaces above but uses real runner output and usage. It supports one
+Without a catalog or `GATEWAY_MODEL_ROUTES`, Livepeer mode serves one pass-through route, `qwen3.8-27b`. Pass-through
+routes follow the [native contract](native-inference.md), not this page's. A `validated` route
+preserves the interfaces above but uses real runner output and usage. It supports one
 choice and a runner that streams OpenAI chat chunks with usage and `[DONE]`. Explicit parallel
 requests on enabled routes stream independently indexed calls; other requests preserve sequential
 normalization. Missing usage, malformed/truncated output, unsupported finish reasons, unenabled
 reasoning content, or text after tools fail explicitly. No token counts are fabricated.
 
 Before headers, an operation conflict maps to 409. A failed job is answered from Builder Core's
-`recovery`, what the engine says is safe to do next, on routed and native requests alike:
+`recovery`, what the engine says is safe to do next. The table covers the failures the gateway answers itself, on
+both kinds of route. On a pass-through route a runner's own error is forwarded with its status and body instead:
 
 | Engine `recovery` | Status | OpenAI type | Anthropic type |
 | --- | --- | --- | --- |
@@ -124,7 +128,7 @@ Before headers, an operation conflict maps to 409. A failed job is answered from
 | `fix_request`: the runner refused the request with its own 4xx | 400 | `invalid_request_error` | `invalid_request_error` |
 | `final`: it ran and failed, or was given up | 502 | `api_error` | `api_error` |
 
-Only a 503 says that nothing ran. A `check` job is never a 503, and its 502 has the same body as a
+Only a 503 written by the gateway says that nothing ran; a runner's forwarded 503 may follow a paid attempt. A `check` job is never a 503, and its 502 has the same body as a
 `final` one: the response does not yet say which of the two it is. A 429 for a spent allowance is
 how OpenAI reports a spent quota; `x-should-retry: false` stops SDK retries until the allowance is
 funded. Public errors omit upstream details. See the [Livepeer contract](../design-docs/livepeer.md)
@@ -140,5 +144,5 @@ retain the compatibility guarantees above. In native mode the backend owns tools
 and generation controls; the gateway owns auth, admission, transport and usage accounting.
 See the [native contract](native-inference.md) for configuration, constraints and remaining live
 acceptance, and the [System One contract](system-one.md) for decision models. Dependencies pin Builder
-Core `v0.3.0rc3`, which takes the Python SDK from PyPI; Node and Clearinghouse Batteries come from
-`livepeer/` `main`.
+Core `v0.3.0rc3`, which takes the Python SDK from PyPI. Compose builds Node and Clearinghouse Batteries from pinned
+`livepeer/` commits.

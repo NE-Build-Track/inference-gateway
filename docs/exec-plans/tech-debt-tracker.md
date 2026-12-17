@@ -10,7 +10,10 @@ Repository maintainers own these entries. None is represented as implemented beh
 | Observability | Define SLOs, then add metrics, tracing, and validation/failure counters |
 | Full protocol semantics | Expand the compatibility matrix and fixture coverage as client requirements appear |
 | Schema compatibility | Strict OpenAI tools and structured text validate locally, including non-recursive local references. Recursive/external references and other unsupported JSON Schema keywords remain rejected; Anthropic strict tools remain outside the contract. |
-| Realtime after phase 1 | [The plan](completed/realtime.md#phases) describes client secrets for browsers, transcription, prices by audio token, WebRTC and translation. Start one when a customer and a runner need it |
+| Realtime after phase 1 | [The plan](completed/realtime.md#phases) describes client secrets for browsers, transcription, prices by audio token, WebRTC and translation: issues [#32](https://github.com/NE-Build-Track/inference-gateway/issues/32) to [#36](https://github.com/NE-Build-Track/inference-gateway/issues/36). Start one when a customer and a runner need it |
+| Runner token counts have no upper limit | On text routes a runner's wrong count sets the charge, or is too large to save. Open: [#30](https://github.com/NE-Build-Track/inference-gateway/issues/30) |
+| MCP tools in UTF-16 or UTF-32 binary frames | They pass the realtime check that holds MCP tools back. Open: [#31](https://github.com/NE-Build-Track/inference-gateway/issues/31) |
+| Several apps for one realtime model | Only the first configured app is used, though the model is listed when any of them has a free runner. Try the next app, or refuse the configuration, before selling one model from two apps |
 | A renewal the signer can't check ends a session | A signer that fails to read the chain answers `payer funds unavailable`, and Builder Core stops paying for good ([seen once](../../live-runner/tests/realtime-live-2026-12-17.md)). Raise it with Builder Core and the node |
 | Early disconnects aren't charged | A client that leaves a stream before the runner reports usage is charged nothing, while the network charges the operator ([contract](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged)). [Live](../../live-runner/tests/sdk-live-2026-12-17.md), open-pool's vLLM honors `continuous_usage_stats`, and a disconnect was then charged. Asking for it on every chat stream, and hiding it, would close the gap there; other runtimes may refuse the field |
 | Client idempotency | Requests are distinct paid operations; add a replay/duplicate-request contract before enabling transparent retries |
@@ -31,14 +34,13 @@ Repository maintainers own these entries. None is represented as implemented beh
 | Extended protocol breadth | Current structured output uses an explicit schema subset; hosted tools cover one web search; media uses documented extensions/fixtures. Expand only with acceptance cases in [the contract](../product-specs/extended-generation.md) |
 | Live route availability and model variability | Two configured US-central origins failed TLS verification; excluded locally pending investigation. One parallel-call acceptance assertion failed before a successful follow-up; retain evidence and avoid deterministic tool-selection claims |
 
-Models/Responses: live Gemma acceptance remains pending runner access with `metadata.model_name`.
+Models/Responses: Gemma [passed live](../../live-runner/tests/sdk-live-2026-12-17.md) on both route modes on 17 December.
 Stored Responses, Anthropic model-list pagination and automatic cross-app retry are not
 implemented. Native routes use the endpoints a runner's metadata declares. See the [contract](../product-specs/models-and-responses.md).
 
-Native forwarding is opt-in, with offline, bounded Qwen3.8 GPU and paid accounting evidence.
-Dependency PR review, chain finality and production deployment admission remain. Approval automation,
-shared-capacity multi-model layouts, compressed payload observation and stateful APIs need
-separate work; see the [native plan](active/native-inference-forwarding.md).
+Native forwarding is the default, with offline, bounded Qwen3.8 GPU and paid accounting evidence.
+Chain finality and production deployment admission remain. Shared-capacity multi-model layouts, compressed payload observation and stateful APIs need
+separate work; see the [native record](completed/native-inference-forwarding.md).
 
 Remote GPU acceptance found deployment-specific gaps; see the
 [Qwen3.8 results](../../live-runner/tests/qwen38-followup-2026-10-27.md). The node-patch dependency is removed: runner identity now comes only from validated metadata
@@ -88,5 +90,6 @@ and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open 
 - Two jobs with one request id created in the same instant are listed in no useful order, so
   accounting could read the older. A repeat arrives as a later HTTP request, so this needs a clock
   that doesn't advance.
-- `backends/discovery.py` imports `DiscoverySource` and `SelectionPolicy` from
-  `livepeer_builder.protocols`, which the package root doesn't export.
+- `backends/discovery.py` and `backends/native_selection.py` import `DiscoverySource` and `SelectionPolicy` from
+  `livepeer_builder.protocols`, and `backends/realtime_livepeer.py` imports `SessionSocket` from
+  `livepeer_builder.api`. The package root exports none of them.

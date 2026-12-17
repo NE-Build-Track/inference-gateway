@@ -9,9 +9,9 @@ The gateway forwards this route natively. It authenticates, admits, pays for and
 request, and leaves the body to the backend. Nothing translates between decisions and chat.
 
 Status: tested through the gateway on all four backends, with Clef-Flash on a GPU, on 2 November 2026;
-see the [backend comparison](../../live-runner/tests/clef-backends-2026-11-02.md). The node ran offchain,
-so no decision has been paid for yet; the [plan](../exec-plans/active/system-one-route.md) lists that
-remaining acceptance.
+see the [backend comparison](../../live-runner/tests/clef-backends-2026-11-02.md). The node ran offchain.
+Paid decisions, text and image, [passed on 17 December](../../live-runner/tests/sdk-live-2026-12-17.md) on one SGLang
+runner; the other backends haven't been paid.
 
 ## Send a request
 
@@ -162,11 +162,12 @@ loses money at that rate. Set Clef's rate from real token counts. The gateway ha
 ## Deploy
 
 Deploy the gateway first. A runner advertising `systemone` needs v0.2.0 or later on SGLang and v0.2.1
-or later on any other backend.
+or later on any other backend. v0.3.0 is the exception: it reads only the removed runner contract v1. Use v0.2.3, or a build after v0.3.0.
 
 1. Start a backend and register it with a node, following
    [Run Clef-Flash](../../live-runner/runtimes/clef/README.md).
-2. Add a native route, the default mode. A `validated` route cannot serve decisions:
+2. Add a native route, the default mode, to `GATEWAY_MODEL_ROUTES` or, with its price, to the
+   [catalog file](catalog.md). A `validated` route cannot serve decisions:
 
    ```json
    {"name":"Cloudflare/clef-flash","app":"inference/clef","mode":"native",
@@ -175,7 +176,7 @@ or later on any other backend.
 
 3. Add the node's origin to `GATEWAY_APPROVED_ORCHESTRATORS`. See the
    [native contract](native-inference.md#configure-a-native-route).
-4. Set a retail price, because the catalog and the route both require one in registry mode:
+4. In registry mode the model needs a retail price. Unless the catalog file holds it, set one:
 
    ```sh
    gateway prices set --model Cloudflare/clef-flash --version clef-v1 --currency usd \

@@ -14,12 +14,12 @@ paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DE
 | `GATEWAY_API_KEY` | Unset | Legacy shared key; incompatible with registry mode |
 | `GATEWAY_ACCOUNTING_DB` | Unset locally; `/data/gateway.db` in Compose | Registry authentication and durable accounting |
 | `GATEWAY_ALLOW_UNAUTHENTICATED` | `false` | `true` lets `GATEWAY_BACKEND=livepeer` start with neither setting above |
-| `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat; see [how the gateway changes SDK requests](product-specs/sdk-alterations.md) |
+| `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat; see [how the gateway changes SDK requests](product-specs/sdk-alterations.md). With `false` and billing on, a streamed chat that doesn't ask for usage gets a 400 |
 | `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` whatever the client asks; see the same page |
 | `GATEWAY_CATALOG_FILE` | Unset | The models to sell, with their runner apps and prices; see [the catalog](product-specs/catalog.md) |
 | `GATEWAY_REALTIME_SESSIONS_PER_USER` | `1` | [Realtime sessions](product-specs/realtime.md) one customer may hold at once |
 | `GATEWAY_REALTIME_MAX_SESSIONS` | `16` | Realtime sessions the gateway holds at once |
-| `GATEWAY_TIMEOUT_SECONDS` | `300` | Positive finite generation deadline |
+| `GATEWAY_TIMEOUT_SECONDS` | `300` | Positive finite generation deadline; at most 3600 with the Livepeer backend |
 | CLI `--host` | `127.0.0.1` | Listen address |
 | CLI `--port` | `8000` | Listen port |
 
@@ -38,7 +38,9 @@ collects them. Metrics, traces, and validation-error counters are not yet implem
 For HTTP 400, compare the request with the [compatibility contract](product-specs/compatibility.md).
 On translated routes, unknown fields fail deliberately and Anthropic needs its version header. For 401,
 check the key, its expiry/revocation, user status and the protocol's authentication header.
-A 403 means the key lacks the required scope. For 502,
+A 403 means the key lacks the required scope. A 429 `insufficient_quota` means the gateway's own allocation is spent
+and needs funds; `rate_limit_exceeded` means the customer has as many realtime sessions as they may. On a
+pass-through route a 429 can also be the runner's own. For 502,
 check the backend implementation and its event contract. For 504, inspect backend latency
 before changing the deadline. A stream error after HTTP 200 means the generation failed;
 clients must not treat partial content as a completed response.
@@ -63,16 +65,19 @@ through the `x-request-id` header, the registry's request record and Core's matc
 reference. A `ledger_write_failed` record names the write and request ID of a ledger write that
 failed after being queued; reconciliation repairs usage from the engine where it can. `livepeer_usage_report_failed` retains counts for reconciliation, while
 the native `native_usage_report_failed` records only the request ID;
-network cost stays in the engine and may arrive later. A 503 means nothing ran and nothing was
-paid: no capacity, a refused payment, or an actor the operator must allot. A 502 or 504 on a
+network cost stays in the engine and may arrive later. On a validated route a 503 means nothing ran and nothing was
+paid: no capacity, a refused payment, or an actor the operator must allot. On a pass-through route the
+runner's own errors reach the client too, so a 503 may follow a paid attempt, and a realtime 503 can come
+after the runner was reserved. Check the job's cost. A 502 or 504 on a
 Livepeer route can be a job that ran or was charged. On a validated route the
 `livepeer_job_failed` record carries the engine's `category` and `recovery` with the `job_id`;
 `recovery: check` means read that job and its cost before repeating the request. A 409 means the operation was already dispatched. The gateway
 does not retry inference. Registry mode retries accounting work separately; inspect
 `reconcile_failures` in admin request reports and use `gateway accounting retry REQUEST_ID`
-after repairing the cause. Reconciliation also stops by itself, a day after a request settles or a
-week after an unresolved one began; its `next_reconcile` then reads `253402300799`, and the same
-command checks it again. See the Livepeer guide for cancellation during stream opening.
+after repairing the cause. Reconciliation also stops by itself: after eight failures in a row, about 20 minutes;
+a day after a request settles; or a
+week after an unresolved one began. Its `next_reconcile` then reads `253402300799`, and the same
+command checks it again, so run it for each affected request after an outage. See the Livepeer guide for cancellation during stream opening.
 
 See [accounting](design-docs/accounting.md) for exact monetary semantics and the CLI runbook.
 
@@ -98,7 +103,8 @@ Before upgrading:
   - Give each route in `GATEWAY_MODEL_ROUTES` the `app` its runners register under, such as
     `"app":"blueclaw/chat/qwen3.8-27b"`, and remove `capability`. A route without `app`, or with
     `capability`, stops the gateway from starting.
-  - For a single model, `GATEWAY_CHAT_APP` is back and defaults to `blueclaw/chat/qwen3.8-27b`.
+  - For a single model, `GATEWAY_CHAT_APP` is back and defaults to `blueclaw/chat/qwen3.8-27b`. It always passes
+    messages through: for a translated model, use `GATEWAY_MODEL_ROUTES` or the [catalog](product-specs/catalog.md).
   - Remove `GATEWAY_APPROVALS_FILE`, and from v0.2.3 `GATEWAY_NATIVE_APPROVALS`. Neither is read. A
     native route now uses any runner of its app that declares the endpoint, so set
     `GATEWAY_APPROVED_ORCHESTRATORS` to the operators you trust.
@@ -116,7 +122,9 @@ Before upgrading:
 - **Databases.** The engine migrates its database at startup. Back up the engine and accounting
   databases first. The accounting database moves to schema 5, for prices by the minute. Earlier gateways
   refuse it, so going back means restoring the backup.
-- **Discovery.** Compose runs livepeer/node's `livepeer-discovery`, a fourth image.
+- **Discovery.** Compose runs livepeer/node's `livepeer-discovery`, a fourth image. Copy your own list from
+  `config/orchestrators.txt`, which is no longer read, to `Nodes` in `config/discovery.toml`. A private address also
+  needs a `Grants` entry.
 - **Authentication.** `GATEWAY_BACKEND=livepeer` with neither `GATEWAY_ACCOUNTING_DB` nor
   `GATEWAY_API_KEY` no longer starts.
 - **Railway.** The image listens on 8080 and now defaults `GATEWAY_ACCOUNTING_DB` to
@@ -188,7 +196,8 @@ Restoring a backup of the database and `LPB_SECRET_KEY` stays the safer recovery
 
 `scripts/probe-livepeer-capabilities.py` bypasses the gateway's extended-feature guard and sends
 bounded runner requests through the public Builder Core API. Use it in an environment with the
-same `LPB_*` payment/discovery settings and `GATEWAY_MODEL_ROUTES` as the intended deployment.
+same `LPB_*` payment/discovery settings and `GATEWAY_MODEL_ROUTES` as the intended deployment. It doesn't read
+`GATEWAY_CATALOG_FILE`, so set `GATEWAY_MODEL_ROUTES` for the probe.
 It never opens the production engine database or changes the running gateway. Requests are paid,
 sequential and use one attempt.
 
@@ -289,14 +298,14 @@ use `responses` when the runner implements the native endpoint. Duplicate names 
 apps add alternative offerings, selected before paid dispatch. Names must match `model_name`;
 legacy aliases and different `upstream_model` values are no longer accepted.
 
-Build a candidate without replacing the published v0.0.1 image:
+Build a candidate without replacing a published image:
 
 ```sh
 IMAGE_TAG=models-responses scripts/build-images.sh gateway
 ```
 
-Set the same `IMAGE_TAG` in an isolated deployment with a separate engine ID/database and port while retaining
-approved TLS trust. Readiness requires eligible model metadata. A 200 empty `/v1/models` list can
+Set the same `IMAGE_TAG` in a separate Compose project, which gets its own volumes (`docker compose -p NAME …`), with
+another `GATEWAY_PORT` and the same approved TLS trust. Compose fixes `LPB_ENGINE_ID`; edit `compose.yaml` to change it. Readiness requires eligible model metadata. A 200 empty `/v1/models` list can
 mean no approved available supply or no retail price; 401/403 indicates authentication/scope issues.
 Bearer authentication works for every caller; Anthropic clients can also use `x-api-key`. The
 contents depend on the caller: see [model lists](product-specs/models-and-responses.md#model-lists).
