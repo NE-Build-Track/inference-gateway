@@ -18,13 +18,15 @@ chmod 600 deploy/livepeer/gateway/.env
 scripts/build-images.sh
 ```
 
-Set `IMAGE_TAG` to name a release, for example `IMAGE_TAG=v0.3.0 scripts/build-images.sh`. The script
+Set `IMAGE_TAG` to name a build, for example `IMAGE_TAG=my-build scripts/build-images.sh`. Don't use
+`v0.3.0`: these files are ahead of that release, and its published images need settings they no longer
+have ([upgrading](../../docs/OPERATIONS.md#unreleased-changes-since-v030)). The script
 builds locally and never publishes. Node, discovery and Clearinghouse images come from the commits
 pinned in Compose, so a new tag on them does not imply a source change. Rebuilding them installs current
 `apt` packages and produces different bytes, so when only the gateway changed, build it alone and
 retag the images already tested with `docker tag`.
 
-To use published images instead of building, set `IMAGE_REGISTRY` and `IMAGE_TAG` in `.env`,
+To use published images instead of building, check out the files at that release's tag, then set `IMAGE_REGISTRY` and `IMAGE_TAG` in `.env`,
 then `docker compose -f deploy/livepeer/gateway/compose.yaml pull` and start services with
 `up --no-build`. Image names match the registry repositories: `inference-gateway`,
 `inference-node` (signer and orchestrator, livepeer/node `a4b68ed`), `inference-discovery`
@@ -60,10 +62,12 @@ Batteries is reachable with the engine token.
 It does not fund the payer's on-chain deposit/reserve. Those require separate operator
 actions. Never run two signers using the same payer/state. To use independently managed
 payment services, omit the profile and set their reachable `LPB_SIGNER_URL` and
-`LPB_BATTERIES_URL` instead. No external Docker network is required by the manifests.
+`LPB_BATTERIES_URL` instead. To pay through a payment clearinghouse, use `LPB_ROLE=work` as the end of
+`.env.example` shows: the `LPB_BATTERIES_*` values must be empty, and `first-run.sh` doesn't apply,
+because the clearinghouse's operator gives you the grant. No external Docker network is required by the manifests.
 
 The `discovery` service is livepeer/node's `livepeer-discovery` in static mode, as Builder Core
-v0.2.0 expects (its D63); the signer only signs payments. The committed
+expects (its D63); the signer only signs payments. The committed
 `gateway/config/discovery.toml` lists example public orchestrator origins in `Nodes`. Replace
 those and `GATEWAY_APPROVED_ORCHESTRATORS` together for your deployment. Discovery queries each
 listed origin's `/discovery` every 30 seconds and drops runners without an `observed_at` stamp,
@@ -72,7 +76,8 @@ orchestrator, also needs a `Grants` entry. Builder Core keeps a runner's `orches
 only when the runner URL is on its orchestrator's origin, so the allowlist and native approvals
 never admit a runner served from another host. `LPB_DISCOVERY_URL` defaults to
 `http://discovery:8939/discovery` in Compose and is required: Builder Core does not start
-without it. Set it explicitly when using an external discovery service.
+without it. Set it explicitly when using an external discovery service. With `LPB_ROLE=work`, an empty
+value selects the payment clearinghouse's own runner list.
 
 Discovery has no Compose healthcheck: its `/readyz` is on a loopback metrics port and reports
 only that the process listens. Read `GET /discovery` from the gateway container, or the

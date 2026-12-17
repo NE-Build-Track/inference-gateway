@@ -1,5 +1,6 @@
 """Validate generated deployment contracts without a GPU or paid network calls."""
 
+import re
 import subprocess
 import sys
 import tomllib
@@ -174,3 +175,95 @@ def test_paid_config_requires_explicit_identity(tmp_path):
     )
     assert result.returncode != 0
     assert not (tmp_path / "generated/orchestrator.toml").exists()
+
+
+GATEWAY = ROOT / "deploy/livepeer/gateway"
+
+
+def test_shutdown_is_bounded_and_compose_waits_for_it(monkeypatch):
+    """Docker kills after `stop_grace_period`; uvicorn and then the engine must fit inside it."""
+    from livepeer_builder import EngineSettings
+
+    from inference_gateway import __main__ as entry
+
+    started = {}
+    monkeypatch.setattr(entry.uvicorn, "run", lambda app, **options: started.update(options))
+    monkeypatch.setattr(sys, "argv", ["gateway"])
+    entry.main()
+    graceful = started["timeout_graceful_shutdown"]
+    assert graceful == entry.GRACEFUL_SHUTDOWN_SECONDS > 0
+    engine = EngineSettings()
+    needed = graceful + engine.stream_drain_timeout_s + 2 * engine.stream_finalize_timeout_s
+    [grace] = re.findall(
+        r"^    stop_grace_period: (\d+)s$", (GATEWAY / "compose.yaml").read_text(), re.M
+    )
+    assert int(grace) >= needed + 5  # and the ledger's last write, which waits 5 s for a lock
+
+
+ENV_EXAMPLES = sorted(ROOT.glob("deploy/**/.env.example"))
+
+
+@pytest.mark.parametrize("path", ENV_EXAMPLES, ids=lambda p: p.parent.name)
+def test_env_examples_keep_comments_off_value_lines(path):
+    """Compose reads `NAME=   # note` as the value `# note`, so an unset value looks set."""
+    for line in path.read_text().splitlines():
+        if line and not line.startswith("#"):
+            name, value = line.split("=", 1)
+            assert name.isidentifier() and "#" not in value and value == value.strip(), line
+
+
+def test_every_env_example_is_checked():
+    assert {p.parent.name for p in ENV_EXAMPLES} == {"gateway", "orchestrator"}
+
+
+def interpolated(name, env):
+    """The container's value of one variable, by Compose's rules for `${X-y}` and `${X:-y}`."""
+    text = (GATEWAY / "compose.yaml").read_text()
+    [(operator, default)] = re.findall(rf"^      {name}: \$\{{{name}(:?-)([^}}]*)\}}$", text, re.M)
+    value = env.get(name)
+    return default if value is None or (operator == ":-" and not value) else value
+
+
+@pytest.mark.parametrize(
+    "name,default",
+    [
+        ("GATEWAY_ACCOUNTING_DB", "/data/gateway.db"),
+        ("LPB_DISCOVERY_URL", "http://discovery:8939/discovery"),
+    ],
+)
+def test_compose_defaults_can_be_turned_off_with_an_empty_value(name, default):
+    assert interpolated(name, {}) == default
+    assert interpolated(name, {name: "other"}) == "other"
+    assert interpolated(name, {name: ""}) == ""
+
+
+def test_shared_key_and_clearinghouse_discovery_work_from_compose_values():
+    from livepeer_builder import EngineSettings
+
+    from inference_gateway.runtime import load_settings
+
+    env = {
+        "GATEWAY_BACKEND": "livepeer",
+        "GATEWAY_API_KEY": "key",
+        "GATEWAY_ACCOUNTING_DB": interpolated(
+            "GATEWAY_ACCOUNTING_DB", {"GATEWAY_ACCOUNTING_DB": ""}
+        ),
+    }
+    assert load_settings(env).accounting_db is None
+    settings = EngineSettings.from_env(
+        {
+            "LPB_ROLE": "work",
+            "LPB_CLEARINGHOUSE_URL": "https://clearinghouse.test",
+            "LPB_CLEARINGHOUSE_TOKEN": "token",
+            "LPB_CLEARINGHOUSE_TENANT_ID": "grant",
+            "LPB_BATTERIES_URL": "",
+            "LPB_BATTERIES_TOKEN": "",
+            "LPB_DISCOVERY_URL": interpolated("LPB_DISCOVERY_URL", {"LPB_DISCOVERY_URL": ""}),
+        }
+    )
+    assert settings.discovery_url == "https://clearinghouse.test/v1/clearinghouse/discovery"
+
+
+def test_the_railway_image_requires_issued_keys_by_default():
+    text = (ROOT / "deploy/railway/gateway/Dockerfile").read_text()
+    assert "GATEWAY_ACCOUNTING_DB=/data/gateway.db" in text

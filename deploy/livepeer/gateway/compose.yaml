@@ -41,7 +41,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # livepeer/node's livepeer-discovery in static mode, as Builder Core v0.2.0 expects (its D63): the
+  # livepeer/node's livepeer-discovery in static mode, as Builder Core expects (its D63): the
   # list is config/discovery.toml, and the signer only signs payments. Built from the node commit the
   # engine's discovery reader is tested against, not the signer's. No healthcheck: its /readyz is on a
   # loopback metrics port, says only that the process listens, and the image has no HTTP client.
@@ -77,11 +77,13 @@ services:
       LPB_ENGINE_ID: endpoint-gateway
       LPB_DATABASE_URL: sqlite+aiosqlite:////data/livepeer-builder.db
       LPB_HTTP_HOST: 127.0.0.1
-      LPB_DISCOVERY_URL: ${LPB_DISCOVERY_URL:-http://discovery:8939/discovery}
+      # Empty with LPB_ROLE=work selects the payment clearinghouse's own runner list.
+      LPB_DISCOVERY_URL: ${LPB_DISCOVERY_URL-http://discovery:8939/discovery}
       LPB_MAX_PAID_ATTEMPTS: ${LPB_MAX_PAID_ATTEMPTS:-2}
       # The embedded engine owns paid jobs; discovery supplies runner inventory.
       GATEWAY_BACKEND: ${GATEWAY_BACKEND:-livepeer}
-      GATEWAY_ACCOUNTING_DB: ${GATEWAY_ACCOUNTING_DB:-/data/gateway.db}
+      # Empty turns issued keys off, which a shared GATEWAY_API_KEY needs.
+      GATEWAY_ACCOUNTING_DB: ${GATEWAY_ACCOUNTING_DB-/data/gateway.db}
       # One engine actor runs every job, allotted from the grant whose id is the tenant's id.
       GATEWAY_ACTOR_ID: ${GATEWAY_ACTOR_ID:-shared-application}
       # GATEWAY_TENANT_ID and GATEWAY_ALLOTMENT_USD come from .env, where first-run.sh writes them.
@@ -108,6 +110,11 @@ services:
       timeout: 3s
       start_period: 20s
       retries: 3
+    # SIGTERM to SIGKILL. At most: 30 s for open responses to end (GRACEFUL_SHUTDOWN_SECONDS), then
+    # engine.stop(): 30 s for streams (LPB_STREAM_DRAIN_TIMEOUT_S) and two final writes of 10 s each
+    # (LPB_STREAM_FINALIZE_TIMEOUT_S), then 5 s for the ledger's last write: 85 s. Killed sooner, a
+    # paid job is left uncertain. Raise this with either LPB setting.
+    stop_grace_period: 90s
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]

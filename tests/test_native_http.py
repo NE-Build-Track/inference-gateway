@@ -671,3 +671,34 @@ async def test_native_image_input_preserves_bytes_and_accounts(endpoint, streami
     assert len(rows) == 1
     assert (rows[0]["input_tokens"], rows[0]["output_tokens"]) == (5, 3)
     assert rows[0]["retail_amount"] == "0.000011000"
+
+
+async def test_the_anthropic_beta_client_reaches_a_native_route():
+    from anthropic import AsyncAnthropic
+
+    answer = {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "m",
+        "content": [{"type": "text", "text": "hi"}],
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": USAGES["messages"],
+    }
+    app, engine, *_ = setup(
+        "messages", Reply(content_type="application/json", chunks=(json.dumps(answer).encode(),))
+    )
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+            client = AsyncAnthropic(
+                api_key="local", base_url="http://test", http_client=http, max_retries=0
+            )
+            result = await client.beta.messages.create(
+                **BODIES["messages"], betas=["future-2026-01-01"]
+            )
+    assert result.content[0].text == "hi"
+    sent = engine.jobs.requests[0][1]
+    # The job goes to the entry's path; the beta header is what selects the features.
+    assert sent.path == "/v1/messages"
+    assert dict(sent.headers)["anthropic-beta"] == "future-2026-01-01"

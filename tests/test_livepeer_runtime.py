@@ -96,6 +96,7 @@ async def test_empty_discovery_is_not_ready():
 def test_routes_and_limits_from_environment():
     env = {
         "GATEWAY_BACKEND": "livepeer",
+        "GATEWAY_API_KEY": "key",
         "GATEWAY_TIMEOUT_SECONDS": "45",
         "GATEWAY_MODEL_ROUTES": json.dumps(
             [
@@ -451,3 +452,37 @@ async def test_native_requires_response_headers_before_engine_creation(monkeypat
     settings = LivepeerSettings(routes=(ModelRoute(name="m", capability="chat", mode="native"),))
     with pytest.raises(ValueError, match="uv sync --locked"):
         await build_engine(settings, policy())
+
+
+OPT_OUT = "GATEWAY_ALLOW_UNAUTHENTICATED"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{}, {"GATEWAY_ACCOUNTING_DB": ""}, {OPT_OUT: ""}, {OPT_OUT: "false"}],
+)
+def test_the_paid_backend_refuses_to_start_without_authentication(extra):
+    with pytest.raises(ValueError) as refused:
+        load_settings({"GATEWAY_BACKEND": "livepeer", **extra})
+    for name in ("GATEWAY_ACCOUNTING_DB", "GATEWAY_API_KEY", OPT_OUT):
+        assert name in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"GATEWAY_BACKEND": "livepeer", "GATEWAY_ACCOUNTING_DB": "/data/gateway.db"},
+        {"GATEWAY_BACKEND": "livepeer", "GATEWAY_API_KEY": "key"},
+        {"GATEWAY_BACKEND": "livepeer", OPT_OUT: "true"},
+        {"GATEWAY_BACKEND": "fake"},
+        {},
+    ],
+)
+def test_authenticated_opted_out_and_fake_gateways_start(env):
+    assert load_settings(env).backend == env.get("GATEWAY_BACKEND", "fake")
+
+
+def test_the_authentication_opt_out_takes_only_true_or_false():
+    with pytest.raises(ValueError, match=OPT_OUT) as refused:
+        load_settings({"GATEWAY_BACKEND": "livepeer", OPT_OUT: "private-typo"})
+    assert "private-typo" not in str(refused.value)

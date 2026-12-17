@@ -39,13 +39,13 @@ Stored Responses, Anthropic model-list pagination and automatic cross-app retry 
 implemented. Native routes now use endpoint capability metadata with independent approval. See the [contract](../product-specs/models-and-responses.md).
 
 Native forwarding is opt-in, with offline, bounded Qwen3.8 GPU and paid accounting evidence.
-Dependency PR review, chain finality and production deployment admission remain. Approval automation/hot revocation,
+Dependency PR review, chain finality and production deployment admission remain. Approval automation,
 shared-capacity multi-model layouts, compressed payload observation and stateful APIs need
 separate work; see the [native plan](active/native-inference-forwarding.md).
 
 Remote GPU acceptance found deployment-specific gaps; see the
 [Qwen3.8 results](../../live-runner/tests/qwen38-followup-2026-10-27.md). The node-patch dependency is removed: runner identity now comes only from validated metadata
-(Builder Core v0.2.0 has no top-level runner ID); the lock pins an unpatched node. SGLang rejects forced tools combined with structured output and
+(Builder Core has no top-level runner ID); the lock pins an unpatched node. SGLang rejects forced tools combined with structured output and
 the tested Responses auto combination; Ollama fails forced-tool choice and strict argument
 constraints. Endpoint admission is not feature certification. Cached capacity can cause
 temporary 503s around cancellation and discovery refresh (15 seconds by default);
@@ -74,14 +74,15 @@ The repin run left these open items:
 Builder Core `releases/m4` `c180610` (14 December): the gateway runs every job as one engine actor
 and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open items:
 
-- Nothing was run against a signer, Batteries or a runner. The first start that allots, the
+- Nothing was run against Batteries. There, the first start that allots, the
   [migration from the shared allocation](../../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation)
   and a paid job on each route mode are unverified.
 - The gateway has no command to top up, re-allot or revoke its actor's allocation. A spent
-  allowance answers 429 until the allocation is topped up at Batteries. An engine database lost
-  while its allocation still exists at Batteries leaves that allocation without a record. With a
-  payment clearinghouse the gateway then doesn't start until an operator
-  [recovers it](../OPERATIONS.md#the-engine-database-with-a-payment-clearinghouse).
+  allowance answers 429 until the allocation is topped up at Batteries. After a
+  lost engine database, an unchanged allotment should find the same allocation again
+  [at Batteries](../OPERATIONS.md#the-engine-database-with-batteries): try that on a real Batteries, since
+  only a fake provider has shown it. With a payment clearinghouse the gateway doesn't start until an
+  operator [recovers it](../OPERATIONS.md#the-engine-database-with-a-payment-clearinghouse).
 - The `work` role was run against the `builder-engine` clearinghouse on Railway (15–16 December 2026):
   the first start allots there (`201`) and one paid job reached `applied` (`computed_fee_usd`
   0.000119658…, payment signed through the builder-engine signer). Still open: a failed allotment and

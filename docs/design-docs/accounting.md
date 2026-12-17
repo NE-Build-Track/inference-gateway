@@ -48,12 +48,14 @@ The charge is:
 Calculations use Decimal, rounded per request to nine decimal places with half-even
 rounding. Reports sum those recorded charges, not rounded display values. Currencies
 are grouped separately; there is no implicit currency conversion. Gateway report amounts
-are decimal strings. OpenAI cost reports use JSON numbers; use gateway reports for exact
+are decimal strings without an exponent. OpenAI cost reports use JSON numbers; use gateway reports for exact
 financial arithmetic. Anthropic cost amounts are decimal strings in USD cents.
 
 Verified usage is billable even if the client disconnects. Usage is persisted before the
 Livepeer adapter awaits completion/reporting, so cancellation during those awaits does
 not erase it. Invalid requests and missing retail prices are rejected before dispatch.
+An answer the gateway refuses at its end, such as a tool call cut off by the token limit or arguments
+that break a strict schema, fails but is charged for the usage the runner reported.
 A dispatched request without authoritative usage remains pending; it is not assigned an
 invented count or charge. A backend observation confirming no payment and no measured
 usage marks the request not billable. Confirmed usage can subsequently resolve it.

@@ -150,3 +150,27 @@ def test_extended_runner_outputs_are_never_silently_dropped(field, value):
 
     with pytest.raises(UnsupportedResponse):
         CompletionDecoder(1000).feed(chunk({field: value}))
+
+
+@pytest.mark.parametrize("reason,arguments", [("length", '{"city": "Bos'), ("stop", "{")])
+def test_a_rejected_completion_carries_the_usage_the_runner_reported(reason, arguments):
+    decoder = CompletionDecoder(1000)
+    decoder.feed(call(0, arguments, id="call_1", name="weather"))
+    with pytest.raises(BackendError) as rejected:
+        end(decoder, reason)
+    assert (rejected.value.usage.input_tokens, rejected.value.usage.output_tokens) == (3, 7)
+
+
+def test_a_rejected_completion_without_valid_usage_claims_none():
+    invalid = {
+        "prompt_tokens": 1,
+        "completion_tokens": 1,
+        "prompt_tokens_details": {"cached_tokens": 2},
+    }
+    for usage in ("", ',"usage":' + json.dumps(invalid)):
+        decoder = CompletionDecoder(1000)
+        decoder.feed(call(0, "{", id="call_1", name="weather"))
+        decoder.feed('{"choices":[{"index":0,"delta":{},"finish_reason":"length"}]' + usage + "}")
+        with pytest.raises(BackendError) as rejected:
+            decoder.feed("[DONE]")
+        assert rejected.value.usage is None

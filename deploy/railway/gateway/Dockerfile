@@ -26,8 +26,11 @@ RUN mkdir -p /data
 WORKDIR /app
 COPY --from=python /app/.venv /app/.venv
 COPY --from=python /app/src /app/src
+# The port below is public, so the image asks for issued keys unless the deployment says otherwise.
+# For one shared GATEWAY_API_KEY instead, set GATEWAY_ACCOUNTING_DB to an empty value.
 ENV PATH=/app/.venv/bin:$PATH \
-    LPB_DATABASE_URL=sqlite+aiosqlite:////data/livepeer-builder.db
+    LPB_DATABASE_URL=sqlite+aiosqlite:////data/livepeer-builder.db \
+    GATEWAY_ACCOUNTING_DB=/data/gateway.db
 # Railway healthchecks probe the port the app listens on, and its default is 8080, the port
 # every other service here (engine, worker, batteries) listens on. The gateway must not pick
 # its own port.

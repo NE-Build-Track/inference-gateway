@@ -14,7 +14,7 @@ checks with the lockfile. These are behavior checks, not a claim of complete API
 | Observability | Correlated logs and response headers | Metrics, traces, operational SLOs |
 
 The fake provides deterministic fixtures, not inference quality or accurate token counts. It
-generates schema examples only for strict tools and structured output. Live verification used a shared application allocation, which Builder Core has since removed; the gateway now runs every job as one allotted engine actor, and no paid job has run in that form.
+generates schema examples only for strict tools and structured output. Live verification used a shared application allocation, which Builder Core has since removed; the gateway now runs every job as one allotted engine actor, and one paid job has run in that form (see 14 December below).
 Request models define the supported schema; generated OpenAPI request-body coverage is
 tracked as debt. See the [debt tracker](exec-plans/tech-debt-tracker.md).
 
@@ -192,9 +192,10 @@ On 14 December the gateway moved to `releases/m4` at `c180610`. Builder Core pay
 its own allocation there (its D82), so the gateway allots one engine actor at startup and runs every
 job as it, and it answers a failed job from the engine's `recovery` (its D71). `make check` passes
 with the engine's real allotment, failover and failure classification over its test doubles for
-Batteries and the runner transport. Nothing was run against a signer, Batteries or a runner: the
-first start that allots, the migration of a deployment that holds a shared allocation, and a paid
-job are unverified. See the [plan](exec-plans/active/engine-recovery-repin.md).
+Batteries and the runner transport. On 15 and 16 December the `work`
+role ran against a payment clearinghouse on Railway: the first start allotted, and one paid job reached
+`applied`. With Batteries, the first start that allots, the migration of a deployment that holds a
+shared allocation, and a paid job on each route mode are unverified. See the [plan](exec-plans/active/engine-recovery-repin.md).
 
 System One and per-SDK model lists pass `make check` with 589 tests, including round trips and model
 lists through the real `typesafe-sdk`, OpenAI and Anthropic clients and one decision through Builder
@@ -211,4 +212,4 @@ the longest freeze during any report to 0.026 s. Reconciliation now stops refres
 requests, and finds a job without a saved ID by searching near the request's admission time. Ledger
 writes run on one thread; with the ledger on a slow SSD, the median event-loop freeze during metered
 requests fell from 44 ms to 0.2 ms. Native requests log their completion. `make check` passes
-672 tests. See the [plan](exec-plans/active/ledger-event-loop.md).
+672 tests. See the [plan](exec-plans/completed/ledger-event-loop.md).

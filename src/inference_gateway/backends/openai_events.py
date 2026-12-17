@@ -1,7 +1,7 @@
 """Runner chunks to bounded reasoning, text and independently indexed tool blocks."""
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -115,7 +115,12 @@ class CompletionDecoder:
         if self.done:
             raise BackendError("Data after runner terminal marker")
         if data == "[DONE]":
-            return self._end()
+            try:
+                return self._end()
+            except BackendError as exc:
+                # The runner finished and reported its tokens; refusing its output loses neither.
+                exc.usage = self._measured()
+                raise
         try:
             chunk = Chunk.model_validate(json.loads(data, parse_constant=reject_constant))
         except (ValueError, ValidationError) as exc:
@@ -249,6 +254,18 @@ class CompletionDecoder:
             parts.emitted = len(parts.fragments)
         return out
 
+    def _measured(self) -> Finished | None:
+        """The usage of a finished answer, when the runner reported it and it adds up."""
+        if self._finish is None or self._usage is None:
+            return None
+        details = self._usage.prompt_tokens_details
+        cached = details.cached_tokens if details else 0
+        if cached > self._usage.prompt_tokens:
+            return None
+        return Finished(
+            self._finish, self._usage.prompt_tokens, self._usage.completion_tokens, cached
+        )
+
     def _end(self) -> list[Event]:
         if self._finish is None or self._usage is None:
             raise BackendError("Runner omitted finish reason or token usage")
@@ -302,17 +319,9 @@ class CompletionDecoder:
         if not self._tools and not self._text_open and not self._reasoning_seen:
             out.extend([BlockStart(0), Delta(0, ""), BlockEnd(0)])
         reason = "tool_calls" if self._tools else self._finish
-        cached = (
-            self._usage.prompt_tokens_details.cached_tokens
-            if self._usage.prompt_tokens_details
-            else 0
-        )
-        if cached > self._usage.prompt_tokens:
+        measured = self._measured()
+        if measured is None:
             raise BackendError("Invalid cached token count")
-        out.append(
-            Finished(
-                reason, self._usage.prompt_tokens, self._usage.completion_tokens, cached, matched
-            )
-        )
+        out.append(replace(measured, reason=reason, stop_sequence=matched))
         self.done = True
         return out

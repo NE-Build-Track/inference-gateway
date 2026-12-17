@@ -29,7 +29,7 @@ holds no Batteries setting: allotment, the allowance and usage reach the clearin
 gateway still signs at `LPB_SIGNER_URL` with each actor's own key. `GATEWAY_TENANT_ID` must be the
 same id as `LPB_CLEARINGHOUSE_TENANT_ID`: with another, startup is refused and nothing is allotted.
 `LPB_DISCOVERY_URL` may be left unset in the `work` role, where the engine defaults it to the
-clearinghouse's runner list. The gateway refuses the `clearinghouse` role, which runs no jobs.
+clearinghouse's runner list; Compose sets it, so there set it to an empty value. The gateway refuses the `clearinghouse` role, which runs no jobs.
 Settings errors omit secret values.
 
 Builder Core pays each actor from its own allocation and has no shared key (its D82).
@@ -46,7 +46,8 @@ settings to check and no value. Topping up or revoking the allocation has no gat
 `LPB_MAX_PAID_ATTEMPTS` (default 2, Compose sets it explicitly) bounds the paid attempts a job may
 fail over from; `1` turns paid failover off and keeps unpaid failover.
 With `LPB_ROLE=work` a lost engine database also loses the payment key, which the clearinghouse hands
-over once: see [recovery](../OPERATIONS.md#the-engine-database-with-a-payment-clearinghouse).
+over once: see [recovery](../OPERATIONS.md#the-engine-database-with-a-payment-clearinghouse). With Batteries,
+recovery [differs](../OPERATIONS.md#the-engine-database-with-batteries).
 The engine database must be durable; in-memory database URLs are rejected by the live
 composition root. Engine initialization applies its migrations by default. Run one engine
 process per database and keep the database volume across restarts.
@@ -185,7 +186,8 @@ Request IDs provide correlation, not cross-request idempotency or result replay.
 
 Live runner compatibility: a completed tool call may arrive with `finish_reason: stop`.
 After validating its identity and JSON-object arguments, the adapter maps it to the core
-`tool_calls` outcome. A `length` finish or malformed arguments still fails validation.
+`tool_calls` outcome. A `length` finish or malformed arguments still fails validation, and the usage the
+runner reported is recorded and charged.
 
 Registry mode persists measured usage before settlement/reporting awaits and retries failed
 accounting reports through the [accounting workflow](accounting.md). It still uses one upstream

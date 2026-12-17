@@ -64,8 +64,8 @@ content block start/delta/stop, message delta, and message stop events. Tool JSO
 span several fragments. Backends may emit sequential text and multiple tool blocks;
 the fake selects one tool unless parallel calls are explicitly enabled.
 
-Prestream failures return HTTP 502; generation deadline expiry before response
-commit returns 504. After headers commit, failures emit an error frame and close
+Before the stream starts, a failure returns the status its cause maps to: 400, 409, 429, 502, 503 or 504
+([table](#livepeer-backend)). Generation deadline expiry before response commit returns 504. After headers commit, failures emit an error frame and close
 without a success terminator. OpenAI midstream error framing is a gateway convention,
 not a claim of universal provider behavior. Cancellation closes the backend generator.
 The gateway never automatically retries a failed or partial generation.
@@ -139,5 +139,5 @@ and generation controls; the gateway owns auth, admission, transport and usage a
 Native request bodies must match their endpoint's request schema in the pinned registry, and native
 answers succeed only by the entry's success rule. See the [native contract](native-inference.md) for
 configuration, constraints and remaining live acceptance, and the [System One contract](system-one.md)
-for decision models. Dependencies pin Builder Core `releases/m4`, which takes the Python SDK from PyPI; Node and
+for decision models. Dependencies pin Builder Core `v0.3.0rc3`, which takes the Python SDK from PyPI; Node and
 Clearinghouse Batteries come from `livepeer/` `main`.

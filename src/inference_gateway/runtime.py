@@ -31,6 +31,13 @@ from inference_gateway.backends.runner_contract import ENDPOINTS, RunnerContract
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
 from inference_gateway.core.models import Finished
 
+ALLOW_UNAUTHENTICATED = "GATEWAY_ALLOW_UNAUTHENTICATED"
+UNAUTHENTICATED_REFUSED = (
+    "GATEWAY_BACKEND=livepeer pays for every request, so it needs authentication: set "
+    "GATEWAY_ACCOUNTING_DB for issued keys or GATEWAY_API_KEY for one shared key. For local use "
+    f"only, {ALLOW_UNAUTHENTICATED}=true starts without any"
+)
+
 
 @dataclass(frozen=True)
 class RunnerPolicy:
@@ -66,6 +73,12 @@ def load_policy(settings: LivepeerSettings, contract: RunnerContract | None = No
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     values = os.environ if env is None else env
     backend = values.get("GATEWAY_BACKEND", "fake")
+    allowed = values.get(ALLOW_UNAUTHENTICATED, "").strip().lower()
+    if allowed not in {"", "true", "false"}:
+        raise ValueError(f"{ALLOW_UNAUTHENTICATED} must be true or false")
+    authenticated = values.get("GATEWAY_ACCOUNTING_DB") or values.get("GATEWAY_API_KEY")
+    if backend == "livepeer" and not authenticated and allowed != "true":
+        raise ValueError(UNAUTHENTICATED_REFUSED)
     return Settings(
         api_key=values.get("GATEWAY_API_KEY"),
         accounting_db=values.get("GATEWAY_ACCOUNTING_DB") or None,

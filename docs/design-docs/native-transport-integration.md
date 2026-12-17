@@ -11,7 +11,7 @@ from [quality status](../QUALITY.md); release promotion remains separate.
 | --- | --- |
 | `core/native.py` | Opaque HTTP request/response transport, separate from generation DTOs |
 | `adapters/native_request.py` | Routing/accounting/state envelope and safe request headers; original bytes retained |
-| `backends/native_selection.py` | Independent deployment approval before ranking/payment |
+| `backends/approvals.py`, `backends/discovery.py` | Independent deployment approval, and the selection hook that applies it before ranking/payment |
 | `backends/native_livepeer.py` | Builder Core raw jobs, response ownership and usage reporting |
 | `adapters/native_usage.py` | Bounded read-only JSON/SSE usage and terminal observations |
 | `native.py` | Job binding, retail usage/outcome callbacks, reporting and cleanup |
@@ -25,14 +25,14 @@ still goes through Builder Core; no separate HTTP client bypasses payment/sessio
 
 ## Dependency review chain
 
-The gateway pins Builder Core's `releases/m4` at `c180610` (14 December 2026), which includes `2134e29`, the merge of
+The gateway pins Builder Core `v0.3.0rc3` from PyPI, `releases/m4` at `c180610` (14 December 2026), which includes `2134e29`, the merge of
 [Builder Core PR #55](https://github.com/NE-Build-Track/livepeer-builder-core/pull/55) into
 `releases/m3` (28 October). Core sends the paid runner request itself (its D53), so native
 transport lives in Core: bounded raw bodies, content type, validated headers, operation identity,
 response header pairs and opt-in HTTP error delivery (its D56). Native error streams are not
 decompressed, redirects are never followed, and no paid request is resent on a dropped connection.
-Payment challenges and signer failures remain control flow. Core pins the SDK to upstream
-`livepeer/livepeer-python-gateway` `2017a80`; no fork is pinned. Paid native vLLM acceptance
+Payment challenges and signer failures remain control flow. Core takes the SDK from PyPI as
+`livepeer-gateway`; no fork is pinned. Paid native vLLM acceptance
 passed on this combination; see the [repin evidence](../../live-runner/tests/m3-upstream-2026-10-29.md).
 
 [SDK PR #6](https://github.com/NE-Build-Track/livepeer-python-gateway/pull/6) (`cd6ed5e`) and
@@ -57,7 +57,7 @@ GPU/paid probes are recorded in quality status.
 
 The dependency PRs have merged and the gateway is repinned. Paid acceptance has passed on vLLM; see
 the [release candidate check](../../live-runner/tests/release-candidate-2026-10-29.md). Remaining work
-is to test each other exact GPU/model/parser configuration and promote accepted runner revisions. Approval automation, hot revocation, shared-capacity multi-model layouts,
+is to test each other exact GPU/model/parser configuration and promote accepted runner revisions. Approval automation, shared-capacity multi-model layouts,
 compressed payload observation and stateful APIs remain outside the current native profile.
 
 The [cross-repository review](../references/repository-compatibility-2026-10-27.md) verifies
@@ -65,10 +65,10 @@ current M3 plus native patches and restores the separate discovery service in Co
 Use the locked dependency revisions, because native startup depends on them.
 
 Node PR #1 is no longer required: runner identity comes only from validated metadata, since
-Builder Core v0.2.0's runners carry no top-level ID (its D63). See the [identity contract](../../live-runner/contract/README.md#runner-identity-without-a-node-patch).
+Builder Core's runners carry no top-level ID (its D63). See the [identity contract](../../live-runner/contract/README.md#runner-identity-without-a-node-patch).
 
 The [28 October review](../references/repository-compatibility-2026-10-28.md) superseded
 that overlay result for newer M3: Core now owns the paid runner call, so PR #55 had to port
 native behavior onto that implementation. It did, and merged as `2134e29`, which the pinned
-Builder Core `v0.2.0` includes, so the upstream SDK is used unpatched. Native startup still rejects an installed Core that lacks the required request
+Builder Core includes, so the upstream SDK is used unpatched. Native startup still rejects an installed Core that lacks the required request
 fields or response-header facade.

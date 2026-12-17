@@ -3,17 +3,23 @@
 Run `uv sync --locked`, then `uv run python -m inference_gateway`. The process binds to
 loopback by default. Set `--host` and `--port` explicitly when another listener is needed.
 Use a different port per worktree. Stop with Ctrl-C; requests and generator resources
-are closed by the server's shutdown and cancellation paths.
+are closed by the server's shutdown and cancellation paths. On SIGTERM, open responses get 30 seconds
+to finish; the rest are cancelled, and the engine then records how their jobs ended. That can take up to
+85 seconds, so Compose waits 90 (`stop_grace_period`) before it kills the container. Killed sooner, a
+paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=90`.
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
 | `GATEWAY_API_KEY` | Unset | Legacy shared key; incompatible with registry mode |
 | `GATEWAY_ACCOUNTING_DB` | Unset locally; `/data/gateway.db` in Compose | Registry authentication and durable accounting |
+| `GATEWAY_ALLOW_UNAUTHENTICATED` | `false` | `true` lets `GATEWAY_BACKEND=livepeer` start with neither setting above |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Positive finite generation deadline |
 | CLI `--host` | `127.0.0.1` | Listen address |
 | CLI `--port` | `8000` | Listen port |
 
-Authentication is disabled only when both identity settings are unset. Registry mode
+Authentication is disabled only when both identity settings are unset. The `livepeer` backend pays for
+every request, so it refuses to start that way unless `GATEWAY_ALLOW_UNAUTHENTICATED=true`, which is
+for local use: anyone who reaches the port can spend the allotment. Registry mode
 enforces user/key isolation. TLS termination, rate limiting and request-size caps remain
 deployment concerns. Do not put real secrets in committed files.
 
@@ -66,18 +72,59 @@ See [accounting](design-docs/accounting.md) for exact monetary semantics and the
 
 On its first start, v0.2.3 builds two report indexes in the accounting database and records schema
 version 4. v0.2.2 and earlier refuse a version 4 database, so back up the database before upgrading. To roll back, follow the
-[ledger plan](exec-plans/active/ledger-event-loop.md#rollback).
+[ledger plan](exec-plans/completed/ledger-event-loop.md#rollback).
 
 v0.3.0 reads only [runner contract v1](product-specs/runner-contract.md) and ignores runners in
 earlier metadata formats, logging each once with the reason. It speaks the v2 chat profiles, so a
 runner must advertise `openai.chat.v2`, `anthropic.messages.v2` or `openai.responses.stateless.v2`
-to be selected. One exception: a validated route also uses a runner that advertises
-`openai.chat.v1`, for requests that version describes
-([runner contract](product-specs/runner-contract.md#what-the-gateway-serves)). Before upgrading, change each route's `app` in `GATEWAY_MODEL_ROUTES` to the
+to be selected. Before upgrading, change each route's `app` in `GATEWAY_MODEL_ROUTES` to the
 capability its runners serve (`"capability":"chat"`, the default), remove `GATEWAY_CHAT_APP`,
 `GATEWAY_UPSTREAM_MODEL` and `GATEWAY_NATIVE_APPROVALS`, and move native approvals into
 `GATEWAY_APPROVALS_FILE` with each runner's conformance report. The accounting database is unchanged.
 
+## Unreleased changes since v0.3.0
+
+`main` is ahead of the `v0.3.0` tag, though the package still says 0.3.0. Don't mix the two: the
+published v0.3.0 images need the shared-allocation settings that these files no longer have, and their
+discovery runs from the gateway image. Use v0.3.0 images only with the files at that tag.
+
+Before upgrading:
+
+- **Payment.** Set `GATEWAY_TENANT_ID` and `GATEWAY_ALLOTMENT_USD`, and remove the `LPB_SHARED_*`
+  settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
+  see [moving a deployment](../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation).
+- **Databases.** The engine migrates its database at startup. Back up the engine and accounting
+  databases first. The accounting schema is unchanged.
+- **Discovery.** Compose runs livepeer/node's `livepeer-discovery`, a fourth image.
+- **Authentication.** `GATEWAY_BACKEND=livepeer` with neither `GATEWAY_ACCOUNTING_DB` nor
+  `GATEWAY_API_KEY` no longer starts.
+- **Railway.** The image listens on 8080 and now defaults `GATEWAY_ACCOUNTING_DB` to
+  `/data/gateway.db`. A deployment that uses `GATEWAY_API_KEY` must set `GATEWAY_ACCOUNTING_DB` to an
+  empty value, or it doesn't start.
+- **Compose.** An empty `GATEWAY_ACCOUNTING_DB` or `LPB_DISCOVERY_URL` in `.env` now means empty. It
+  used to mean the default; delete the line to get the default. In `.env`, move any comment that
+  follows an empty value to its own line, because Compose reads it as the value.
+
+What clients and reports show:
+
+- A validated route also uses a runner that advertises `openai.chat.v1`, for requests that version
+  describes ([runner contract](product-specs/runner-contract.md#what-the-gateway-serves)).
+- A failed job is answered from the engine's `recovery`, which changes some 503s to 502 or 400; see the
+  [compatibility contract](product-specs/compatibility.md#livepeer-backend).
+- `LPB_ROLE=work` pays through a payment clearinghouse.
+- A validated answer refused at its end, such as a tool call cut off by the token limit, is now
+  charged for the tokens the runner reported. The request still fails.
+- A native chat stream that reports usage on every chunk is charged its last total, not its first, and
+  no longer breaks. `/v1/messages?beta=true` is accepted on native routes.
+- Report amounts are plain decimals, never `0E-9`. Stored rows keep their value.
+
+## Running on Railway
+
+`deploy/railway/gateway/Dockerfile` builds the gateway alone, from this repository's root, listening on
+8080. Attach a volume at `/data` before the first start: it holds both databases. Set
+`GATEWAY_BACKEND=livepeer` and the settings in the [Livepeer guide](design-docs/livepeer.md#configuration-and-ownership),
+and reach the signer and payment services by URL. The image uses issued keys unless
+`GATEWAY_ACCOUNTING_DB` is set empty.
 
 ## The engine database with a payment clearinghouse
 
@@ -101,6 +148,17 @@ Usage recorded before the loss stays at the clearinghouse. The engine's own job 
 These steps were run on 16 December 2026 against a Builder Core `v0.3.0rc3` clearinghouse over test
 funds. Either step alone is refused, and nothing is allotted.
 
+## The engine database with Batteries
+
+With `LPB_ROLE` unset or `both`, do the opposite: **keep `GATEWAY_ALLOTMENT_USD` as it was**, along with
+`LPB_ENGINE_ID`, `GATEWAY_TENANT_ID` and `GATEWAY_ACTOR_ID`, and start the gateway on an empty database. The
+allotment's idempotency key comes from those three, and Batteries is documented to answer a repeat with the
+original allocation and its key. With another amount it refuses (409), the gateway doesn't start, and no
+money moves. Don't revoke the allocation first: a replay doesn't restore a revoked key's access.
+
+This has been checked only against Builder Core's fake payment provider, not against a real Batteries.
+Restoring a backup of the database and `LPB_SECRET_KEY` stays the safer recovery.
+
 ## Capability probes
 
 `scripts/probe-livepeer-capabilities.py` bypasses the gateway's extended-feature guard and sends
@@ -115,7 +173,9 @@ first run allots `--allotment-usd` to that actor from the grant in `GATEWAY_TENA
 hold that much unallocated: keep some back when the grant is created (`first-run.sh GRANT_USD
 GATEWAY_ALLOTMENT_USD`) or top the grant up at Batteries. The probes' engine database is kept in
 `--state-dir` (default `capability-probe-state`). Use the same directory on every run: later runs
-find the allocation there and allot nothing, and a lost directory strands that allocation.
+find the allocation there and allot nothing. If it is lost, repeat the same `--allotment-usd`: that
+should find the same allocation again, as [above](#the-engine-database-with-batteries), but has been
+checked only against a fake provider.
 
 ```sh
 uv run python scripts/probe-livepeer-capabilities.py --run --allotment-usd 1 \
@@ -126,8 +186,7 @@ Use `--model NAME` to select a configured route or repeat `--feature NAME` to li
 baseline runs first; failure leaves remaining features unverified without dispatch. To reuse a
 successful same-route baseline less than one hour old, pass `--baseline-report PATH`. This starts
 new feature operations, never retries the failed operation. Keep the output report and the state
-directory for payment/job evidence. In a container, put the state directory on durable storage: a
-directory lost at restart takes the probes' allocation with it.
+directory for payment/job evidence. In a container, put the state directory on durable storage.
 
 Reports contain operation/job IDs and structural signals, never raw prompts, tool arguments,
 responses, credentials or exceptions. `observed` means the probe saw the requested wire shape,

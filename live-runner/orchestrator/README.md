@@ -5,8 +5,9 @@ in the image lock. Node source provenance is recorded there. This is the previou
 published node candidate, not an assertion that it matches a newer local node checkout.
 
 The configuration uses static registration, one single-shot runner, private runtime
-and readiness URLs, explicit destination grants, and offchain operation. The default
-registration status is `idle`, so a successful health check alone cannot admit it.
+and readiness URLs, explicit destination grants, and offchain operation. Registrations are written
+with `Status = "ready"`, so the node offers the runner as soon as its readiness check passes. What keeps
+a candidate from network traffic is the offchain node bound to loopback; native routes also need an approval.
 No GPU deployment or end-to-end node acceptance was performed during scaffold creation.
 
 The node polls each registration's readiness service, the standard's `runner-contract ready`. It

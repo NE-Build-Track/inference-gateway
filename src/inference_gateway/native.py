@@ -51,6 +51,14 @@ async def forward(
     iterator = None
     recorded = False
     observer = UsageObserver(request.endpoint, request.streaming, limit=8 * 1024 * 1024)
+
+    def persist() -> None:
+        """Record the last measurement once: at the end, or when the delivery is cut short."""
+        nonlocal recorded
+        if observer.measured is not None and not recorded:
+            recorded = True
+            record_usage(request.request_id, observer.measured)
+
     try:
         async with asyncio.timeout(deadline_seconds):
             stream = await backend.open(request)
@@ -62,22 +70,12 @@ async def forward(
                 raise BackendError("Encoded native responses require an admitted decoding profile")
             iterator = stream.__aiter__()
 
-            def persist() -> None:
-                nonlocal recorded
-                if observer.measured is not None and not recorded:
-                    record_usage(request.request_id, observer.measured)
-                    recorded = True
-
             async def chunks() -> AsyncGenerator[bytes, None]:
                 nonlocal outcome
                 assert stream is not None and iterator is not None
                 async for raw in iterator:
                     if 200 <= stream.status_code < 300:
-                        try:
-                            observer.feed(raw)
-                        finally:
-                            # Preserve usage even if a later event in this chunk is invalid.
-                            persist()
+                        observer.feed(raw)
                     yield raw
                 if 200 <= stream.status_code < 300:
                     try:
@@ -108,8 +106,11 @@ async def forward(
             try:
                 if stream is not None:
                     try:
-                        if outcome != "succeeded":
-                            await stream.disconnected()
+                        try:
+                            persist()  # Before any wait, and before the outcome.
+                        finally:
+                            if outcome != "succeeded":
+                                await stream.disconnected()
                     finally:
                         try:
                             if body is not None:

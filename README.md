@@ -23,7 +23,7 @@ each interface uses the configured backend and model route.
 
 | SDK | Base URL | Inference endpoints | Authentication | Live evidence |
 | --- | --- | --- | --- | --- |
-| OpenAI (`openai` 2.54.0) | `http://host/v1` | `POST /v1/chat/completions`, `POST /v1/responses` | `Authorization: Bearer` | Paid, on vLLM |
+| OpenAI (`openai` 3.52.0) | `http://host/v1` | `POST /v1/chat/completions`, `POST /v1/responses` | `Authorization: Bearer` | Paid, on vLLM |
 | Anthropic (`anthropic` 0.125.0) | `http://host` | `POST /v1/messages` (requires `anthropic-version`) | `x-api-key` | Paid, on vLLM |
 | TypeSafe System One (`typesafe-sdk` 0.7.5) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Offline only |
 
@@ -76,8 +76,8 @@ The [native contract](docs/product-specs/native-inference.md) describes configur
 limits. The [live-runner bundle](live-runner/README.md) supplies candidate manifests,
 pinned images and readiness checks. The [Qwen3.8 acceptance report](live-runner/tests/qwen38-followup-2026-10-27.md)
 records GPU tests on all three engines and four paid calls with reconciled wholesale costs.
-Chain finality and production admission remain pending. Builder Core is pinned to NE-Build-Track
-`releases/m3`; Node, Clearinghouse Batteries and the Python SDK come from `livepeer/`.
+Chain finality and production admission remain pending. Builder Core is pinned to `v0.3.0rc3` from
+PyPI, which brings the Python SDK; Node and Clearinghouse Batteries come from `livepeer/`.
 
 ## Quick start
 
@@ -182,12 +182,15 @@ forward the original bytes and only read usage. See [architecture](ARCHITECTURE.
 | `GATEWAY_BACKEND` | `fake` locally; `livepeer` in deployment |
 | `GATEWAY_ACCOUNTING_DB` | Enables registry authentication and durable retail accounting |
 | `GATEWAY_API_KEY` | Optional legacy shared key; cannot be combined with registry mode |
+| `GATEWAY_ALLOW_UNAUTHENTICATED` | `true` lets `livepeer` start with neither of the two above; local use only |
+| `GATEWAY_TENANT_ID` | Id of the grant that pays for Livepeer jobs; a deployment must set it |
+| `GATEWAY_ALLOTMENT_USD` | Required for Livepeer: what the gateway's engine actor is allotted from that grant |
 | `GATEWAY_MODEL_ROUTES` | Public model names, each with the capability its runners serve (`chat` by default), `mode` and optional list details |
 | `GATEWAY_APPROVALS_FILE` | Approvals for native routes and private runners, each with a passing conformance report; re-read when it changes |
 | `GATEWAY_MODEL_NAME` | Single-route setting used when `GATEWAY_MODEL_ROUTES` is empty |
 | `GATEWAY_TIMEOUT_SECONDS` | Generation deadline; defaults to 300 seconds |
 | `GATEWAY_APPROVED_ORCHESTRATORS` | Allowed discovery origins for Livepeer |
-| `LPB_DISCOVERY_URL` | Required runner inventory endpoint; separate from the signer |
+| `LPB_DISCOVERY_URL` | Runner inventory endpoint, separate from the signer; required unless `LPB_ROLE=work`, which defaults to the clearinghouse's list |
 | `LPB_*` | Builder Core configuration and upstream payment credentials |
 
 Registry mode fails closed until keys and prices are provisioned. For example:
@@ -212,10 +215,12 @@ reconciliation redrive. See [operations](docs/OPERATIONS.md) and the
 make check
 uv build
 scripts/build-images.sh gateway              # inference-gateway:local
-IMAGE_TAG=v0.3.0 scripts/build-images.sh     # All four images under one release tag
+IMAGE_TAG=my-build scripts/build-images.sh   # All four images under one tag
 ```
 
-The script builds locally and never publishes.
+The script builds locally and never publishes. `main` is ahead of v0.3.0 and needs other settings, so
+don't tag a build of it `v0.3.0` or run the published v0.3.0 images with its files; see
+[upgrading](docs/OPERATIONS.md#unreleased-changes-since-v030).
 
 Two independent Compose deployments live under [deploy/livepeer](deploy/livepeer/README.md):
 
@@ -249,7 +254,7 @@ should follow [SECURITY.md](SECURITY.md). The project is licensed under [MIT](LI
 Related repository upgrades must preserve native transport. The
 [28 October compatibility review](docs/references/repository-compatibility-2026-10-28.md)
 found that native transport had to move into Core after M3 moved the paid call there. Core PR
-#55 did that and merged as `2134e29`. The gateway pins Builder Core's `releases/m4` at `c180610` (14 December 2026), which includes it; Core takes the Python SDK from PyPI
+#55 did that and merged as `2134e29`. The gateway pins Builder Core `v0.3.0rc3` from PyPI (`releases/m4` at `c180610`, 14 December 2026), which includes it; Core takes the Python SDK from PyPI
 (`livepeer-gateway`), and deployment images build
 Node and Clearinghouse Batteries from `livepeer/` `main`. Discovery is livepeer/node `f45d83f`'s
 `livepeer-discovery` (Core D63). The

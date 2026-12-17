@@ -16,12 +16,12 @@ from inference_gateway.core.models import BlockEnd, BlockStart, Delta, Finished,
 from inference_gateway.testing import FakeBackend
 
 
-async def native_frames(tool=False):
+async def native_frames(tool=False, finish=None):
     async def events():
         yield BlockStart(0, call=ToolCall("call_1", "weather", "") if tool else None)
         yield Delta(0, "{}" if tool else "Hello")
         yield BlockEnd(0)
-        yield Finished("tool_calls" if tool else "stop", 12, 3, 2)
+        yield Finished(finish or ("tool_calls" if tool else "stop"), 12, 3, 2)
 
     return [
         frame async for frame in stream(events(), ResponseIdentity("resp_runner", "gemma", 123))

@@ -17,6 +17,9 @@ SURFACES = {
     "/v1/systemone": "systemone",
 }
 
+# The Anthropic SDK's `beta.messages` client adds exactly this to every call.
+ANTHROPIC_BETA_QUERY = b"beta=true"
+
 # Backends ignore or fetch these depending on the backend and model. An ignored field still returns
 # an answer and a charge, so a decision would silently not use the media it was sent.
 SYSTEM_ONE_UNSUPPORTED = ("videos", "audio", "files", "assets", "media_kwargs")
@@ -127,7 +130,9 @@ def envelope(
         raise InvalidNativeRequest("Invalid protocol headers")
     if any(k == "content-encoding" and v.lower() != "identity" for k, v in entries):
         raise InvalidNativeRequest("Encoded request bodies are unsupported")
-    if query:
-        # No admitted query extensions yet; never forward an alternative auth/model source.
+    if query and (endpoint, query) != ("messages", ANTHROPIC_BETA_QUERY):
+        # Never forward an alternative auth/model source.
         raise InvalidNativeRequest("Query parameters require an admitted profile")
-    return NativeRequest(request_id, model, endpoint, path, query, forwarded, body, streaming)
+    # Dropped: a job goes to the entry's own path, and `anthropic-beta`, which is forwarded, is what
+    # names the features.
+    return NativeRequest(request_id, model, endpoint, path, b"", forwarded, body, streaming)

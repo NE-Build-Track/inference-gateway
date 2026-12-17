@@ -5,7 +5,7 @@ from uuid import UUID
 
 from livepeer_builder import ActorApi, ActorContext, NotFound
 
-from inference_gateway.core.accounting import Observation
+from inference_gateway.core.accounting import Observation, plain
 from inference_gateway.core.models import Finished
 
 # Margins around the gateway's admission time for finding a job with no saved ID: clock skew
@@ -72,7 +72,7 @@ class LivepeerAccounting:
                     )
             cost = await self.engine.costs.for_job(self.actor, job.id)
             amount = (
-                str(cost.fees.fee_usd)
+                plain(cost.fees.fee_usd)
                 if cost.status in {"none", "observed", "corrected"}
                 and cost.fees.fee_usd is not None
                 else None
@@ -81,8 +81,8 @@ class LivepeerAccounting:
                 {
                     "number": a.attempt_number,
                     "classification": a.cost_class,
-                    "amount_usd": str(a.fees.fee_usd) if a.fees.fee_usd is not None else None,
-                    "amount_eth": str(a.fees.fee_eth),
+                    "amount_usd": plain(a.fees.fee_usd) if a.fees.fee_usd is not None else None,
+                    "amount_eth": plain(a.fees.fee_eth),
                     "usage_rows": a.fees.row_count,
                 }
                 for a in cost.attempts
