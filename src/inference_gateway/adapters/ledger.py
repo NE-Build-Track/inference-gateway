@@ -27,6 +27,7 @@ from inference_gateway.core.accounting import (
     Price,
     Principal,
     next_refresh,
+    plain,
 )
 from inference_gateway.core.models import Finished
 
@@ -320,7 +321,7 @@ class SQLiteLedger:
                     "charge_" + request_id,
                     request_id,
                     "charge",
-                    str(charge),
+                    plain(charge),
                     price.currency,
                     "measured usage",
                     time.time(),
@@ -374,7 +375,7 @@ class SQLiteLedger:
                     "adjust_" + operation_id,
                     request_id,
                     "adjustment",
-                    str(amount),
+                    plain(amount),
                     row["currency"],
                     reason,
                     time.time(),
@@ -543,14 +544,18 @@ class SQLiteLedger:
                     "ORDER BY request_id,created,id",
                     chunk,
                 ):
-                    entries[e["request_id"]].append(dict(e))
+                    # Older rows can hold scientific notation, and entries are immutable.
+                    entry = {**dict(e), "amount": plain(Decimal(e["amount"]))}
+                    entries[e["request_id"]].append(entry)
         for row in records:
             found = entries.get(row["id"], [])
             row["retail_amount"] = (
-                str(sum((Decimal(e["amount"]) for e in found), Decimal(0))) if found else None
+                plain(sum((Decimal(e["amount"]) for e in found), Decimal(0))) if found else None
             )
             if row["billing_status"] == "not_billable" and not found:
                 row["retail_amount"] = "0"
+            if row["wholesale_amount"] is not None:
+                row["wholesale_amount"] = plain(Decimal(row["wholesale_amount"]))
             row["entries"] = found
             row["attempts"] = json.loads(row["attempts"])
             row["wholesale_usage"] = json.loads(row["wholesale_usage"])

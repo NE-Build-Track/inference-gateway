@@ -17,6 +17,11 @@ UNRESOLVED_FOR = 7 * 86400.0
 PAUSED = 253402300799.0  # Waits for an operator's explicit redrive.
 
 
+def plain(amount: Decimal) -> str:
+    """An amount as digits: `str` writes zero as `0E-9` and small charges as `3.00E-7`."""
+    return format(amount, "f")
+
+
 def next_refresh(now: float, created: float, settled: bool) -> float:
     """Refresh a request often while it is young, when corrections are likeliest, then stop.
 

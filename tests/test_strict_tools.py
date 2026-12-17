@@ -72,14 +72,17 @@ async def test_strict_invalid_arguments_never_complete(streaming):
         assert terminal not in response.text
 
 
-async def scripted_backend(native, arguments, *, ledger=None, text=None):
+async def scripted_backend(
+    native, arguments, *, ledger=None, text=None, raw_arguments=None, finish=None
+):
     from livepeer_builder.testing import FakeEngine, Reply, runner
     from test_responses_api import native_frames
 
     from inference_gateway.config import LivepeerSettings, ModelRoute
 
+    encoded = json.dumps(arguments) if raw_arguments is None else raw_arguments
     if native:
-        frames = await native_frames(tool=text is None)
+        frames = await native_frames(tool=text is None, finish=finish)
 
         def substitute(value):
             if isinstance(value, dict):
@@ -87,7 +90,7 @@ async def scripted_backend(native, arguments, *, ledger=None, text=None):
             if isinstance(value, list):
                 return [substitute(v) for v in value]
             if value == "{}":
-                return json.dumps(arguments)
+                return encoded
             if value == "Hello" and text is not None:
                 return text
             return value
@@ -106,7 +109,7 @@ async def scripted_backend(native, arguments, *, ledger=None, text=None):
                         "index": 0,
                         "id": "call_1",
                         "type": "function",
-                        "function": {"name": "weather", "arguments": json.dumps(arguments)},
+                        "function": {"name": "weather", "arguments": encoded},
                     }
                 ]
             }
@@ -118,7 +121,7 @@ async def scripted_backend(native, arguments, *, ledger=None, text=None):
                     {
                         "index": 0,
                         "delta": {},
-                        "finish_reason": "stop" if text is not None else "tool_calls",
+                        "finish_reason": finish or ("stop" if text is not None else "tool_calls"),
                     }
                 ]
             },
@@ -475,3 +478,43 @@ async def test_cancellation_while_draining_invalid_tool_closes_backend():
         await asyncio.wait_for(anext(stream), 0.05)
     await stream.aclose()
     assert backend.closed
+
+
+@pytest.mark.parametrize("native", [False, True])
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_a_tool_call_cut_by_the_token_limit_fails_but_is_billed(tmp_path, native, streaming):
+    """The rejection is documented; the runner's usage for the tokens it made is still recorded."""
+    from decimal import Decimal
+
+    from inference_gateway.adapters.ledger import SQLiteLedger
+    from inference_gateway.config import Settings
+    from inference_gateway.core.accounting import Price
+
+    ledger = SQLiteLedger(str(tmp_path / "retail.db"))
+    uid = ledger.create_user("test")
+    _, key = ledger.create_key(uid, "test", frozenset({"inference"}))
+    ledger.set_price(Price("v1", "gemma", "usd", Decimal("1"), Decimal("2")))
+    backend, engine = await scripted_backend(
+        native, {}, ledger=ledger, raw_arguments='{"city": "Par', finish="length"
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(
+            app=create_app(backend, Settings(backend="livepeer", accounting_db=ledger.path))
+        ),
+        base_url="http://test",
+    ) as http:
+        response = await http.post(
+            "/v1/responses",
+            headers={"Authorization": "Bearer " + key},
+            json={**body(False), "model": "gemma", "stream": streaming},
+        )
+    assert response.status_code == (200 if streaming else 502)
+    assert "api_error" in response.text
+    for success in ("response.completed", "response.incomplete", "arguments.done"):
+        assert success not in response.text
+    with ledger.connection() as db:
+        row = db.execute("SELECT * FROM requests").fetchone()
+        assert (row["input_tokens"], row["output_tokens"]) == (12, 3)
+        assert (row["outcome"], row["billing_status"]) == ("failed", "charged")
+        assert db.execute("SELECT COUNT(*) FROM entries").fetchone()[0] == 1
+    assert len(engine.jobs.requests) == 1

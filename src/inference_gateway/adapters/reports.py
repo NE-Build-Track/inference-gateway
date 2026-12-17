@@ -16,6 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from inference_gateway.adapters.ledger import SQLiteLedger
+from inference_gateway.core.accounting import plain
 
 # Reports run in worker threads so a large read cannot stall inference on the event loop. Their
 # Python work still competes for the interpreter lock, so only this many run at once; the rest wait.
@@ -242,12 +243,12 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger) -> None:
                                 continue
                             if gateway:
                                 result.update(
-                                    amount=str(amount) if known else None, currency=values[-1]
+                                    amount=plain(amount) if known else None, currency=values[-1]
                                 )
                             elif anthropic:
                                 if values[-1] != "usd":
                                     raise ValueError("Use gateway reports for non-USD costs")
-                                result.update(amount=str(amount * 100), currency="USD")
+                                result.update(amount=plain(amount * 100), currency="USD")
                             else:
                                 result.update(
                                     object="organization.costs.result",
@@ -262,7 +263,7 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger) -> None:
                                 for r in members
                             )
                             if wholesale:
-                                result["exact_amount"] = str(amount) if known else None
+                                result["exact_amount"] = plain(amount) if known else None
                                 comparable = [
                                     r
                                     for r in members
@@ -271,7 +272,7 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger) -> None:
                                     and r["currency"] == r["wholesale_currency"]
                                 ]
                                 result["known_margin"] = (
-                                    str(
+                                    plain(
                                         sum(
                                             (
                                                 Decimal(r["retail_amount"])

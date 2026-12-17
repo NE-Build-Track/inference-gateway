@@ -267,3 +267,11 @@ async def test_stream_resource_closed_when_sending_headers_fails():
     with pytest.raises(ClientDisconnect):
         await response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, send)
     assert backend.closed
+
+
+async def test_deeply_nested_json_is_a_bad_request(client):
+    depth = 200_000
+    body = '{"model":"m","messages":' + "[" * depth + "]" * depth + "}"
+    response = await client.post("/v1/chat/completions", content=body)
+    assert response.status_code == 400
+    assert response.json()["error"]["type"] == "invalid_request_error"

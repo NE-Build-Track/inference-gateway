@@ -19,6 +19,7 @@ from inference_gateway.core.models import (
     Output,
     Reasoning,
     Text,
+    Tool,
     ToolCall,
 )
 from inference_gateway.core.structured import reject_nonfinite, validate_value
@@ -32,6 +33,28 @@ def assemble(start: BlockStart, text: str) -> Output:
     return start.block if start.block is not None else Text(text)
 
 
+def refused_call(call: ToolCall, arguments: str, tools: dict[str, Tool]) -> BackendError | None:
+    """Why a completed call must not reach the client, or None: cut short, malformed, not strict."""
+    try:
+        parsed = json.loads(arguments, parse_constant=reject_nonfinite)
+    except ValueError:
+        return BackendError("Invalid tool JSON")
+    if not isinstance(parsed, dict):
+        return BackendError("Tool arguments must be an object")
+    if call.hosted:
+        return None
+    tool = tools.get(call.name)
+    if tool is None:
+        strict = any(t.strict for t in tools.values())
+        return UnsupportedResponse("Invalid strict function arguments") if strict else None
+    if tool.strict:
+        try:
+            validate_value(parsed, tool.schema)
+        except (ValueError, TypeError):
+            return UnsupportedResponse("Invalid strict function arguments")
+    return None
+
+
 class GenerationService:
     def __init__(self, backend: Backend) -> None:
         self._backend = backend
@@ -43,9 +66,9 @@ class GenerationService:
         next_index = 0
         done = False
         size = 0
-        invalid_strict = False
+        # A refused tool call. The stream is drained, unseen, for the usage the refusal carries.
+        rejected: BackendError | None = None
         tools = {t.name: t for t in request.tools}
-        has_strict = any(t.strict for t in request.tools)
         calls: set[str] = set()
         hosted_pending: set[str] = set()
         async with aclosing(self._backend.stream(request)) as events:
@@ -110,21 +133,7 @@ class GenerationService:
                             raise BackendError("Invalid block end")
                         text = "".join(chunks.pop(event.index))
                         if start.call is not None:
-                            try:
-                                parsed = json.loads(text, parse_constant=reject_nonfinite)
-                            except ValueError as exc:
-                                raise BackendError("Invalid tool JSON") from exc
-                            if not isinstance(parsed, dict):
-                                raise BackendError("Tool arguments must be an object")
-                            if not start.call.hosted:
-                                tool = tools.get(start.call.name)
-                                if tool is None and has_strict:
-                                    invalid_strict = True
-                                elif tool is not None and tool.strict:
-                                    try:
-                                        validate_value(parsed, tool.schema)
-                                    except (ValueError, TypeError):
-                                        invalid_strict = True
+                            rejected = rejected or refused_call(start.call, text, tools)
                         part = assemble(start, text)
                         if isinstance(part, Text):
                             documents = [
@@ -154,10 +163,9 @@ class GenerationService:
                             or event.cached_input_tokens > event.input_tokens
                         ):
                             raise BackendError("Invalid usage")
-                        if invalid_strict:
-                            raise UnsupportedResponse(
-                                "Invalid strict function arguments", usage=event
-                            )
+                        if rejected is not None:
+                            rejected.usage = event
+                            raise rejected
                         final_text = "".join(
                             p.text for _, p in sorted(completed.items()) if isinstance(p, Text)
                         )
@@ -187,7 +195,7 @@ class GenerationService:
                         done = True
                 if size > 8 * 1024 * 1024:
                     raise BackendError("Output exceeds gateway limit")
-                if not invalid_strict:
+                if rejected is None:
                     yield event
         if not done:
             raise BackendError("Backend ended without Finished")

@@ -121,8 +121,15 @@ class UsageObserver:
                 self.failed = True
 
     def _measure(self, value: Finished) -> None:
-        if self.measured is not None:
-            raise BackendError("Duplicate native usage")
+        """Chat usage may arrive on every chunk, each a running total, so the last one counts."""
+        last = self.measured
+        if last is not None and (
+            self.endpoint != "chat_completions"
+            or value.input_tokens < last.input_tokens
+            or value.output_tokens < last.output_tokens
+            or value.cached_input_tokens < last.cached_input_tokens
+        ):
+            raise BackendError("Duplicate or contradictory native usage")
         self.measured = value
 
     def finish(self, *, require_success: bool = True) -> Finished | None:

@@ -55,8 +55,10 @@ Discovery keeps a runner only when all of these hold:
 - Its metadata is a valid `runner_contract: 1` envelope of at most 1,024 bytes. Unknown keys are
   ignored.
 - Its App ID is the capability of a configured route.
-- The node's runner ID and the envelope's `runner_id`, where both are present, are the same. When
-  only the envelope names one, discovery fills it in. An ID is never inferred from a URL or App ID.
+
+Discovery hands a kept runner on unchanged. Its ID comes only from the envelope's `runner_id`, because
+Builder Core's runners carry none (its D63), and is never inferred from a URL or App ID. A runner that
+names none serves only where no approval is needed.
 
 Discovery logs each runner it drops for its record once per process, with the reason and a link to
 the standard. The reason quotes the schema, never the runner's values. A malformed, oversized or
@@ -130,7 +132,8 @@ so `stream: false` and misspelled optional fields fail before payment. The chat,
 Messages entries allow extension fields, which reach the runner unchanged. They also pass tools,
 items and blocks of types they don't describe, and the runner decides: Codex's `custom` and
 `web_search` tools, and Claude Code's server tools and `document` blocks. `anthropic.messages.v2`
-takes the `system` messages Claude Code puts between turns.
+takes the `system` messages Claude Code puts between turns, and the gateway admits the `beta=true`
+query the Anthropic SDK's beta client adds ([native contract](native-inference.md#routing-and-forwarding)).
 
 An answer succeeds only when none of the entry's error mappings matches and its success rule holds.
 A chat stream must end with `[DONE]`; a Responses answer must be `completed` or `incomplete`; a

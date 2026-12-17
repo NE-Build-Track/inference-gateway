@@ -2,6 +2,7 @@ import asyncio
 import json
 import sqlite3
 import time
+from dataclasses import replace
 from decimal import Decimal
 
 import httpx
@@ -387,3 +388,63 @@ async def test_currency_groups_do_not_mix_and_anthropic_rejects_non_usd(book):
         assert {r["currency"] for r in native} == {"usd", "eur"}
         assert all(Decimal(r["amount"]) == Decimal("0.00005") for r in native)
         assert (await c.get("/v1/organizations/cost_report", params=params)).status_code == 400
+
+
+def test_amounts_are_plain_decimals_and_older_rows_still_read(book):
+    ledger, *_ = book
+    ledger.set_price(Price("tiny", "fake-model", "usd", Decimal("0.1"), Decimal(0)))
+    principal = begin(book, "req_tiny")
+    ledger.record_usage("req_tiny", Finished("stop", 3, 0))
+    begin(book, "req_zero")
+    ledger.record_usage("req_zero", Finished("stop", 0, 5))
+    ledger.adjustment("req_zero", Decimal("-0.0000002"), "credit", "new")
+    # Rows written before amounts were plain: the same values in scientific notation.
+    begin(book, "req_old")
+    with ledger.connection() as db:
+        for ident, kind, amount in (("charge_req_old", "charge", "3.00E-7"),) + (
+            ("adjust_old", "adjustment", "-1.00E-7"),
+        ):
+            db.execute(
+                "INSERT INTO entries VALUES (?,?,?,?,?,?,?)",
+                (ident, "req_old", kind, amount, "usd", "credit", 0),
+            )
+        db.execute("UPDATE requests SET wholesale_amount='1E-7' WHERE id='req_old'")
+    # A repeated operation compares by value with the older row, so it is no conflict.
+    ledger.adjustment("req_old", Decimal("-0.0000001"), "credit", "old")
+    with pytest.raises(ValueError):
+        ledger.adjustment("req_old", Decimal("-0.0000002"), "credit", "old")
+    rows = {r["id"]: r for r in ledger.rows(principal, 0, time.time() + 1)}
+    assert rows["req_tiny"]["retail_amount"] == "0.000000300"
+    assert rows["req_zero"]["retail_amount"] == "-0.000000200"
+    assert rows["req_old"]["retail_amount"] == "0.000000200"
+    assert {e["amount"] for e in rows["req_old"]["entries"]} == {"0.000000300", "-0.000000100"}
+    assert rows["req_zero"]["entries"][0]["amount"] == "0.000000000"
+    admin = replace(principal, scopes=frozenset({"admin"}))
+    old = ledger.get_request(admin, "req_old")
+    assert old["wholesale_amount"] == "0.0000001"
+
+
+async def test_cost_reports_never_use_scientific_notation(book):
+    ledger, uid, _, _ = book
+    _, secret = ledger.create_key(uid, "admin", frozenset({"admin"}))
+    ledger.set_price(Price("tiny", "fake-model", "usd", Decimal("0.1"), Decimal(0)))
+    begin(book)
+    ledger.record_usage("req_test", Finished("stop", 3, 0))
+    ledger.observation("req_test", Observation("observed", "job", "1E-7", "usd"))
+    app = create_app(settings=Settings(accounting_db=ledger.path))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        for path, amount in {
+            "/v1/gateway/costs": "0.000000300",
+            "/v1/organizations/cost_report": "0.000030000",
+            "/v1/gateway/wholesale": "0.0000001",
+        }.items():
+            response = await client.get(
+                path, params={"start_time": time.time() - 60}, headers={"x-api-key": secret}
+            )
+            result = response.json()["data"][0]["results"][0]
+            assert result["amount"] == amount
+            if "wholesale" in path:
+                assert result["known_margin"] == "0.000000200"
+                assert result["observations"][0]["amount"] == "0.0000001"

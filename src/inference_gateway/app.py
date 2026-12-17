@@ -364,7 +364,7 @@ def create_app(
             else:
                 anthropic_body = AnthropicRequest.model_validate(data)
                 command, streaming = anthropic_request(anthropic_body), anthropic_body.stream
-        except (ValueError, ValidationError, KeyError, TypeError):
+        except (ValueError, ValidationError, KeyError, TypeError, RecursionError):
             # Do not reflect potentially sensitive prompt/tool values in errors.
             return failure(
                 protocol, "Invalid or unsupported request; see compatibility docs", 400, request_id

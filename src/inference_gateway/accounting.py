@@ -11,7 +11,7 @@ import anyio
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
 from inference_gateway.core.accounting import AccountingSource, Ledger
-from inference_gateway.core.backend import Backend, UnsupportedResponse
+from inference_gateway.core.backend import Backend, BackendError
 from inference_gateway.core.models import Event, Finished, Generate
 from inference_gateway.core.service import GenerationService
 
@@ -43,7 +43,7 @@ class MeteredBackend:
                         )
                         outcome = "succeeded"
                     yield event
-        except UnsupportedResponse as exc:
+        except BackendError as exc:
             if exc.usage is not None:
                 await apply(self.writer, self.ledger.record_usage, request.request_id, exc.usage)
             raise

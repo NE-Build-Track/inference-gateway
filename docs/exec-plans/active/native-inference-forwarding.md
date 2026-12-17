@@ -68,8 +68,9 @@ Combined GPU/payment acceptance ran on 29 October on `d3df806`; see the
 - Require chat stream usage opt-in instead of silently rewriting the body.
 - Require Responses `store: false`; reject stateful/background/query extensions.
 - Independent operator approval binds origin, runner, app, model, endpoint and deployment
-  revision. Expiry is checked at selection; configuration reload/revocation requires restart.
-- Metadata remains a candidate declaration; generated runner registrations stay idle until
+  revision. Expiry is checked at selection; the approvals file is re-read when it changes, so
+  revoking needs no restart.
+- Metadata remains a candidate declaration; the generated node stays offchain on loopback until
   explicit deployment acceptance and promotion. No automatic certification command is shipped.
 - Backend strictness belongs to native mode; existing gateway strict validation stays in
   validated mode. Native incomplete/failed provider payloads remain visible and retain usage.
@@ -81,4 +82,4 @@ Qwen3.8 matrix, four paid calls and published NE candidate images. The node lock
 includes the discovery identity fix. Chain finality and production admission remain open.
 
 Superseding the earlier node-patch requirement: [metadata runner identity](../completed/metadata-runner-identity.md)
-takes IDs from metadata in this gateway; Builder Core v0.2.0 has no top-level runner ID. The current node lock is unpatched; node PR #1 is optional.
+takes IDs from metadata in this gateway; Builder Core has no top-level runner ID. The current node lock is unpatched; node PR #1 is optional.

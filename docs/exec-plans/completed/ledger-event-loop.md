@@ -69,8 +69,8 @@ Synthetic ledger with 7,919 requests and 7,523 charges, on NVMe:
 | Daily usage for the whole window | About 7.3 s, the same full read | 0.19 s |
 | Longest event-loop freeze during any read | 7.2 s | 0.026 s |
 
-`make check` passes 672 tests. The operator's own reproduction has not been run against
-this change.
+`make check` passes 672 tests. The operator's own reproduction was never run against
+this change; the plan was closed without it.
 
 Reconciliation, by the same schedule: a request is refreshed about 60 times in its first day, then
 stops once settled. Before, each was refreshed every minute forever, so past about 1,200 requests the

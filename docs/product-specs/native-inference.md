@@ -33,10 +33,13 @@ extension events survive unchanged. Only routing/accounting/state fields are ins
   adds it silently.
 - Responses requires explicit `store: false`. Background requests, previous-response IDs
   and conversation state are rejected. Backend stateless configuration still requires acceptance.
-- System One rejects `stream: true`, `images`, `videos`, `assets` and `media_kwargs`, because
-  SGLang would mishandle or ignore them. See its [contract](system-one.md).
+- System One accepts `images` only as inline image bytes, and rejects `stream: true`, `audio`, `videos`,
+  `files`, `assets` and `media_kwargs`, because backends mishandle or ignore them. See its
+  [contract](system-one.md).
 - Duplicate JSON keys, non-finite JSON numbers, encoded request bodies and query parameters
-  are rejected. No query extension profile is currently admitted.
+  are rejected. The one exception is exactly `beta=true` on `/v1/messages`, which the Anthropic SDK's
+  `beta.messages` client adds to every call. It is dropped: the job goes to the entry's own path, and the
+  forwarded `anthropic-beta` header names the features.
 
 Request headers use an allowlist: content type, accept, Anthropic version and beta fields.
 Customer keys, cookies, hop-by-hop and Livepeer payment headers do not pass to the runner.
@@ -53,7 +56,9 @@ The native path binds the gateway request to the Builder Core job before consumi
 Optional null token-detail objects are treated as absent, with zero reported cached tokens.
 Messages streams use final cumulative input/cache counts from `message_delta` when
 present, retaining `message_start` fields only when not updated. Malformed detail objects
-or token counts still fail usage validation. Runner configuration
+or token counts still fail usage validation. Chat usage may arrive on every chunk
+(vLLM's `continuous_usage_stats`): each is a running total, so the last is recorded, also after a
+disconnect or a cut stream. A total that falls ends the stream, keeping the last valid one. Runner configuration
 enables cache reporting where supported; the gateway does not infer unreported savings.
 Read-only observers extract unary or streamed usage for the three generation protocols, including
 cached input, and unary usage for System One, where zero output tokens is valid. Measured retail usage is recorded once, and completed transport usage is reported to
@@ -95,9 +100,9 @@ report covers.
 
 ## Dependency and release status
 
-The gateway pins Builder Core's `releases/m4` at `c180610` (14 December 2026), which includes `2134e29`, the merge of
+The gateway pins Builder Core `v0.3.0rc3` from PyPI (`releases/m4` at `c180610`, 14 December 2026), which includes `2134e29`, the merge of
 [NE-Build-Track PR #55](https://github.com/NE-Build-Track/livepeer-builder-core/pull/55).
-Core pins the SDK to upstream `livepeer/livepeer-python-gateway` `2017a80`; the earlier SDK fork
+Core takes the SDK from PyPI as `livepeer-gateway`, recorded in `uv.lock`; the earlier SDK fork
 pin (`cd6ed5e`, NE PR #6) is gone. Deployment images build Node and Clearinghouse Batteries from
 `livepeer/` `main`. Image publication is restricted to NE-Build-Track infrastructure; no upstream
 Livepeer PR or push is part of this release chain.
@@ -131,5 +136,5 @@ Native startup requires Core's raw-body, content-type, protocol-header and HTTP-
 request fields plus its response-header stream facade. An incompatible dependency
 installation fails before engine creation with a diagnostic to restore the locked
 versions. The [28 October review](../references/repository-compatibility-2026-10-28.md) found
-M3 `efb9c03` lacked them; the pinned Core `v0.2.0` has them (see the
+M3 `efb9c03` lacked them; the pinned Core has them (see the
 [29 October repin evidence](../../live-runner/tests/m3-upstream-2026-10-29.md)).

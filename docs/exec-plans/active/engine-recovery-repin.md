@@ -15,8 +15,8 @@ Allocation:
 - At startup the gateway allots that actor `GATEWAY_ALLOTMENT_USD` from the grant. A restart, and a
   changed amount, move no money again.
 - Startup refuses, before the engine database is opened, without `GATEWAY_ALLOTMENT_USD`, without
-  the signer, Batteries, discovery or secret-key settings, with an in-memory database, or with an
-  engine role other than `both`. A failed allotment stops the engine the gateway opened. No refusal
+  the signer, discovery, secret-key or payment settings (Batteries, or a clearinghouse with
+  `LPB_ROLE=work`), with an in-memory database, or with the `clearinghouse` role. A failed allotment stops the engine the gateway opened. No refusal
   repeats a configured value.
 - An actor with no allocation is a 503: no runner was called and nothing was paid.
 
@@ -53,8 +53,8 @@ Recovery, on validated and native routes alike, before response headers:
   again on every run. The probes take `--allotment-usd` for the actor `capability-probe` and keep
   their database in `--state-dir`. `first-run.sh` takes the gateway's share as a second argument,
   so a grant can keep some back.
-- **Only the `both` role.** The `work` role, which pays through a payment clearinghouse, is refused
-  until it has been run against one.
+- **The `both` and `work` roles.** `work`, which pays through a payment clearinghouse, was refused until
+  it had been run against one; it has been accepted since 15 December.
 - **A spent allowance stays 429 after a paid attempt.** The engine still says `admin`, and the
   compatibility contract already promised it.
 - **No new wire shape.** `check` and `final` share today's 502 body. Telling a client "it may have
@@ -89,11 +89,14 @@ reached only when the engine fails the job instead.
 
 ## Verification
 
-`make check`. Nothing here was run against a signer, Batteries or a runner.
+`make check`. The `work` role ran against a payment clearinghouse on 15–16 December: the first start
+allotted and one paid job reached `applied`. Nothing was run against Batteries.
 
 ## Unresolved
 
 - Top-up and revocation of the gateway actor's allocation have no gateway command.
-- A lost probe state directory strands the probes' allocation; nothing reclaims it.
+- After a lost engine database or probe state directory, repeating the same allotment should find the
+  same allocation again at Batteries. Only a fake provider has shown it; see
+  [operations](../../OPERATIONS.md#the-engine-database-with-batteries).
 - `scripts/smoke-livepeer.py` was not run; its route and factory arguments predate runner
   contract v1.

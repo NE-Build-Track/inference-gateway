@@ -635,3 +635,113 @@ def test_a_chat_stream_cut_before_done_is_not_an_answer():
     reader = contract().reader("chat_completions", status=200, content_type="text/event-stream")
     reader.feed(sse({"choices": [{"index": 0, "finish_reason": "length", "delta": {}}]}))
     assert reader.finish().success is False
+
+
+def chat_usage(completion, prompt=5, **details):
+    usage = {"prompt_tokens": prompt, "completion_tokens": completion, **details}
+    return sse({"choices": [], "usage": usage})
+
+
+async def observe(chunks, *, take=None):
+    """Forwards a chat stream, reading `take` chunks or all; returns usage writes and outcomes."""
+    stream = Stream(chunks)
+    measured, outcomes, seen = [], [], []
+    try:
+        async with forward(
+            Backend(stream),
+            request(b'{"model":"m","stream":true,"stream_options":{"include_usage":true}}'),
+            bind_job=lambda *v: None,
+            record_usage=lambda _, usage: measured.append(
+                (usage.input_tokens, usage.output_tokens, usage.cached_input_tokens)
+            ),
+            record_outcome=lambda _, outcome: outcomes.append(outcome),
+        ) as delivery:
+            async for part in delivery.body:
+                seen.append(part)
+                if len(seen) == take:
+                    break
+    except BackendError:
+        pass
+    assert stream.closed == 1
+    return measured, outcomes, seen
+
+
+async def test_usage_on_every_chat_chunk_is_cumulative_and_charged_once():
+    chunks = [
+        chat_usage(1),
+        chat_usage(2),
+        chat_usage(900, prompt_tokens_details={"cached_tokens": 4}),
+        b"data: [DONE]\n\n",
+    ]
+    measured, outcomes, seen = await observe(chunks)
+    assert seen == chunks
+    assert measured == [(5, 900, 4)] and outcomes == ["succeeded"]
+
+
+async def test_the_last_chat_usage_is_kept_when_the_stream_is_left_or_cut():
+    chunks = [chat_usage(1), chat_usage(2), chat_usage(900), b"data: [DONE]\n\n"]
+    measured, outcomes, _ = await observe(chunks, take=2)
+    assert measured == [(5, 2, 0)] and outcomes == ["failed"]
+    measured, outcomes, _ = await observe(chunks[:2])  # the runner ends without [DONE]
+    assert measured == [(5, 2, 0)] and outcomes == ["failed"]
+
+
+@pytest.mark.parametrize(
+    "contradiction",
+    [
+        chat_usage(6),
+        chat_usage(8, prompt=4),
+        chat_usage(8, prompt_tokens_details={"cached_tokens": 1}),
+        chat_usage(8, prompt_tokens_details={"cached_tokens": 6}),
+        chat_usage(True),
+    ],
+    ids=["output-falls", "input-falls", "cached-falls", "cached-over-input", "malformed"],
+)
+async def test_contradictory_chat_usage_fails_and_keeps_the_last_measurement(contradiction):
+    first = chat_usage(7, prompt_tokens_details={"cached_tokens": 2})
+    measured, outcomes, seen = await observe([first, contradiction, b"data: [DONE]\n\n"])
+    assert seen == [first]
+    assert measured == [(5, 7, 2)] and outcomes == ["failed"]
+
+
+async def test_a_disconnect_records_the_last_chat_usage():
+    import asyncio
+
+    entered = asyncio.Event()
+    measured, outcomes = [], []
+
+    async def serve():
+        async with forward(
+            Backend(Stream([chat_usage(1), chat_usage(40)])),
+            request(b'{"model":"m","stream":true,"stream_options":{"include_usage":true}}'),
+            bind_job=lambda *v: None,
+            record_usage=lambda _, usage: measured.append(usage.output_tokens),
+            record_outcome=lambda _, outcome: outcomes.append(outcome),
+        ) as delivery:
+            await anext(delivery.body)
+            await anext(delivery.body)
+            entered.set()
+            await asyncio.Future()
+
+    task = asyncio.create_task(serve())
+    await asyncio.wait_for(entered.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert measured == [40] and outcomes == ["disconnected"]
+
+
+def test_only_beta_true_on_messages_is_an_admitted_query():
+    body = b'{"model":"m","max_tokens":1}'
+
+    def read(path, query):
+        return envelope(body, path=path, request_id="r", query=query)
+
+    admitted = read("/v1/messages", b"beta=true")
+    assert admitted.path == "/v1/messages" and admitted.query == b""  # dropped, not forwarded
+    for query in (b"beta=false", b"beta=True", b"beta=true&", b"beta=true&api_key=x", b"beta"):
+        with pytest.raises(InvalidNativeRequest):
+            read("/v1/messages", query)
+    for path in ("/v1/chat/completions", "/v1/systemone"):
+        with pytest.raises(InvalidNativeRequest):
+            read(path, b"beta=true")
