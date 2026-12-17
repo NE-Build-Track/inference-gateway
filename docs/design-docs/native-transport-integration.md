@@ -11,7 +11,7 @@ from [quality status](../QUALITY.md); release promotion remains separate.
 | --- | --- |
 | `core/native.py` | Opaque HTTP request/response transport, separate from generation DTOs |
 | `adapters/native_request.py` | Routing/accounting/state envelope and safe request headers; original bytes retained |
-| `backends/approvals.py`, `backends/discovery.py` | Independent deployment approval, and the selection hook that applies it before ranking/payment |
+| `backends/native_selection.py`, `backends/discovery.py` | Eligible runners by app, model, endpoint and orchestrator, applied before ranking/payment |
 | `backends/native_livepeer.py` | Builder Core raw jobs, response ownership and usage reporting |
 | `adapters/native_usage.py` | Bounded read-only JSON/SSE usage and terminal observations |
 | `native.py` | Job binding, retail usage/outcome callbacks, reporting and cleanup |

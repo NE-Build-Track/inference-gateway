@@ -2,9 +2,10 @@ import json
 
 import httpx
 import pytest
-from contract_helpers import CHAT, envelope, validated_backend
+from runner_helpers import CHAT, runner_metadata
 
 from inference_gateway.app import create_app
+from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.testing import FakeBackend
 
 SCHEMA = {
@@ -138,7 +139,7 @@ async def scripted_backend(
     path = "/v1/responses" if native else "/v1/chat/completions"
     engine = FakeEngine(
         streaming=True,
-        runners=[runner("chat", metadata=envelope("gemma", CHAT))],
+        runners=[runner("chat", metadata=runner_metadata("gemma", CHAT))],
         replies={
             ("chat", path): Reply(
                 content_type="text/event-stream", chunks=tuple(f.encode() for f in frames)
@@ -147,11 +148,11 @@ async def scripted_backend(
     )
     route = ModelRoute(
         name="gemma",
-        capability="chat",
+        app="chat",
         upstream_api="responses" if native else "chat_completions",
         capabilities={"structured_output", "parallel_tools"},
     )
-    backend = validated_backend(
+    backend = LivepeerBackend(
         engine,
         LivepeerSettings(routes=(route,)),
         ledger.record_usage if ledger else None,

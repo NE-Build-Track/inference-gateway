@@ -33,10 +33,6 @@ class NativeStream(Protocol):
     @property
     def job_id(self) -> str: ...
     def __aiter__(self) -> AsyncGenerator[bytes, None]: ...
-    def succeeded(self) -> bool:
-        """Whether the answer met its wire profile's success rule; read once the body has ended."""
-        ...
-
     async def complete(self) -> None: ...
     async def disconnected(self) -> None: ...
     async def aclose(self) -> None: ...
@@ -47,17 +43,9 @@ class NativeBackend(Protocol):
     def models(self) -> tuple[str, ...]: ...
 
     def supports(self, model: str, endpoint: str) -> bool:
-        """Whether an operator ever approved this model for this endpoint.
+        """Whether the model may be served on this endpoint, now or once capacity returns.
 
-        False is permanent until configuration changes, so callers must not suggest a retry.
-        """
-        ...
-
-    def problems(self, request: NativeRequest) -> tuple[str, ...]:
-        """How the request breaks its endpoint's wire profile; empty when it matches.
-
-        A problem is the client's error. Lines never quote the request's values. Pure CPU that
-        grows with the body, so callers run it off the event loop.
+        False means its known runners don't offer the endpoint, so callers must not suggest a retry.
         """
         ...
 

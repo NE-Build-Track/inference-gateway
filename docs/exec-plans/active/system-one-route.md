@@ -15,7 +15,7 @@ can use, in the format it parses.
 
 - A native route forwards the original bytes, then records `usage.input_tokens` and
   `usage.output_tokens` once. Zero output tokens is valid; retail charges input only.
-- Authentication, permissions, price snapshot, approval and deadlines match other native routes.
+- Authentication, permissions, price snapshot and deadlines match other native routes.
 - `images` passes when every entry is a `data:image/...;base64,` string, bare base64, or an object
   holding either, and the bytes decode to a PNG, JPEG, GIF or WebP. The body is forwarded unchanged.
 - These fail with 400 before dispatch: `stream: true`, because a backend that ignores it answers
@@ -49,9 +49,9 @@ can use, in the format it parses.
 
 ### Wrong endpoint
 
-Calling an endpoint with no approval for that model returns 400 before payment instead of 503, so
-clients do not retry a request that can never succeed. An approved model with no capacity, or an
-expired approval, stays 503.
+Calling an endpoint none of the model's runners declares returns 400 before payment instead of 503, so
+clients do not retry a request that can never succeed. A model with no capacity, or with no runner
+known, stays 503.
 
 ## Decisions
 
@@ -72,7 +72,7 @@ expired approval, stays 503.
 
 ## Work
 
-- [x] `systemone` endpoint profile, approval value and published contract files.
+- [x] `systemone` endpoint profile and published contract files.
 - [x] Envelope rules and usage parsing.
 - [x] `/v1/systemone` handler and the wrong-endpoint 400.
 - [x] Per-family model listing, formats and route display fields.
@@ -85,8 +85,8 @@ expired approval, stays 503.
 
 ## Rollout
 
-Changing `runner_contract.py` and `profiles.json` changes the deployment revision of any bundle
-rendered afterwards, so each re-render needs new approvals. Runners rendered earlier keep working.
+Changing `runner_metadata.py` and `profiles.json` changes the deployment revision of any bundle
+rendered afterwards. Runners rendered earlier keep working.
 Deploy the gateway before any runner advertises `systemone`: older gateways reject metadata with
 an unknown profile.
 

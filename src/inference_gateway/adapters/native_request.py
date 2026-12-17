@@ -6,16 +6,8 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
+from inference_gateway.adapters.runner_metadata import PROFILES
 from inference_gateway.core.native import NativeRequest
-
-# The gateway's native surfaces. Each endpoint's wire profile, and the path runners serve it on,
-# come from the registry in the backend.
-SURFACES = {
-    "/v1/chat/completions": "chat_completions",
-    "/v1/responses": "responses",
-    "/v1/messages": "messages",
-    "/v1/systemone": "systemone",
-}
 
 # The Anthropic SDK's `beta.messages` client adds exactly this to every call.
 ANTHROPIC_BETA_QUERY = b"beta=true"
@@ -84,7 +76,7 @@ def envelope(
     query: bytes = b"",
     max_bytes: int = 8 * 1024 * 1024,
 ) -> NativeRequest:
-    endpoint = SURFACES.get(path)
+    endpoint = next((k for k, v in PROFILES.items() if v["path"] == path), None)
     if endpoint is None or len(body) > max_bytes:
         raise InvalidNativeRequest("Unsupported endpoint or oversized request")
     try:

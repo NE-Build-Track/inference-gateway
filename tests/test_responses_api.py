@@ -2,13 +2,14 @@ import json
 
 import httpx
 import pytest
-from contract_helpers import CHAT, envelope, validated_backend
 from livepeer_builder.testing import FakeEngine, Reply, runner
 from openai import AsyncOpenAI
+from runner_helpers import CHAT, runner_metadata
 
 from inference_gateway.adapters.response_api import stream
 from inference_gateway.adapters.responses import ResponseIdentity
 from inference_gateway.app import Settings, create_app
+from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.backends.native_responses import ResponsesDecoder
 from inference_gateway.config import LivepeerSettings, ModelRoute
 from inference_gateway.core.backend import UnsupportedResponse
@@ -31,7 +32,7 @@ async def native_frames(tool=False, finish=None):
 def backend(frames):
     engine = FakeEngine(
         streaming=True,
-        runners=[runner("chat", metadata=envelope("gemma", CHAT))],
+        runners=[runner("chat", metadata=runner_metadata("gemma", CHAT))],
         replies={
             ("chat", "/v1/responses"): Reply(
                 content_type="text/event-stream", chunks=tuple(f.encode() for f in frames)
@@ -39,9 +40,9 @@ def backend(frames):
         },
     )
     route = ModelRoute(
-        name="gemma", capability="chat", upstream_api="responses", capabilities={"parallel_tools"}
+        name="gemma", app="chat", upstream_api="responses", capabilities={"parallel_tools"}
     )
-    return validated_backend(engine, LivepeerSettings(routes=(route,))), engine
+    return LivepeerBackend(engine, LivepeerSettings(routes=(route,))), engine
 
 
 @pytest.mark.parametrize("streaming", [False, True])
@@ -77,7 +78,7 @@ async def test_responses_sdk_text_and_usage(native, streaming):
 
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_runner_answer_capped_by_max_output_tokens_is_delivered(streaming):
-    """The entry calls a capped answer `output_failed`, but the caller set the cap: deliver it."""
+    """The caller set the cap, so a capped answer is delivered."""
 
     async def events():
         yield BlockStart(0)
@@ -304,7 +305,7 @@ async def test_responses_image_input_forwarding():
     selected._routes = (
         ModelRoute(
             name="gemma",
-            capability="chat",
+            app="chat",
             upstream_api="responses",
             capabilities={"media_input"},
             input_media={"image"},

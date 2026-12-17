@@ -14,15 +14,14 @@ reasoning, sampling and generation-specific extensions belong to the backend; th
 does not inspect or enforce their schemas. This is a different guarantee from validated mode.
 
 Native routes support the fixed paths `/v1/chat/completions`, `/v1/responses`, `/v1/messages`
-and [`/v1/systemone`](system-one.md) only for runners that declare the endpoint's profile in their
-[runner contract v1](runner-contract.md) envelope and hold an operator approval for it. Selection
-checks the route's capability, the envelope's model name and profile, origin, runner ID, deployment
-revision, positive capacity, discovery freshness and approval expiry before dispatch. The same
-policy is installed in Builder Core selection, so ranking/failover cannot widen eligibility. Each SDK's
+and [`/v1/systemone`](system-one.md) only when the runner's metadata declares the requested endpoint
+with its known profile. App names are not model identities. Selection checks the configured app,
+`model_name`, approved orchestrator, declared endpoint, reported free capacity and discovery
+freshness before dispatch. The same policy is installed in
+Builder Core selection, so ranking/failover cannot widen eligibility. Each SDK's
 [model list](models-and-responses.md#model-lists) includes only the native models eligible for its
-endpoints and retains retail-price filtering in registry mode. Calling a model on an endpoint it
-has no approval for returns 400 before payment; a temporary shortage stays 503. A body that breaks
-the endpoint's request schema in the registry returns 400 before payment.
+endpoints and retains retail-price filtering in registry mode. Calling a model on an endpoint none
+of its runners declares returns 400 before payment; a temporary shortage stays 503.
 
 The gateway authenticates and authorizes before dispatch, snapshots the retail price, then
 forwards original JSON bytes through Builder Core. Unknown generation fields and protocol
@@ -38,7 +37,7 @@ extension events survive unchanged. Only routing/accounting/state fields are ins
   [contract](system-one.md).
 - Duplicate JSON keys, non-finite JSON numbers, encoded request bodies and query parameters
   are rejected. The one exception is exactly `beta=true` on `/v1/messages`, which the Anthropic SDK's
-  `beta.messages` client adds to every call. It is dropped: the job goes to the entry's own path, and the
+  `beta.messages` client adds to every call. It is dropped: the job goes to the plain path, and the
   forwarded `anthropic-beta` header names the features.
 
 Request headers use an allowlist: content type, accept, Anthropic version and beta fields.
@@ -79,24 +78,28 @@ Deadlines include opening, consuming and delivering the response. Disconnects no
 backend before owned iterators close. Failures before response headers return a sanitized
 protocol error. Failures after headers abort delivery without appending invented SSE events.
 
-## Configure an accepted deployment
+## Configure a native route
 
 Example route configuration:
 
 ```json
-[{"name":"served-model","mode":"native"}]
+[{"name":"served-model","app":"inference/vllm","mode":"native"}]
 ```
 
 Supply it in `GATEWAY_MODEL_ROUTES` with `GATEWAY_BACKEND=livepeer`. Existing registry,
-price and LPB payment configuration still applies. Native traffic also needs approvals in the file
-named by `GATEWAY_APPROVALS_FILE`, each carrying the runner's passing conformance report; the
-[runner contract](runner-contract.md#admission-and-approvals) lists their fields. The gateway
-re-reads the file when it changes, so approving or revoking needs no restart. With no file, the
-gateway admits no native traffic.
+price and LPB payment configuration still applies. `name` must equal the runner metadata's
+`model_name`.
 
-No automatic certification, promotion or approval-writing command is shipped. Do not approve a
-candidate solely from metadata or image family: approve the deployment revision its conformance
-report covers.
+Set `GATEWAY_APPROVED_ORCHESTRATORS` to the origins you trust. It is the only admission control: any
+runner of the app on those orchestrators serves the route once its metadata declares the endpoint,
+and an empty list admits every orchestrator discovery returns. Nothing checks the declaration, so
+test an orchestrator's runners with the SDKs your clients use before you list it. Changing the list
+needs a restart.
+
+The metadata must be a whole `inference_contract: 1` record of at most 1,024 bytes
+([schema](../../live-runner/contract/metadata.schema.json)), with each endpoint's path, profile and
+usage fields exactly as [published](../../live-runner/contract/profiles.json). A record that only
+names its model serves validated routes but no native one, and a record in any other format is ignored.
 
 ## Dependency and release status
 
@@ -120,17 +123,15 @@ does not decode media or certify a model capability merely because it accepts JS
 
 ## Runner identity without a node patch
 
-Bundles place `runner_id` in the envelope with the same value as the node registration ID, which the
-standard allows when the node doesn't report one.
-That declaration is the only runner ID: Builder Core's runners carry none of their own (its D63),
-and the gateway hands a discovered runner on unchanged. A runner whose envelope names no ID is still
-listed and serves where no approval is needed; it can't match an approval. Missing IDs are never
-guessed from App IDs, URL paths or proxy hostnames. Transport uses the advertised URL unchanged.
+Bundles place `runner_id` in metadata using the same value as the node registration ID, because the
+node doesn't report it in discovery. Builder Core's runners carry none of their own (its D63), and
+the gateway neither fills one in nor selects by it: it names a deployment for its operator.
 
-This is identification, not authorization. The approval still binds the orchestrator origin, runner
-ID, model, deployment revision, profile and expiry. Capacity and freshness checks still apply. The
-1,024-byte metadata limit includes the field; the renderer rejects oversized envelopes rather than
-truncating them.
+The 1,024-byte metadata bound includes the field; the renderer rejects oversized declarations rather
+than truncating them.
+
+The gateway must understand every profile a runner advertises, so `systemone` needs v0.2.0 or later on
+SGLang and v0.2.1 or later on any other runtime.
 
 Native startup requires Core's raw-body, content-type, protocol-header and HTTP-error
 request fields plus its response-header stream facade. An incompatible dependency

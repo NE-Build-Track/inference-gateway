@@ -6,29 +6,30 @@ and Anthropic Messages remain available.
 
 ## Model identity and routing
 
-A runner names its model in its [runner contract v1](runner-contract.md) envelope:
+Runner discovery metadata must be a JSON object containing a nonempty string `model_name`:
 
 ```json
-{"runner_contract":1,"deployment_revision":"sha256:…",
- "model":{"name":"gemma4:26b","source":"ollama:gemma4:26b","revision":"sha256:…"},
- "endpoints":{"responses":{"profile":"openai.responses.stateless.v2"}}}
+{"model_name":"gemma4:26b"}
 ```
 
-`model.name` is the public model name and the upstream request's `model`. An App ID names a
-capability, such as `chat`, never a model. A runner without a valid envelope is ignored. There is
-no fallback to an App ID, a source or a default model.
+That exact string is the public model name and upstream request `model`. App names identify
+applications, never model identities. Invalid/missing metadata excludes a runner. There is no
+fallback to an app suffix or default model. Existing routes using public aliases must migrate.
+`upstream_model` is retained only when it equals `name`; differing aliases fail configuration.
 
-Operators list model routes in `GATEWAY_MODEL_ROUTES`, each a model name and a capability (`chat`
-by default). Duplicate pairs are rejected. An injected Builder Core `SelectionPolicy` filters
-candidates by capability, model name, the endpoint's profile and positive (or unknown) capacity,
-then delegates ordering to the existing policy. This also filters every retry candidate. Paid
-attempts retain the engine's existing retry restrictions.
+Operators explicitly approve model/app pairs through `GATEWAY_MODEL_ROUTES`. Duplicate model
+names across different apps are allowed; duplicate pairs are rejected. The gateway chooses the
+eligible app with the most available runner capacity among routes supporting the request.
+An injected Builder Core `SelectionPolicy` filters candidates by exact model metadata and positive
+(or unknown) capacity, then delegates ordering to the existing policy. This also filters every
+retry candidate within the chosen app. No cross-app retry is introduced, and paid attempts retain
+the engine's existing retry restrictions. Builder Core itself is unchanged.
 
-On validated routes, feature support remains an explicit operator declaration per route. A runner
-must declare the route's upstream profile (`openai.chat.v2`, or `openai.responses.stateless.v2`
-with `upstream_api: responses`), but that declaration doesn't advertise tools or vision, and every
-matching runner must satisfy the route's declared contract. Native routes need an approval for each
-runner and endpoint instead; see the [native contract](native-inference.md).
+On validated routes, endpoint and feature support remain explicit operator declarations per
+model/app route. Metadata `model_name` alone does not advertise Responses, tools or vision, and every
+matching runner within a route must satisfy its declared contract. Do not group incompatible runners
+together. Native routes declare their endpoints in runner metadata instead; see the
+[native contract](native-inference.md).
 
 ## Model lists
 
@@ -41,8 +42,8 @@ the request headers to choose which models to list and which format to return:
 | TypeSafe SDK | `X-TypeSafe-SDK` | `systemone` | `{"models":[{name,description,release_date}]}` |
 | Anything else | Default | `chat_completions` and `responses` | `{"object":"list","data":[{id,object,created,owned_by}]}` |
 
-A native model serves an endpoint when a runner advertises it, an operator approved it, and supply
-is fresh with free capacity. A runner's claim alone never adds a model to a list. A model at full
+A native model serves an endpoint when a runner on an approved orchestrator declares it, and supply
+is fresh with free capacity. A model at full
 capacity leaves the lists until capacity returns.
 
 The OpenAI row requires both endpoints because one SDK covers chat and Responses, and a list
@@ -50,13 +51,13 @@ request does not say which the caller will use. A chat-only native model therefo
 OpenAI list but stays callable by name.
 
 Validated routes appear for OpenAI and Anthropic, because the gateway translates them, and never
-for System One. A runner that doesn't declare the route's upstream profile serves nobody on that
-route, both when listing and when selecting a runner to pay. A Clef runner registers as `decision`,
-so a Clef route that forgets `mode: native` serves nobody, rather than appearing to chat clients.
+for System One. If a runner's contract metadata does not declare the route's upstream endpoint, the
+gateway ignores that runner for the route, both when listing and when selecting a runner to pay. A
+Clef route that forgets `mode: native` therefore serves nobody, rather than appearing to chat clients.
 
 The list is a point-in-time filter on API compatibility, not a feature guarantee: a text-only model
-can be listed for a client that later sends images. Calling a model on an endpoint with no approval
-returns 400 before payment. See the [System One contract](system-one.md).
+can be listed for a client that later sends images. Calling a model on an endpoint none of its runners
+declares returns 400 before payment. See the [System One contract](system-one.md).
 
 Registry mode also requires an active retail price, and the key needs inference permission in every
 view. Listing dispatches no paid jobs. Models are deduplicated and sorted. The headers select a view
@@ -70,7 +71,7 @@ Routes can supply `display_name`, `description` and `release_date` (`YYYY-MM-DD`
 display name is the model name, the description is empty and the date is `1970-01-01`, which, like
 `created: 0`, means unknown. No value is inferred from discovery.
 
-Readiness is true when at least one approved model can serve at least one endpoint; an unavailable
+Readiness is true when at least one model can serve at least one endpoint; an unavailable
 model returns 503 independently.
 
 ## Request subset
@@ -160,7 +161,6 @@ not re-run inference. Failure after a paid request does not erase its wholesale 
 Offline SDK and real-engine tests cover both upstream paths, normal/streaming output, tools,
 images, structured text, truncation, malformed output, model filtering, authentication, prices,
 usage/job correlation and generator cancellation. Live Gemma acceptance requires its actual route.
-Runners move to runner contract v1 together with the gateway: a v1 gateway ignores runners still
-registered in an earlier metadata format.
+The network's Qwen runner names `qwen3.8-27b` in its metadata, as observed on 17 December 2026.
 
 See [setup and validation](../OPERATIONS.md#models-and-responses-rollout).

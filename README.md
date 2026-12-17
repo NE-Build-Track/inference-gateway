@@ -59,7 +59,7 @@ route. Additional guarded adapter paths cover sampling, reasoning effort/budgets
 remain unverified and disabled locally. Citations,
 hosted search and media output have fake contracts only.
 A [stateless Responses subset and per-SDK model lists](docs/product-specs/models-and-responses.md)
-are also implemented. Livepeer routing reads [runner contract v1](docs/product-specs/runner-contract.md) envelopes only.
+are also implemented. Livepeer model routing requires runner metadata `model_name`.
 The gateway does not execute tools,
 collect customer payments or replay generated responses. See the
 [compatibility contract](docs/product-specs/compatibility.md).
@@ -185,11 +185,10 @@ forward the original bytes and only read usage. See [architecture](ARCHITECTURE.
 | `GATEWAY_ALLOW_UNAUTHENTICATED` | `true` lets `livepeer` start with neither of the two above; local use only |
 | `GATEWAY_TENANT_ID` | Id of the grant that pays for Livepeer jobs; a deployment must set it |
 | `GATEWAY_ALLOTMENT_USD` | Required for Livepeer: what the gateway's engine actor is allotted from that grant |
-| `GATEWAY_MODEL_ROUTES` | Public model names, each with the capability its runners serve (`chat` by default), `mode` and optional list details |
-| `GATEWAY_APPROVALS_FILE` | Approvals for native routes and private runners, each with a passing conformance report; re-read when it changes |
-| `GATEWAY_MODEL_NAME` | Single-route setting used when `GATEWAY_MODEL_ROUTES` is empty |
+| `GATEWAY_MODEL_ROUTES` | Public model names, each with the `app` its runners register under, `mode` and optional list details |
+| `GATEWAY_MODEL_NAME`, `GATEWAY_CHAT_APP` | The single route's model and runner app, used when `GATEWAY_MODEL_ROUTES` is empty |
 | `GATEWAY_TIMEOUT_SECONDS` | Generation deadline; defaults to 300 seconds |
-| `GATEWAY_APPROVED_ORCHESTRATORS` | Allowed discovery origins for Livepeer |
+| `GATEWAY_APPROVED_ORCHESTRATORS` | Orchestrators whose runners may serve requests; empty trusts every one discovery lists |
 | `LPB_DISCOVERY_URL` | Runner inventory endpoint, separate from the signer; required unless `LPB_ROLE=work`, which defaults to the clearinghouse's list |
 | `LPB_*` | Builder Core configuration and upstream payment credentials |
 

@@ -19,12 +19,6 @@ Repository maintainers own these entries. None is represented as implemented beh
 | Per-call wholesale versus per-token retail | Decisions are short, so a flat wholesale price can exceed retail at ordinary input rates. Price from real token counts; add a per-call fee only if rates cannot cover it |
 | Reporting scale | Request lists page in SQL without a cap. A bucket report still totals its page's rows in Python and fails above 10,000 requests per page; aggregate in SQL if pages grow past that |
 | Ledger write throughput | One writer thread commits each write separately: about 12 ms per metered request on NVMe and 40 ms on a slow SSD, so metered requests top out near 80 or 25 per second. Batch commits if load approaches that |
-| Core and capability App IDs | Builder Core keys per-app concurrency limits, its offerings catalog and job records on App ID, and under runner contract v1 every chat model shares `chat`. Key them on capability and model in Core, or give the gateway its own per-model limit, before relying on per-model caps or Core's per-app reports |
-| Failover on 429 | The standard's entries map a runner's 429 to `busy`, safe to send elsewhere, but Core fails over only on 503, 404, 409 and refused payment. Raise it with Core; until then a busy runner fails the request |
-| Readiness installs at start | Each readiness service installs `runner-contract` from GitHub and PyPI when it starts, so a runner can't turn ready while either is unreachable, and the build backend (hatchling) isn't pinned. Bake the tool into a digest-pinned image if starts fail or the build drifts. For Ollama it no longer checks the loaded model's digest |
-| Shared capacity groups | A deployment serving chat and decisions registers twice with one `capacity_group`, but neither Core nor the gateway enforces groups, so the two can together exceed the runtime's slots; the runtime queues the excess. Enforce `capacity_group` in selection when such deployments carry traffic |
-| Moved endpoint paths | Runners whose envelope overrides an entry's path or method aren't selected, because Core sends one path per job. Support per-runner paths in Core before admitting such runners |
-| Anthropic SSE event types | The `anthropic.messages.v2` entry tells stream events apart by SSE event type, so a stream without `event:` lines now fails. The repository has no evidence on whether each backend sends them. Check vLLM, SGLang and Ollama with `runner-contract conform` before admitting their Messages endpoints |
 | Accounting operations | Automate backups and reconciliation alerts; incomplete usage remains explicit and may require an operator adjustment |
 | Additional endpoints | Specify the next capability; add a port and adapters where needed |
 | Library extraction | Separate distributions when an external consumer needs independent releases |
@@ -36,7 +30,7 @@ Repository maintainers own these entries. None is represented as implemented beh
 
 Models/Responses: live Gemma acceptance remains pending runner access with `metadata.model_name`.
 Stored Responses, Anthropic model-list pagination and automatic cross-app retry are not
-implemented. Native routes now use endpoint capability metadata with independent approval. See the [contract](../product-specs/models-and-responses.md).
+implemented. Native routes use the endpoints a runner's metadata declares. See the [contract](../product-specs/models-and-responses.md).
 
 Native forwarding is opt-in, with offline, bounded Qwen3.8 GPU and paid accounting evidence.
 Dependency PR review, chain finality and production deployment admission remain. Approval automation,
@@ -87,8 +81,6 @@ and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open 
   the first start allots there (`201`) and one paid job reached `applied` (`computed_fee_usd`
   0.000119658…, payment signed through the builder-engine signer). Still open: a failed allotment and
   a paid job in each route mode against a clearinghouse.
-- `scripts/smoke-livepeer.py` allots its actor but was not run; its `ModelRoute(app=...)` and
-  one-argument engine factory predate runner contract v1.
 - Two jobs with one request id created in the same instant are listed in no useful order, so
   accounting could read the older. A repeat arrives as a later HTTP request, so this needs a clock
   that doesn't advance.

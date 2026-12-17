@@ -2,27 +2,23 @@ import json
 from dataclasses import replace
 
 import pytest
-from contract_helpers import allot, approval, contract
-from contract_helpers import envelope as runner_envelope
 from livepeer_builder import JobRequest, NoCapacity
 from livepeer_builder.services.discovery import MostCapacityFirst
 from livepeer_builder.testing import runner
+from runner_helpers import allot, new_format_metadata, runner_metadata
 
 from inference_gateway.adapters.native_request import InvalidNativeRequest, envelope
 from inference_gateway.adapters.native_usage import UsageObserver
-from inference_gateway.backends.approvals import FixedApprovals
-from inference_gateway.backends.discovery import NATIVE, ContractSelection, FilteredDiscovery
+from inference_gateway.backends.discovery import NATIVE, FilteredDiscovery
+from inference_gateway.backends.native_selection import NativeEligibility, NativeSelection
 from inference_gateway.core.backend import BackendError
 from inference_gateway.native import forward
 
-REVISION = "sha256:" + "b" * 64
 NATIVE_CHAT = JobRequest(app="chat", model="m", path="/v1/chat/completions", capability=NATIVE)
 
 
-def admitting(*approvals, now=100):
-    return ContractSelection(
-        MostCapacityFirst(), contract(), FixedApprovals(approvals, now=lambda: now)
-    )
+def selection(*orchestrators):
+    return NativeSelection(MostCapacityFirst(), NativeEligibility(orchestrators))
 
 
 def request(body=b'{ "model":"m", "unknown":{"future":true}, "stream":false }', **kw):
@@ -83,56 +79,79 @@ def test_explicit_stateless_responses_and_stream_usage():
 
 
 def supply():
-    meta = runner_envelope(
-        "m",
-        ("chat_completions",),
-        revision=REVISION,
-        runner_id="one",  # the only source: Builder Core's runners carry no ID of their own (D63)
-        runtime={"name": "vllm", "image": "sha256:" + "a" * 64},
-        limits={"context_tokens": 4096},
-    )
     # On the orchestrator's origin: Core's discovery reader keeps orchestrator_url only there.
-    r = runner(
+    return runner(
         "chat",
         "https://orch/apps/one/app",
         orchestrator_url="https://orch",
-        metadata=meta,
+        metadata=runner_metadata("m"),
         capacity_available=1,
     )
-    return r, approval("https://orch", "one", "m", revision=REVISION, expires_at=200)
 
 
-def renamed(candidate, runner_id):
-    """The same runner with another ID in its envelope, or with none."""
-    meta = json.loads(candidate.metadata)
-    meta.pop("runner_id")
-    if runner_id is not None:
-        meta["runner_id"] = runner_id
-    return candidate.model_copy(update={"metadata": json.dumps(meta, separators=(",", ":"))})
-
-
-def test_selection_requires_external_matching_current_evidence():
-    r, granted = supply()
-    assert admitting(granted).order([r], NATIVE_CHAT) == [r]
+def test_selection_needs_the_app_model_endpoint_origin_and_free_capacity():
+    r = supply()
+    assert selection().order([r], NATIVE_CHAT) == [r]  # no allowlist admits any orchestrator
+    assert selection("https://orch:443").order([r], NATIVE_CHAT) == [r]
+    with pytest.raises(NoCapacity):
+        selection("https://elsewhere").order([r], NATIVE_CHAT)
     for change in [
-        {"expires_at": 100},
-        {"model": "other"},
-        {"endpoint": "responses"},
-        {"orchestrator": "https://elsewhere"},
-        {"revision": "sha256:" + "c" * 64},
-        {"runner_id": "two"},
+        {"app": "other"},
+        {"orchestrator_url": None},
+        {"capacity_available": 0},
+        {"capacity_available": None},
+        {"metadata": runner_metadata("other")},
+        {"metadata": runner_metadata("m", ("responses",))},
     ]:
-        fields = {"orchestrator": "https://orch", "runner_id": "one", "model": "m"}
-        fields |= {"revision": REVISION, "expires_at": 200} | change
         with pytest.raises(NoCapacity):
-            admitting(approval(**fields)).order([r], NATIVE_CHAT)
-    with pytest.raises(NoCapacity):
-        admitting().order([r], NATIVE_CHAT)
-    for change in [{"metadata": "{}"}, {"capacity_available": 0}, {"capacity_available": None}]:
+            selection("https://orch").order([r.model_copy(update=change)], NATIVE_CHAT)
+    for change in [{"path": "/admin"}, {"path": "/v1/responses"}, {"model": "other"}]:
         with pytest.raises(NoCapacity):
-            admitting(granted).order([r.model_copy(update=change)], NATIVE_CHAT)
+            selection().order([r], NATIVE_CHAT.model_copy(update=change))
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        None,
+        "",
+        "opaque",
+        "[]",
+        "[" * 1000,
+        '{"model_name":"m"}',  # names the model but declares no endpoint
+        new_format_metadata("m"),
+        runner_metadata("m", inference_contract=2),
+        runner_metadata("m", admission="private"),
+        runner_metadata("m").replace("openai.chat.v1", "openai.chat.v2"),
+        runner_metadata("m").replace("/v1/chat/completions", "/admin"),
+    ],
+)
+def test_a_runner_without_a_valid_declaration_is_ignored(metadata):
+    good = supply()
+    bad = good.model_copy(update={"metadata": metadata, "capacity_available": 100})
+    assert selection().order([bad, good], NATIVE_CHAT) == [good]
     with pytest.raises(NoCapacity):
-        admitting(granted).order([r], NATIVE_CHAT.model_copy(update={"path": "/admin"}))
+        selection().order([bad], NATIVE_CHAT)
+
+
+def test_the_metadata_limit_is_exactly_1024_bytes():
+    fits = runner_metadata("m") + " " * (1024 - len(runner_metadata("m")))
+    candidate = supply().model_copy(update={"metadata": fits})
+    assert selection().order([candidate], NATIVE_CHAT)
+    with pytest.raises(NoCapacity):
+        selection().order([candidate.model_copy(update={"metadata": fits + " "})], NATIVE_CHAT)
+
+
+def test_a_ranking_policy_cannot_widen_the_admitted_set():
+    r = supply()
+    busy = r.model_copy(update={"capacity_available": 0})
+
+    class Widening:
+        def order(self, candidates, request):
+            return [busy, *candidates]
+
+    policy = NativeSelection(Widening(), NativeEligibility(()))
+    assert policy.order([r, busy], NATIVE_CHAT) == [r]
 
 
 def sse(data):
@@ -234,13 +253,9 @@ class Stream:
     headers = (("content-type", "text/event-stream"), ("set-cookie", "secret"))
     job_id = "j"
 
-    def __init__(self, chunks, succeeded=True):
+    def __init__(self, chunks):
         self.chunks = chunks
-        self.verdict = succeeded
         self.closed = self.completed = self.disconnected_count = 0
-
-    def succeeded(self):
-        return self.verdict
 
     async def __aiter__(self):
         for chunk in self.chunks:
@@ -290,19 +305,12 @@ async def test_forwarding_accounts_once_and_closes_without_rewriting():
     assert (stream.completed, stream.closed, stream.disconnected_count) == (1, 1, 0)
 
 
-async def test_usage_without_the_entrys_success_is_a_failed_outcome():
-    """Measured usage alone isn't success: an error mapping or a broken success rule decides."""
-    stream = Stream([CHAT], succeeded=False)
-    outcomes = []
-    async with forward(
-        Backend(stream),
-        request(b'{"model":"m","stream":true,"stream_options":{"include_usage":true}}'),
-        bind_job=lambda *v: None,
-        record_usage=lambda *v: None,
-        record_outcome=lambda *v: outcomes.append(v),
-    ) as delivery:
-        assert b"".join([part async for part in delivery.body]) == CHAT
-    assert outcomes == [("r", "failed")] and stream.disconnected_count == 1
+async def test_usage_beside_an_error_event_is_a_failed_outcome():
+    """Measured usage alone isn't success."""
+    chunks = [sse({"error": {"message": "fixture"}, "choices": []}), CHAT]
+    measured, outcomes, seen = await observe(chunks)
+    assert seen == chunks
+    assert len(measured) == 1 and outcomes == ["failed"]
 
 
 async def test_close_before_body_and_missing_usage_keep_failure():
@@ -477,9 +485,13 @@ async def test_native_selection_embeds_in_real_engine_before_transport(status):
     from livepeer_builder import ActorContext, EngineSupply
     from livepeer_builder.testing import ScriptedStreamTransport, StreamScript, make_engine
 
-    right, granted = supply()
-    wrong = renamed(right, "wrong").model_copy(
-        update={"url": "https://orch/apps/wrong/app", "capacity_available": 100}
+    right = supply()
+    wrong = right.model_copy(
+        update={
+            "url": "https://orch/apps/wrong/app",
+            "metadata": runner_metadata("m", ("responses",)),
+            "capacity_available": 100,
+        }
     )
 
     def decorate(parts):
@@ -499,11 +511,10 @@ async def test_native_selection_embeds_in_real_engine_before_transport(status):
             )
         ]
     )
-    policy = admitting(granted)
     async with make_engine(
         runners=[wrong, right],
         decorate=decorate,
-        supply=EngineSupply(transport=transport, selection=policy),
+        supply=EngineSupply(transport=transport, selection=selection("https://orch")),
     ) as engine:
         await allot(engine, "a")
         actor = ActorContext(
@@ -543,98 +554,6 @@ def test_native_image_counts_toward_request_size_limit():
     with pytest.raises(InvalidNativeRequest, match="oversized request"):
         request(raw, max_bytes=len(raw) - 1)
     assert request(raw, max_bytes=len(raw)).body is raw
-
-
-async def test_the_envelope_s_runner_identity_admits_without_changing_transport():
-    original, granted = supply()
-    candidate = original.model_copy(update={"url": "https://opaque.proxy.example"})
-
-    class Source:
-        async def fetch(self):
-            return (candidate,)
-
-    discovered = await FilteredDiscovery(Source(), frozenset({"chat"}), ("https://orch",)).fetch()
-    assert discovered == (candidate,)  # discovery hands the runner on as it came
-    assert admitting(granted).order(discovered, NATIVE_CHAT) == list(discovered)
-    # Metadata is not authorization: the envelope names the runner, an approval admits it.
-    with pytest.raises(NoCapacity):
-        admitting().order(discovered, NATIVE_CHAT)
-
-
-@pytest.mark.parametrize("declared", ["other", None])
-async def test_a_missing_or_other_identity_never_passes_native_admission(declared):
-    original, granted = supply()
-    candidate = renamed(original, declared)
-
-    class Source:
-        async def fetch(self):
-            return (candidate,)
-
-    discovered = await FilteredDiscovery(Source(), frozenset({"chat"}), ("https://orch",)).fetch()
-    # Discovery lists it; an ID the approval doesn't name, or no ID, can't match the approval.
-    assert discovered == (candidate,)
-    with pytest.raises(NoCapacity):
-        admitting(granted).order([candidate], NATIVE_CHAT)
-
-
-def test_identity_is_never_inferred_from_urls():
-    candidate, granted = supply()
-    missing = renamed(candidate, None)
-    assert (
-        missing.url == "https://orch/apps/one/app"
-    )  # the approved ID is in the URL, not the envelope
-    with pytest.raises(NoCapacity):
-        admitting(granted).order([missing], NATIVE_CHAT)
-
-
-def test_the_metadata_limit_is_exactly_1024_bytes():
-    candidate, granted = supply()
-    meta = json.loads(candidate.metadata)
-    raw = json.dumps(meta, separators=(",", ":"))
-    meta["attributes"] = {"pad": ""}
-    padding = 1024 - len(json.dumps(meta, separators=(",", ":")).encode())
-    meta["attributes"]["pad"] = "x" * padding
-    fits = json.dumps(meta, separators=(",", ":"))
-    assert len(fits.encode()) == 1024 and len(raw.encode()) < 1024
-    assert admitting(granted).order([candidate.model_copy(update={"metadata": fits})], NATIVE_CHAT)
-    over = fits.replace('"pad":"', '"pad":"x')
-    with pytest.raises(NoCapacity):
-        admitting(granted).order([candidate.model_copy(update={"metadata": over})], NATIVE_CHAT)
-
-
-def responses_answer(status, reason=None, streaming=False):
-    body = {"status": status, "usage": {"input_tokens": 2, "output_tokens": 1}}
-    if reason:
-        body["incomplete_details"] = {"reason": reason}
-    if streaming:
-        return "text/event-stream", sse({"type": "response." + status, "response": body})
-    return "application/json", json.dumps(body).encode()
-
-
-@pytest.mark.parametrize("streaming", [False, True])
-@pytest.mark.parametrize(
-    "status,reason,success",
-    [
-        ("completed", None, True),
-        ("incomplete", "max_output_tokens", True),
-        ("incomplete", "content_filter", True),
-        ("failed", None, False),
-    ],
-)
-def test_the_responses_entry_counts_an_incomplete_answer_as_success(
-    streaming, status, reason, success
-):
-    """v2's success rule. The decoder still refuses a cut it can't report as length."""
-    content_type, raw = responses_answer(status, reason, streaming)
-    reader = contract().reader("responses", status=200, content_type=content_type)
-    reader.feed(raw)
-    assert reader.finish().success is success
-
-
-def test_a_chat_stream_cut_before_done_is_not_an_answer():
-    reader = contract().reader("chat_completions", status=200, content_type="text/event-stream")
-    reader.feed(sse({"choices": [{"index": 0, "finish_reason": "length", "delta": {}}]}))
-    assert reader.finish().success is False
 
 
 def chat_usage(completion, prompt=5, **details):

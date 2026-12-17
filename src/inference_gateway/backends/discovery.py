@@ -1,23 +1,16 @@
-"""Constrain the engine's discovered supply to approved origins and runner contract v1 envelopes."""
+"""Constrain the engine's discovered supply to configured apps and approved origins."""
 
-import logging
+import json
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from typing import Any
 from urllib.parse import urlsplit
 
 from livepeer_builder import JobRequest, NoCapacity, Runner
 from livepeer_builder.protocols import DiscoverySource, SelectionPolicy
-from livepeer_runner_contract import Ineligible, RunnerKey, log_ignored
 
-from inference_gateway.backends.runner_contract import RunnerContract, read_envelope
-
-if TYPE_CHECKING:
-    from inference_gateway.backends.approvals import Approvals
+from inference_gateway.adapters.runner_metadata import PROFILES
 
 NATIVE = "native.http.v1"
-# A validated job whose body the version before its profile describes: a runner that declares that
-# version may serve it (`EARLIER` in runner_contract.py). Builder Core records the mark on the job.
-EARLIER = "validated.earlier-profile"
 
 
 def origin(url: str) -> tuple[str, str, int]:
@@ -40,76 +33,90 @@ def origin(url: str) -> tuple[str, str, int]:
 
 
 class FilteredDiscovery:
-    """Keeps runners of the routes' capabilities, from approved origins, with a valid envelope.
-
-    Every runner whose record isn't a valid envelope is logged once with the reason and a link to
-    the standard, whatever its capability. A bad record excludes only its runner.
-    """
+    """Keeps runners of the routes' apps from approved origins, with their records unchanged."""
 
     def __init__(
         self,
         inner: DiscoverySource,
-        capabilities: frozenset[str],
+        apps: frozenset[str],
         approved: tuple[str, ...],
-        *,
-        logger: logging.Logger | None = None,
     ) -> None:
         self._inner = inner
-        self._capabilities = capabilities
+        self._apps = apps
         self._origins = frozenset(origin(url) for url in approved)
-        self._logger = logger or logging.getLogger("inference_gateway")
 
     async def fetch(self) -> tuple[Runner, ...]:
-        selected: list[Runner] = []
-        for runner in await self._inner.fetch():
-            if self._origins:
-                try:
-                    address = origin(runner.orchestrator_url or "")
-                except ValueError:
-                    continue
-                if address not in self._origins:
-                    continue
-            envelope = read_envelope(runner.metadata)
-            if isinstance(envelope, Ineligible):
-                # No envelope, so no ID: Builder Core's runners carry none of their own (its D63).
-                key = RunnerKey(runner.orchestrator_url or "", "")
-                log_ignored(self._logger, key, envelope, level=logging.INFO)
-                continue
-            if runner.app not in self._capabilities:
-                continue
-            selected.append(runner)
-        return tuple(selected)
+        return tuple(
+            runner
+            for runner in await self._inner.fetch()
+            if runner.app in self._apps and from_approved(runner, self._origins)
+        )
 
 
-class ContractSelection:
-    """Builder Core's selection hook: only runners the contract and approvals admit, before Core
-    ranks, pays or fails over. Validated jobs need approval only for private runners; native jobs
-    need it for every runner. A ranking policy must not widen the admitted set.
-    """
+def from_approved(runner: Runner, origins: frozenset[tuple[str, str, int]]) -> bool:
+    """Whether the runner's orchestrator is on the allowlist; an empty allowlist admits any."""
+    if not origins:
+        return True
+    try:
+        return origin(runner.orchestrator_url or "") in origins
+    except ValueError:
+        return False
 
-    def __init__(
-        self, inner: SelectionPolicy, contract: RunnerContract, approvals: "Approvals"
-    ) -> None:
+
+def _record(runner: Runner) -> dict[str, Any]:
+    """A runner's metadata, or nothing when it isn't a JSON object. Never raises."""
+    try:
+        value = json.loads(runner.metadata or "")
+    except (ValueError, TypeError, RecursionError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def model_name(runner: Runner) -> str | None:
+    """App names and opaque text are never model identities."""
+    value = _record(runner).get("model_name")
+    return value if isinstance(value, str) and value and value == value.strip() else None
+
+
+def declared_endpoints(runner: Runner) -> frozenset[str] | None:
+    """Endpoints in contract metadata, or None for the model-name-only form validated routes use."""
+    endpoints = _record(runner).get("endpoints")
+    return frozenset(endpoints) if isinstance(endpoints, dict) else None
+
+
+def declares_path(runner: Runner, path: str) -> bool:
+    """Model-name-only metadata declares nothing, so only an explicit contract can exclude."""
+    declared = declared_endpoints(runner)
+    return declared is None or any(
+        name in PROFILES and PROFILES[name]["path"] == path for name in declared
+    )
+
+
+class ModelSelection:
+    """Filter before the engine ranks/retries; never cross the requested app boundary."""
+
+    def __init__(self, inner: "SelectionPolicy") -> None:
         self._inner = inner
-        self._contract = contract
-        self._approvals = approvals
+
+    def order(self, candidates: "Sequence[Runner]", request: "JobRequest") -> "Sequence[Runner]":
+        selected = [
+            r
+            for r in candidates
+            if r.app == request.app
+            and model_name(r) == request.model
+            and declares_path(r, request.path)
+            and (r.capacity_available is None or r.capacity_available > 0)
+        ]
+        ordered = self._inner.order(selected, request)
+        if not ordered:
+            raise NoCapacity("No eligible model runner")
+        return ordered
+
+
+class ProtocolSelection:
+    def __init__(self, validated: SelectionPolicy, native: SelectionPolicy) -> None:
+        self.validated, self.native = validated, native
 
     def order(self, candidates: Sequence[Runner], request: JobRequest) -> Sequence[Runner]:
-        endpoint = self._contract.endpoint_for(request.path)
-        if endpoint is None or request.method != "POST":
-            raise NoCapacity("No admitted endpoint")
-        eligible = self._contract.eligible(
-            candidates,
-            capability=request.app,
-            model=request.model or "",
-            endpoint=endpoint,
-            approvals=self._approvals.approver(request.model or ""),
-            approved_only=request.capability == NATIVE,
-            earlier=request.capability == EARLIER,
-        )
-        if not eligible:
-            raise NoCapacity("No eligible runner")
-        ordered = [r for r in self._inner.order(eligible, request) if r in eligible]
-        if not ordered:
-            raise NoCapacity("No eligible runner")
-        return ordered
+        policy = self.native if request.capability == NATIVE else self.validated
+        return policy.order(candidates, request)

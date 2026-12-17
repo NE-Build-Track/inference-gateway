@@ -155,7 +155,9 @@ chat-only runners become a supported target; the alternative is to list them and
 Responses clients. `X-TypeSafe-SDK` is an SDK detail rather than a protocol field. If TypeSafe
 renames it, that SDK receives the OpenAI format and fails loudly, so it never shows a wrong model.
 
-## Runner contract v1
+## Runner contract v1 (withdrawn)
+
+> Withdrawn on 17 December 2026; see [below](#the-live-runner-standard-removed).
 
 Accepted 5 November 2026. Read runners only through the [live runner standard](https://github.com/NE-Build-Track/live-runner-standard),
 runner contract v1, with no compatibility for this repository's earlier `inference_contract`
@@ -186,21 +188,6 @@ Keep `runner_id` in bundle envelopes while the pinned node doesn't report runner
 Don't select runners whose envelope moves an entry's path or method, because Builder Core sends one
 path per job and couldn't fail over between paths.
 
-## Runners on the earlier chat profile
-
-On 18 November 2026 the network's one chat runner declared `openai.chat.v1`, and v0.3.0 selected
-only v2 runners, so the gateway had no model to serve. Use a v1 runner on validated routes, for a
-request v1 describes, rather than wait for every runner to redeclare (owner's decision, 18 November).
-
-The registry makes this safe to state exactly. The v1 and v2 chat entries have the same path,
-method, errors and success rule; only the request schema differs, and v1 is the stricter one. A
-body valid under v1 is valid under v2, so a v1 runner is never sent something its entry refuses.
-The check runs before payment, where the v2 check already ran.
-
-Don't extend this to Responses or to native routes without new evidence: the two Responses entries
-read an answer differently, and an approval and its conformance report name one profile.
-
-
 ## One engine actor, allotted by the gateway
 
 On 18 November 2026 Builder Core removed its shared allocation: each actor is paid from its own
@@ -215,3 +202,21 @@ Allot from the gateway at startup, because allotment is an admin command, the en
 and an embedded engine serves no REST. Make the amount part of the command's reference, so a restart
 is answered from the engine's record and a changed amount finds the actor allotted; neither moves
 money twice. Refuse to start when the allotment fails, since every job would fail `not_provisioned`.
+
+## The live runner standard, removed
+
+Decided 17 December 2026 by the owner. The standard was adopted on 5 November before it was finished
+and vetted, and a month later no chat runner on the network published it: the one Qwen runner still
+declared `inference_contract: 1`, so the gateway had no model to serve. Remove the standard's library
+and registry completely and read the `inference_contract: 1` format again, and only that one: reading
+both would keep the unvetted standard in the code. A runner in the new format is ignored.
+
+Route by the runner's `app` and `model_name` again. Keep everything built since v0.2.3 that doesn't
+depend on the standard.
+
+Don't bring back approvals per runner. Trust is in the orchestrator allowlist, and the runner's
+metadata says which endpoints it serves. The cost is that nothing proves the declaration before a
+request is paid for, and an operator can refuse an orchestrator but not one of its runners.
+
+Going back also gives up the request-schema check before payment. Add checks of our own only where
+live use shows requests being paid for and refused.

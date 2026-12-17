@@ -4,18 +4,17 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from contract_helpers import approval, envelope, policy
 from livepeer_builder.testing import Fails, FakeEngine, Reply, runner
+from runner_helpers import runner_metadata
 
 from inference_gateway.adapters.ledger import SQLiteLedger
-from inference_gateway.adapters.native_request import SURFACES
+from inference_gateway.adapters.runner_metadata import PROFILES
 from inference_gateway.app import create_app
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
 from inference_gateway.core.accounting import Price
 
-PATHS = {endpoint: path for path, endpoint in SURFACES.items()}
-REVISION = "sha256:" + "b" * 64
-# The smallest body each entry's request schema accepts.
+PATHS = {endpoint: profile["path"] for endpoint, profile in PROFILES.items()}
+# An ordinary body for each endpoint.
 BODIES = {
     "chat_completions": {"model": "m", "messages": [{"role": "user", "content": "hi"}]},
     "responses": {"model": "m", "store": False, "input": "hi"},
@@ -33,37 +32,22 @@ USAGES = {
 GENERATION = [endpoint for endpoint in PATHS if endpoint != "systemone"]
 
 
-def setup(endpoint, reply, tmp_path=None, expiry=None):
-    capability = "decision" if endpoint == "systemone" else "chat"
-    meta = envelope(
-        "m",
-        (endpoint,),
-        revision=REVISION,
-        runner_id="one",  # Builder Core's runners carry no ID of their own (its D63)
-        runtime={"name": "vllm", "image": "sha256:" + "a" * 64},
-        limits={"context_tokens": 4096},
-    )
+def setup(endpoint, reply, tmp_path=None, capacity=1):
+    app_name = "decision" if endpoint == "systemone" else "chat"
     candidate = runner(
-        capability, metadata=meta, orchestrator_url="https://orch", capacity_available=1
+        app_name,
+        metadata=runner_metadata("m", (endpoint,)),
+        orchestrator_url="https://orch",
+        capacity_available=capacity,
     )
     engine = FakeEngine(
-        streaming=True, runners=[candidate], replies={(capability, PATHS[endpoint]): reply}
+        streaming=True, runners=[candidate], replies={(app_name, PATHS[endpoint]): reply}
     )
     options = LivepeerSettings(
-        routes=(ModelRoute(name="m", capability=capability, mode="native"),),
-    )
-    runner_policy = policy(
-        approval(
-            "https://orch",
-            "one",
-            "m",
-            endpoint,
-            revision=REVISION,
-            expires_at=expiry or time.time() + 60,
-        )
+        routes=(ModelRoute(name="m", app=app_name, mode="native"),),
     )
 
-    async def factory(_settings, _policy):
+    async def factory(_settings):
         return engine
 
     ledger = None
@@ -81,7 +65,6 @@ def setup(endpoint, reply, tmp_path=None, expiry=None):
             settings=config,
             livepeer_settings=options,
             engine_factory=factory,
-            runner_policy=runner_policy,
         ),
         engine,
         ledger,
@@ -101,9 +84,7 @@ async def test_native_http_keeps_bytes_and_accounts(endpoint, tmp_path):
         headers=(("Content-Type", "application/json"), ("Set-Cookie", "secret")),
     )
     app, engine, ledger, secret = setup(endpoint, reply, tmp_path)
-    # Unknown fields reach the runner unchanged where the entry allows them; System One's doesn't.
-    extension = {} if endpoint == "systemone" else {"future": 42}
-    raw = json.dumps({**BODIES[endpoint], **extension}, indent=1).encode()
+    raw = json.dumps({**BODIES[endpoint], "future": 42}, indent=1).encode()  # no field is dropped
     headers = {
         "content-type": "application/json",
         "authorization": "Bearer " + secret,
@@ -265,17 +246,15 @@ async def test_native_stream_unknown_events_are_unchanged():
 
 
 @pytest.mark.parametrize(
-    "body,status,expiry",
+    "body,status",
     [
-        (b'{"model":"m","messages":[],"stream":true}', 400, 1),
-        (b'{"model":"m","model":"m"}', 400, 1),
-        # Breaks the entry's request schema: no messages.
-        (b'{"model":"m"}', 400, None),
-        (json.dumps(BODIES["chat_completions"]).encode(), 503, 1),
+        (b'{"model":"m","messages":[],"stream":true}', 400),
+        (b'{"model":"m","model":"m"}', 400),
+        (json.dumps(BODIES["chat_completions"]).encode(), 503),
     ],
 )
-async def test_invalid_request_or_expired_approval_never_dispatches(body, status, expiry):
-    app, engine, _, _ = setup("chat_completions", Reply(), expiry=expiry)
+async def test_invalid_request_or_a_busy_runner_never_dispatches(body, status):
+    app, engine, _, _ = setup("chat_completions", Reply(), capacity=0)
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -285,24 +264,8 @@ async def test_invalid_request_or_expired_approval_never_dispatches(body, status
     assert not engine.jobs.requests
 
 
-async def test_a_schema_refusal_names_the_problem_and_never_quotes_the_request():
-    app, engine, _, _ = setup("chat_completions", Reply())
-    secret = "a-customers-private-path"
-    image = {"type": "image_url", "image_url": {"url": f"https://example.com/{secret}.png"}}
-    body = {**BODIES["chat_completions"], "messages": [{"role": "user", "content": [image]}]}
-    async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
-        ) as client:
-            response = await client.post("/v1/chat/completions", json=body)
-    assert response.status_code == 400
-    assert "at /messages/0/content/0/image_url/url: doesn't match" in response.text
-    assert secret not in response.text
-    assert not engine.jobs.requests
-
-
 async def test_a_coding_agents_custom_tool_reaches_the_runner():
-    """The v2 entry passes tool types it doesn't describe; the runner decides."""
+    """The gateway reads no tool; the runner decides."""
     answer = {
         "id": "chatcmpl_native",
         "object": "chat.completion",
@@ -399,9 +362,6 @@ async def test_native_deadline_before_headers_returns_504():
 
         def supports(self, model, endpoint):
             return True
-
-        def problems(self, request):
-            return ()
 
         async def open(self, request):
             try:
@@ -631,7 +591,6 @@ async def test_native_image_input_preserves_bytes_and_accounts(endpoint, streami
                 {"type": "message_stop"},
             ],
         }[endpoint]
-        # Anthropic's entry tells events apart by their SSE event type, as its API sends them.
         response = b"".join(
             (f"event: {event['type']}\n".encode() if endpoint == "messages" else b"")
             + b"data: "
@@ -699,6 +658,6 @@ async def test_the_anthropic_beta_client_reaches_a_native_route():
             )
     assert result.content[0].text == "hi"
     sent = engine.jobs.requests[0][1]
-    # The job goes to the entry's path; the beta header is what selects the features.
+    # The job goes to the plain path; the beta header is what selects the features.
     assert sent.path == "/v1/messages"
     assert dict(sent.headers)["anthropic-beta"] == "future-2026-01-01"

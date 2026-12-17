@@ -28,7 +28,7 @@ from livepeer_builder import ActorContext, JobFailed, JobRequest
 
 from inference_gateway.backends.sse import SSEDecoder
 from inference_gateway.config import Settings
-from inference_gateway.runtime import build_engine, load_livepeer_settings, load_policy
+from inference_gateway.runtime import build_engine, load_livepeer_settings
 
 
 def image_fixture():
@@ -269,7 +269,7 @@ def classify(feature, signals, text):
 
 async def probe(engine, settings, route, feature, changes):
     payload = {
-        # What requests send is the envelope's model name, which a route's name equals.
+        # What requests send is the runner's model_name, which a route's name equals.
         "model": route.name,
         "messages": [{"role": "user", "content": "Say hello briefly."}],
         "max_tokens": 96,
@@ -293,7 +293,7 @@ async def probe(engine, settings, route, feature, changes):
             stream = await engine.jobs.streaming.stream(
                 actor,
                 JobRequest(
-                    app=route.capability,
+                    app=route.app,
                     path="/v1/chat/completions",
                     method="POST",
                     model=route.name,
@@ -407,8 +407,8 @@ async def run(options):
             update={"actor_id": PROBE_ACTOR_ID, "allotment_usd": options.allotment_usd}
         )
         route = next(r for r in settings.routes if options.model is None or r.name == options.model)
-        report.update(model=route.name, capability=route.capability)
-        engine = await build_engine(settings, load_policy(settings))
+        report.update(model=route.name, app=route.app)
+        engine = await build_engine(settings)
         await engine.start()
         selected = cases()
         if options.feature:
@@ -417,7 +417,7 @@ async def run(options):
             previous = json.loads(await asyncio.to_thread(Path(options.baseline_report).read_text))
             if (
                 previous.get("model") != route.name
-                or previous.get("capability") != route.capability
+                or previous.get("app") != route.app
                 or not any(
                     r["feature"] == "baseline" and r["status"] == "observed"
                     for r in previous["results"]

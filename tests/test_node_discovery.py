@@ -13,10 +13,11 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from contract_helpers import approval, envelope, policy
 from livepeer_builder import JobRequest, PriceInfo
+from runner_helpers import new_format_metadata, runner_metadata
 
-from inference_gateway.backends.discovery import NATIVE, ContractSelection
+from inference_gateway.backends.discovery import NATIVE
+from inference_gateway.backends.native_selection import NativeEligibility, NativeSelection
 from inference_gateway.config import LivepeerSettings, ModelRoute
 from inference_gateway.runtime import build_engine
 
@@ -25,16 +26,16 @@ REVISION = "sha256:" + "b" * 64
 PRICE_USD = "0.000019444444444444444444444444444444"  # more digits than a float keeps
 
 
-def metadata(runner_id="vision-runner"):
-    return envelope("vision-model", ("chat_completions",), revision=REVISION, runner_id=runner_id)
+def metadata(model="vision-model", **fields):
+    return runner_metadata(model, deployment_revision=REVISION, **fields)
 
 
-def record(url, runner_metadata, app="chat"):
+def record(url, declared, app="chat"):
     return {
         "observed_at": STAMP,
         "url": url,
         "app": app,
-        "metadata": runner_metadata,
+        "metadata": declared,
         "mode": "single-shot",
         "capacity": 1,
         "capacity_used": 0,
@@ -50,9 +51,8 @@ def record(url, runner_metadata, app="chat"):
 
 def document(base):
     runners = [
-        record(f"{base}/apps/vision-runner/app", metadata()),
-        # An envelope with no runner ID: one is never inferred from the URL path.
-        record(f"{base}/apps/vision-runner-2/app", metadata(runner_id=None)),
+        record(f"{base}/apps/vision-runner/app", metadata(runner_id="vision-runner")),
+        record(f"{base}/apps/vision-runner-2/app", new_format_metadata("vision-model")),
         # Claimed by this entry but served from another origin: Core drops orchestrator_url.
         record("https://elsewhere.example/apps/vision-runner/app", metadata()),
         record(f"{base}/apps/other/app", metadata(), app="decision"),
@@ -120,31 +120,30 @@ class _PreserveOrder:
 
 
 @pytest.mark.parametrize("allowlisted", [True, False])
-async def test_gateway_reads_node_discovery_and_admits_by_envelope_identity(
+async def test_gateway_reads_node_discovery_and_admits_by_declared_endpoint(
     engine_env, allowlisted
 ):
     base = engine_env
     settings = LivepeerSettings(
-        routes=(ModelRoute(name="vision-model", capability="chat", mode="native"),),
+        routes=(ModelRoute(name="vision-model", app="chat", mode="native"),),
         approved_orchestrators=(base,) if allowlisted else (),
         allotment_usd=Decimal(5),
     )
-    runner_policy = policy(approval(base, "vision-runner", "vision-model", revision=REVISION))
-    engine = await build_engine(settings, runner_policy)
+    engine = await build_engine(settings)
     try:
         snapshot = await engine.discovery.refresh()
         assert snapshot.last_error is None
         found = engine.discovery.candidates("chat")
         urls = {runner.url for runner in found}
         assert f"{base}/apps/vision-runner/app" in urls
-        # A runner whose envelope names no ID is listed; it serves only where no approval is needed.
+        # A runner in another metadata format is listed, and selection ignores it.
         assert f"{base}/apps/vision-runner-2/app" in urls
-        assert engine.discovery.candidates("decision") == []  # not a route's capability
+        assert engine.discovery.candidates("decision") == []  # not a route's app
         # The allowlist compares orchestrator_url, which Core sets only on the runner's origin.
         assert ("https://elsewhere.example/apps/vision-runner/app" in urls) is not allowlisted
         listed = next(r for r in found if r.url == f"{base}/apps/vision-runner/app")
         assert listed.orchestrator_url == base
-        assert listed.metadata == metadata()
+        assert listed.metadata == metadata(runner_id="vision-runner")
         assert listed.price_info == PriceInfo(
             price=Decimal("9625355572"),
             price_usd=Decimal(PRICE_USD),
@@ -155,12 +154,11 @@ async def test_gateway_reads_node_discovery_and_admits_by_envelope_identity(
         job = JobRequest(
             app="chat", model="vision-model", path="/v1/chat/completions", capability=NATIVE
         )
-        # A native job needs an approval: only the runner that names the approved ID on the
-        # approved origin is admitted, never its off-origin namesake or its nameless neighbour.
-        selection = ContractSelection(
-            _PreserveOrder(), runner_policy.contract, runner_policy.approvals
-        )
-        admitted = selection.order(found, job)
-        assert [r.url for r in admitted] == [f"{base}/apps/vision-runner/app"]
+        eligibility = NativeEligibility(settings.approved_orchestrators)
+        admitted = NativeSelection(_PreserveOrder(), eligibility).order(found, job)
+        expected = {f"{base}/apps/vision-runner/app"}
+        if not allowlisted:
+            expected.add("https://elsewhere.example/apps/vision-runner/app")
+        assert {r.url for r in admitted} == expected
     finally:
         await engine.stop()
