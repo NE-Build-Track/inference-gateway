@@ -32,7 +32,7 @@ USAGES = {
 GENERATION = [endpoint for endpoint in PATHS if endpoint != "systemone"]
 
 
-def setup(endpoint, reply, tmp_path=None, capacity=1):
+def setup(endpoint, reply, tmp_path=None, capacity=1, **gateway):
     app_name = "decision" if endpoint == "systemone" else "chat"
     candidate = runner(
         app_name,
@@ -58,7 +58,9 @@ def setup(endpoint, reply, tmp_path=None, capacity=1):
         _, secret = ledger.create_key(uid, "test", frozenset({"inference", "reports"}))
         ledger.set_price(Price("v1", "m", "usd", Decimal("1"), Decimal("2")))
     config = Settings(
-        backend="livepeer", accounting_db=str(tmp_path / "retail.db") if tmp_path else None
+        backend="livepeer",
+        accounting_db=str(tmp_path / "retail.db") if tmp_path else None,
+        **gateway,
     )
     return (
         create_app(
@@ -248,7 +250,7 @@ async def test_native_stream_unknown_events_are_unchanged():
 @pytest.mark.parametrize(
     "body,status",
     [
-        (b'{"model":"m","messages":[],"stream":true}', 400),
+        (b'{"model":"m","messages":[],"stream":1}', 400),
         (b'{"model":"m","model":"m"}', 400),
         (json.dumps(BODIES["chat_completions"]).encode(), 503),
     ],

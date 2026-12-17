@@ -34,7 +34,9 @@ def frames() -> list[bytes]:
 
 
 async def main() -> None:
-    options = LivepeerSettings(routes=(ModelRoute(name="offline", app="fixture/chat"),))
+    options = LivepeerSettings(
+        routes=(ModelRoute(name="offline", app="fixture/chat", mode="validated"),)
+    )
     transport = ScriptedStreamTransport(opens=[StreamScript(events=frames()) for _ in range(4)])
     with tempfile.TemporaryDirectory() as directory:
         async with make_engine(

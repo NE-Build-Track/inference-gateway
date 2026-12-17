@@ -1,14 +1,15 @@
-# Native inference routes
+# Pass-through (native) inference routes
 
-Status: opt-in implementation with offline, bounded GPU and paid accounting acceptance.
+Status: the default route mode since 17 December 2026, with offline, bounded GPU and paid accounting acceptance.
 Runtime families are **vLLM, Ollama and SGLang**; the first release target is the tested
 vLLM configuration, with the other families experimental. Bundles remain candidates pending
 release review and deployment approval. No generic feature-parity claim is made.
 
 ## Routing and forwarding
 
-Set a model route's `mode` to `native` to use original HTTP bodies instead of generation
-translation. The default is `validated`, retaining existing strict-schema enforcement.
+A model route forwards the client's original HTTP body: its `mode` is `native` unless it says
+otherwise. Set `"mode":"validated"` to translate requests instead, for a runner that speaks only
+OpenAI chat or for output the gateway checks itself.
 A model cannot mix modes across its routes. Native strict tools, schema references,
 reasoning, sampling and generation-specific extensions belong to the backend; the gateway
 does not inspect or enforce their schemas. This is a different guarantee from validated mode.
@@ -24,14 +25,15 @@ endpoints and retains retail-price filtering in registry mode. Calling a model o
 of its runners declares returns 400 before payment; a temporary shortage stays 503.
 
 The gateway authenticates and authorizes before dispatch, snapshots the retail price, then
-forwards original JSON bytes through Builder Core. Unknown generation fields and protocol
+forwards original JSON bytes through Builder Core, apart from the
+[documented alterations](sdk-alterations.md). Unknown generation fields and protocol
 extension events survive unchanged. Only routing/accounting/state fields are inspected:
 
 - `model` must identify a configured native route; `stream` must be a boolean.
-- Chat streaming requires explicit `stream_options.include_usage: true`; the gateway never
-  adds it silently.
-- Responses requires explicit `store: false`. Background requests, previous-response IDs
-  and conversation state are rejected. Backend stateless configuration still requires acceptance.
+- Chat streaming always asks the runner for usage, and hides it from a client that didn't ask.
+- Responses always go out with `store: false`. Background requests, previous-response IDs and
+  conversation state are refused. [How the gateway changes SDK requests](sdk-alterations.md) covers
+  both, with their reasons and flags.
 - System One accepts `images` only as inline image bytes, and rejects `stream: true`, `audio`, `videos`,
   `files`, `assets` and `media_kwargs`, because backends mishandle or ignore them. See its
   [contract](system-one.md).
@@ -83,12 +85,13 @@ protocol error. Failures after headers abort delivery without appending invented
 Example route configuration:
 
 ```json
-[{"name":"served-model","app":"inference/vllm","mode":"native"}]
+[{"name":"served-model","app":"inference/vllm"}]
 ```
 
 Supply it in `GATEWAY_MODEL_ROUTES` with `GATEWAY_BACKEND=livepeer`. Existing registry,
 price and LPB payment configuration still applies. `name` must equal the runner metadata's
-`model_name`.
+`model_name`. `disable_thinking`, `capabilities`, `upstream_api`, `reasoning_efforts` and `input_media`
+shape a translated request, so a native route that sets one stops the gateway from starting.
 
 Set `GATEWAY_APPROVED_ORCHESTRATORS` to the origins you trust. It is the only admission control: any
 runner of the app on those orchestrators serves the route once its metadata declares the endpoint,

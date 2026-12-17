@@ -138,10 +138,14 @@ loopback by default. Configure `ORCHESTRATOR_BIND` and `ORCHESTRATOR_SERVICE_URL
 access, with a TLS reverse proxy for public deployment. The advertised address must be
 reachable from gateway/discovery containers; their `localhost` is not the host machine.
 
-For gateway routing to this runner, set `GATEWAY_CHAT_APP=inference/chat/default` and
-`GATEWAY_MODEL_NAME` to the orchestrator's `SERVED_MODEL_NAME`, which defaults to `gateway-model`.
-The renderer advertises that name as runner metadata, and the gateway routes by it, so the two must
-match. Leave `GATEWAY_UPSTREAM_MODEL` empty. Add this orchestrator to `Nodes` in
+For gateway routing to this runner, use a translated route, because its metadata names only the model:
+
+```sh
+GATEWAY_MODEL_ROUTES='[{"name":"gateway-model","app":"inference/chat/default","mode":"validated"}]'
+```
+
+`name` must match the orchestrator's `SERVED_MODEL_NAME`, which the renderer advertises as runner
+metadata. Add this orchestrator to `Nodes` in
 `gateway/config/discovery.toml`, with a `Grants` entry when its address is private.
 The existing gateway payment backend still requires its normal engine/signer configuration even
 when the runner is free.

@@ -23,6 +23,7 @@ from livepeer_builder import (
     Money,
 )
 
+from inference_gateway.adapters.alterations import Alterations
 from inference_gateway.backends.discovery import (
     FilteredDiscovery,
     ModelSelection,
@@ -48,20 +49,29 @@ ALLOTTER_ID = "gateway-allotter"
 ALLOTMENT_REQUIRED = "Livepeer requires GATEWAY_ALLOTMENT_USD for the gateway actor's allocation"
 
 
+def _flag(values: Mapping[str, str], name: str, *, default: bool) -> bool:
+    given = values.get(name, "").strip().lower()
+    if given not in {"", "true", "false"}:
+        raise ValueError(f"{name} must be true or false")
+    return given == "true" if given else default
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     values = os.environ if env is None else env
     backend = values.get("GATEWAY_BACKEND", "fake")
-    allowed = values.get(ALLOW_UNAUTHENTICATED, "").strip().lower()
-    if allowed not in {"", "true", "false"}:
-        raise ValueError(f"{ALLOW_UNAUTHENTICATED} must be true or false")
+    allowed = _flag(values, ALLOW_UNAUTHENTICATED, default=False)
     authenticated = values.get("GATEWAY_ACCOUNTING_DB") or values.get("GATEWAY_API_KEY")
-    if backend == "livepeer" and not authenticated and allowed != "true":
+    if backend == "livepeer" and not authenticated and not allowed:
         raise ValueError(UNAUTHENTICATED_REFUSED)
     return Settings(
         api_key=values.get("GATEWAY_API_KEY"),
         accounting_db=values.get("GATEWAY_ACCOUNTING_DB") or None,
         timeout_seconds=float(values.get("GATEWAY_TIMEOUT_SECONDS", "300")),
         backend=cast(Literal["fake", "livepeer"], backend),
+        alterations=Alterations(
+            add_stream_usage=_flag(values, "GATEWAY_ADD_STREAM_USAGE", default=True),
+            force_store_false=_flag(values, "GATEWAY_FORCE_STORE_FALSE", default=True),
+        ),
     )
 
 
@@ -111,7 +121,9 @@ def load_livepeer_settings(
         return settings
     except (ValueError, TypeError):
         raise ValueError(
-            "Invalid gateway Livepeer configuration; check model routes, limits and allotment"
+            "Invalid gateway Livepeer configuration; check model routes, limits and allotment. "
+            "disable_thinking, capabilities, upstream_api, reasoning_efforts and input_media need "
+            'a route with "mode":"validated"'
         ) from None
 
 

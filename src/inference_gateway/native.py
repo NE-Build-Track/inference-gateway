@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import anyio
 
+from inference_gateway.adapters.alterations import StreamUsageFilter
 from inference_gateway.adapters.native_usage import UsageObserver
 from inference_gateway.core.backend import BackendError
 from inference_gateway.core.models import Finished
@@ -73,13 +74,22 @@ async def forward(
             async def chunks() -> AsyncGenerator[bytes, None]:
                 nonlocal outcome
                 assert stream is not None and iterator is not None
+                answered = 200 <= stream.status_code < 300
+                hidden = StreamUsageFilter() if request.stream_usage == "hide" else None
                 async for raw in iterator:
-                    if 200 <= stream.status_code < 300:
+                    if answered:
                         observer.feed(raw)
-                    yield raw
-                if 200 <= stream.status_code < 300:
+                        if hidden is not None:
+                            raw = hidden.feed(raw)
+                    if raw:
+                        yield raw
+                if answered:
+                    if hidden is not None and (rest := hidden.finish()):
+                        yield rest
                     try:
-                        observer.finish(require_success=False)
+                        observer.finish(
+                            require_success=False, require_usage=request.stream_usage != "absent"
+                        )
                     finally:
                         persist()
                     await stream.complete()

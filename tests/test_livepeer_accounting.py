@@ -55,7 +55,7 @@ async def test_wholesale_adapter_preserves_pending_recovers_usage_and_classifies
             )
         },
     )
-    options = LivepeerSettings(routes=(ModelRoute(name="test", app=app),))
+    options = LivepeerSettings(routes=(ModelRoute(name="test", app=app, mode="validated"),))
     recorded = []
     jobs = []
     backend = LivepeerBackend(

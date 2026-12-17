@@ -231,7 +231,7 @@ async def test_a_failure_after_the_stream_opened_ends_it_with_an_error_frame():
 
 
 def backends(engine):
-    options = LivepeerSettings(routes=(ModelRoute(name="m", app="chat"),))
+    options = LivepeerSettings(routes=(ModelRoute(name="m", app="chat", mode="validated"),))
     native_options = LivepeerSettings(routes=(ModelRoute(name="m", app="chat", mode="native"),))
     native = LivepeerNativeBackend(engine, native_options)
     return LivepeerBackend(engine, options), native

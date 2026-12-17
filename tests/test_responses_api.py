@@ -40,7 +40,11 @@ def backend(frames):
         },
     )
     route = ModelRoute(
-        name="gemma", app="chat", upstream_api="responses", capabilities={"parallel_tools"}
+        name="gemma",
+        app="chat",
+        upstream_api="responses",
+        capabilities={"parallel_tools"},
+        mode="validated",
     )
     return LivepeerBackend(engine, LivepeerSettings(routes=(route,))), engine
 
@@ -155,7 +159,7 @@ async def test_native_function_call_and_stateless_result(streaming):
 @pytest.mark.parametrize(
     "extra",
     [
-        {"store": True},
+        {"store": "yes"},
         {"previous_response_id": "resp_old"},
         {"background": True},
         {"unknown": True},
@@ -309,6 +313,7 @@ async def test_responses_image_input_forwarding():
             upstream_api="responses",
             capabilities={"media_input"},
             input_media={"image"},
+            mode="validated",
         ),
     )
     async with httpx.AsyncClient(

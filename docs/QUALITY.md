@@ -202,6 +202,10 @@ On 17 December the gateway stopped using the live runner standard and went back 
 `make check` passes with a test on the Qwen runner's own discovery record of that day: it is eligible
 for validated chat and for all three native chat endpoints. No paid job has run on this version.
 
+On 17 December the gateway went back to the old runner format and made pass-through the default. The OpenAI,
+Anthropic and TypeSafe SDKs then [passed on the live network](../live-runner/tests/sdk-live-2026-12-17.md), with
+paid jobs on all four endpoints through Batteries and the cost reconciled exactly.
+
 System One and per-SDK model lists pass `make check` with 589 tests, including round trips and model
 lists through the real `typesafe-sdk`, OpenAI and Anthropic clients and one decision through Builder
 Core's real engine with a scripted transport. See the [plan](exec-plans/active/system-one-route.md).

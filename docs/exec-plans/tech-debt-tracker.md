@@ -10,8 +10,9 @@ Repository maintainers own these entries. None is represented as implemented beh
 | Observability | Define SLOs, then add metrics, tracing, and validation/failure counters |
 | Full protocol semantics | Expand the compatibility matrix and fixture coverage as client requirements appear |
 | Schema compatibility | Strict OpenAI tools and structured text validate locally, including non-recursive local references. Recursive/external references and other unsupported JSON Schema keywords remain rejected; Anthropic strict tools remain outside the contract. |
+| Early disconnects aren't charged | A client that leaves a stream before the runner reports usage is charged nothing, while the network charges the operator ([contract](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged)). [Live](../../live-runner/tests/sdk-live-2026-12-17.md), open-pool's vLLM honors `continuous_usage_stats`, and a disconnect was then charged. Asking for it on every chat stream, and hiding it, would close the gap there; other runtimes may refuse the field |
 | Client idempotency | Requests are distinct paid operations; add a replay/duplicate-request contract before enabling transparent retries |
-| System One acceptance | [Verified offchain on four backends](../../live-runner/tests/clef-backends-2026-11-02.md). No decision has been paid for. Run the paid cases in [the plan](active/system-one-route.md) on a real Clef runner before describing the route as accepted |
+| System One acceptance | [Verified offchain on four backends](../../live-runner/tests/clef-backends-2026-11-02.md). Paid decisions, text and image, [passed on 17 December](../../live-runner/tests/sdk-live-2026-12-17.md) on one SGLang runner. The other backends have not been paid |
 | System One audio and video | The gateway refuses `audio`, `videos` and `files`, because [some backends ignore them](../../live-runner/tests/clef-backends-2026-11-02.md#audio-and-video) and return a normal answer. Add a per-route setting, as `media_input` does for validated routes, when a deployment proves its model uses them |
 | Decision state limits | SGLang cuts long `state` without warning. Other backends are unmeasured. Measure them before relying on long state |
 | Native stream outcomes | A native SSE request that was delivered and charged can record the outcome `disconnected`. Charges are correct; the outcome misleads reports. Find where the stream ends early and record success |
@@ -68,9 +69,10 @@ The repin run left these open items:
 Builder Core `releases/m4` `c180610` (14 December): the gateway runs every job as one engine actor
 and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open items:
 
-- Nothing was run against Batteries. There, the first start that allots, the
+- The first start that allots and paid jobs on both route modes
+  [passed against Batteries](../../live-runner/tests/sdk-live-2026-12-17.md) on 17 December. The
   [migration from the shared allocation](../../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation)
-  and a paid job on each route mode are unverified.
+  is unverified.
 - The gateway has no command to top up, re-allot or revoke its actor's allocation. A spent
   allowance answers 429 until the allocation is topped up at Batteries. After a
   lost engine database, an unchanged allotment should find the same allocation again

@@ -32,8 +32,8 @@ from inference_gateway.core.models import (
 from inference_gateway.core.service import GenerationService
 
 CAPS = frozenset({"structured_output", "reasoning", "stop", "parallel_tools"})
-ROUTE = ModelRoute(name="extended", app="chat", capabilities=CAPS)
-OPTIONS = LivepeerSettings(routes=(ROUTE, ModelRoute(name="basic", app="chat")))
+ROUTE = ModelRoute(name="extended", app="chat", capabilities=CAPS, mode="validated")
+OPTIONS = LivepeerSettings(routes=(ROUTE, ModelRoute(name="basic", app="chat", mode="validated")))
 REQUEST = Generate("extended", (Message("user", (Text("hello"),)),))
 SCHEMA = {
     "type": "object",
@@ -219,7 +219,7 @@ async def test_extended_sdk_contract(protocol, streaming, feature):
 
 def test_capabilities_are_explicit_and_route_specific():
     with pytest.raises(ValidationError):
-        ModelRoute(name="bad", app="a", capabilities=["everything"])
+        ModelRoute(name="bad", app="a", capabilities=["everything"], mode="validated")
     request = replace(REQUEST, output_format=OutputFormat(SCHEMA))
     assert runner_payload(request, ROUTE)["response_format"]["type"] == "json_schema"
     with pytest.raises(UnsupportedFeature):
@@ -447,6 +447,7 @@ def test_reasoning_controls_require_explicit_route_support():
         app="chat",
         capabilities=CAPS | {"reasoning_budget"},
         reasoning_efforts={"low"},
+        mode="validated",
     )
     request = replace(REQUEST, reasoning=True, reasoning_effort="low", reasoning_budget=1024)
     payload = runner_payload(request, route)
@@ -488,7 +489,11 @@ def test_media_input_preserves_order_and_explicit_kind_support(kind, mime, wire)
     media = Media(kind, "YWJj", mime, detail="high")
     request = replace(REQUEST, messages=(Message("user", (Text("before"), media, Text("after"))),))
     route = ModelRoute(
-        name="extended", app="chat", capabilities={"media_input"}, input_media={kind}
+        name="extended",
+        app="chat",
+        capabilities={"media_input"},
+        input_media={kind},
+        mode="validated",
     )
     assert runner_payload(request, route)["messages"][0]["content"] == [
         {"type": "text", "text": "before"},
@@ -525,6 +530,7 @@ async def test_remaining_request_controls_through_sdk(protocol, streaming, featu
         capabilities=CAPS | {"sampling", "reasoning_budget", "media_input"},
         reasoning_efforts={"low"},
         input_media={"image"},
+        mode="validated",
     )
     engine = scripted(
         fixtures("reasoning")

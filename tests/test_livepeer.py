@@ -42,7 +42,7 @@ from inference_gateway.core.service import GenerationService
 
 APP = "chat"
 PATH = "/v1/chat/completions"
-OPTIONS = LivepeerSettings(routes=(ModelRoute(name="qwen", app=APP),))
+OPTIONS = LivepeerSettings(routes=(ModelRoute(name="qwen", app=APP, mode="validated"),))
 ACTOR = ActorContext(
     actor_id=OPTIONS.actor_id,
     tenant_id=OPTIONS.tenant_id,
@@ -230,7 +230,9 @@ async def test_unknown_model_never_dispatches():
 
 
 async def test_named_tool_and_upstream_model_are_preserved():
-    options = LivepeerSettings(routes=(ModelRoute(name="qwen", app=APP, disable_thinking=False),))
+    options = LivepeerSettings(
+        routes=(ModelRoute(name="qwen", app=APP, disable_thinking=False, mode="validated"),)
+    )
     engine = scripted(tool_frames())
     request = replace(
         REQUEST,

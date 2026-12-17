@@ -46,30 +46,23 @@ def test_envelope_retains_bytes_and_filters_credentials():
     [
         b'{"model":"m","model":"n"}',
         b'{"model":"m","stream":1}',
-        b'{"model":"m","stream":true}',
+        b'{"model":"m","stream":true,"stream_options":1}',
+        b'{"model":"m","stream":true,"stream_options":{"include_usage":1}}',
         b'{"model":"m","x":NaN}',
         b"[]",
         b'{"model":" m"}',
     ],
 )
-def test_ambiguous_or_unmetered_envelopes_fail(raw):
+def test_ambiguous_envelopes_fail(raw):
     with pytest.raises(InvalidNativeRequest):
         request(raw)
 
 
-def test_explicit_stateless_responses_and_stream_usage():
+def test_a_stateless_response_and_a_metered_stream_pass_as_sent():
     body = b'{"model":"m","store":false,"new_field":42}'
     assert envelope(body, path="/v1/responses", request_id="r").body is body
-    for extra in [
-        {},
-        {"store": True},
-        {"store": False, "previous_response_id": "x"},
-        {"store": False, "background": True},
-    ]:
-        with pytest.raises(InvalidNativeRequest):
-            envelope(
-                json.dumps({"model": "m", **extra}).encode(), path="/v1/responses", request_id="r"
-            )
+    with pytest.raises(InvalidNativeRequest):
+        envelope(b'{"model":"m","store":"no"}', path="/v1/responses", request_id="r")
     assert request(b'{"model":"m","stream":true,"stream_options":{"include_usage":true}}').streaming
     with pytest.raises(InvalidNativeRequest):
         request(query=b"api_key=secret")

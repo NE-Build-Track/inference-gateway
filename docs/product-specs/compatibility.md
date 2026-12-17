@@ -1,4 +1,8 @@
-# Initial compatibility contract
+# Compatibility contract for translated requests
+
+A Livepeer route passes the SDK's message through by default, and this contract doesn't apply to it: see
+[how the gateway changes SDK requests](sdk-alterations.md). It covers the fake backend and routes with
+`"mode":"validated"`, where the gateway translates.
 
 Status: implemented subset, verified against the SDK versions in `uv.lock`.
 Compatibility means the listed request and response flows work with those SDKs.
@@ -131,7 +135,7 @@ provider-shaped reporting endpoints and their supported subsets.
 
 ## Native forwarding status
 
-Native forwarding is an explicit per-model route mode, tested offline. Validated routes
+Native forwarding is the default route mode. Validated routes
 retain the compatibility guarantees above. In native mode the backend owns tools, schemas
 and generation controls; the gateway owns auth, admission, transport and usage accounting.
 See the [native contract](native-inference.md) for configuration, constraints and remaining live

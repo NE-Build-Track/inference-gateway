@@ -166,7 +166,7 @@ or later on any other backend.
 
 1. Start a backend and register it with a node, following
    [Run Clef-Flash](../../live-runner/runtimes/clef/README.md).
-2. Add a native route. `mode` defaults to `validated`, which cannot serve this route:
+2. Add a native route, the default mode. A `validated` route cannot serve decisions:
 
    ```json
    {"name":"Cloudflare/clef-flash","app":"inference/clef","mode":"native",

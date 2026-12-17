@@ -1,5 +1,8 @@
 # Model discovery and stateless Responses
 
+The model lists apply to every route. The Responses subset below applies to translated routes and the fake;
+a pass-through route forwards the client's request, apart from the [documented alterations](sdk-alterations.md).
+
 This contract adds OpenAI-compatible `GET /v1/models` and `POST /v1/responses`.
 It is a documented subset, not the entire OpenAI Responses service. Existing Chat Completions
 and Anthropic Messages remain available.
@@ -53,7 +56,7 @@ OpenAI list but stays callable by name.
 Validated routes appear for OpenAI and Anthropic, because the gateway translates them, and never
 for System One. If a runner's contract metadata does not declare the route's upstream endpoint, the
 gateway ignores that runner for the route, both when listing and when selecting a runner to pay. A
-Clef route that forgets `mode: native` therefore serves nobody, rather than appearing to chat clients.
+Clef route set to `"mode":"validated"` therefore serves nobody, rather than appearing to chat clients.
 
 The list is a point-in-time filter on API compatibility, not a feature guarantee: a text-only model
 can be listed for a client that later sends images. Calling a model on an endpoint none of its runners

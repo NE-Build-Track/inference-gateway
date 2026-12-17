@@ -716,7 +716,7 @@ async def test_validated_routes_serve_translating_sdks_only():
 
 async def test_forgotten_native_mode_cannot_list_a_runner_that_refuses_chat():
     # `mode` defaults to validated, so this is an easy mistake on a Clef route.
-    routes = (ModelRoute(name="clef", app="decision"),)
+    routes = (ModelRoute(name="clef", app="decision", mode="validated"),)
     app, engine, _, _ = gateway(Supply("clef", (SYSTEM_ONE,)), routes=routes)
     async with app.router.lifespan_context(app):
         assert await list_openai(app) == []
@@ -731,7 +731,7 @@ async def test_forgotten_native_mode_cannot_list_a_runner_that_refuses_chat():
 
 
 async def test_validated_route_accepts_a_runner_declaring_its_upstream_endpoint():
-    routes = (ModelRoute(name="chat", app="chat"),)
+    routes = (ModelRoute(name="chat", app="chat", mode="validated"),)
     app, _, _, _ = gateway(Supply("chat", (CHAT,)), routes=routes)
     async with app.router.lifespan_context(app):
         assert await list_openai(app) == ["chat"]

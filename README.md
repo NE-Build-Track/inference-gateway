@@ -25,7 +25,7 @@ each interface uses the configured backend and model route.
 | --- | --- | --- | --- | --- |
 | OpenAI (`openai` 3.52.0) | `http://host/v1` | `POST /v1/chat/completions`, `POST /v1/responses` | `Authorization: Bearer` | Paid, on vLLM |
 | Anthropic (`anthropic` 0.125.0) | `http://host` | `POST /v1/messages` (requires `anthropic-version`) | `x-api-key` | Paid, on vLLM |
-| TypeSafe System One (`typesafe-sdk` 0.7.5) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Offline only |
+| TypeSafe System One (`typesafe-sdk` 0.7.5) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Paid, on SGLang |
 
 The versions are the ones the test suite runs against, recorded in `uv.lock`. Each API supports a
 [documented subset](docs/product-specs/compatibility.md) of its provider's features. System One is
@@ -64,11 +64,13 @@ The gateway does not execute tools,
 collect customer payments or replay generated responses. See the
 [compatibility contract](docs/product-specs/compatibility.md).
 
-## Native backend direction
+## Pass-through by default
 
-Native routes support **vLLM, Ollama and SGLang** through original-body forwarding,
-metadata-aware admission and read-only usage accounting. Enable them explicitly per model;
-existing routes default to validated generation. Native strictness belongs to the backend.
+A Livepeer route forwards the SDK's own message to a runner that supports that SDK's format, on
+**vLLM, Ollama or SGLang**. The gateway [changes two things on purpose](docs/product-specs/sdk-alterations.md):
+it asks for token usage on streamed chats so they can be billed, and it tells runners not to store
+responses. Both have a flag. For a runner that speaks only OpenAI chat, a route with
+`"mode":"validated"` translates instead.
 [System One decisions](docs/product-specs/system-one.md) use this path, and an operator approves
 each runner per endpoint.
 
@@ -116,7 +118,8 @@ print(reply.choices[0].message.content)
 
 anthropic = Anthropic(base_url="http://127.0.0.1:8000", api_key="local", max_retries=0)
 with anthropic.messages.stream(
-    model="fake-model", max_tokens=128,
+    model="fake-model",
+    max_tokens=128,
     messages=[{"role": "user", "content": "hello"}],
 ) as stream:
     for text in stream.text_stream:
@@ -125,7 +128,7 @@ with anthropic.messages.stream(
 
 Use a CLI-issued secret instead of `local` in registry mode. Configure the public model
 name for live inference. SDK retries are disabled here because another HTTP request can
-start another paid generation. For OpenAI streaming usage, pass
+start another paid generation. To see usage on an OpenAI stream, pass
 `stream_options={"include_usage": True}`.
 
 Decision models need a native route and these TypeSafe settings. That SDK ignores the gateway's
@@ -172,7 +175,7 @@ One gateway process owns a durable SQLite identity/retail database. Builder Core
 its separate job/payment database. Retail charges use configured price versions;
 wholesale costs retain backend evidence and uncertainty. Reconciliation never retries
 inference. Validated routes translate requests through the generation service; native routes
-forward the original bytes and only read usage. See [architecture](ARCHITECTURE.md) and
+forward the client's message, with [two documented changes](docs/product-specs/sdk-alterations.md), and read usage. See [architecture](ARCHITECTURE.md) and
 [accounting](docs/design-docs/accounting.md).
 
 ## Configuration
@@ -187,6 +190,7 @@ forward the original bytes and only read usage. See [architecture](ARCHITECTURE.
 | `GATEWAY_ALLOTMENT_USD` | Required for Livepeer: what the gateway's engine actor is allotted from that grant |
 | `GATEWAY_MODEL_ROUTES` | Public model names, each with the `app` its runners register under, `mode` and optional list details |
 | `GATEWAY_MODEL_NAME`, `GATEWAY_CHAT_APP` | The single route's model and runner app, used when `GATEWAY_MODEL_ROUTES` is empty |
+| `GATEWAY_ADD_STREAM_USAGE`, `GATEWAY_FORCE_STORE_FALSE` | Turn off a [change to SDK requests](docs/product-specs/sdk-alterations.md); both default to `true` |
 | `GATEWAY_TIMEOUT_SECONDS` | Generation deadline; defaults to 300 seconds |
 | `GATEWAY_APPROVED_ORCHESTRATORS` | Orchestrators whose runners may serve requests; empty trusts every one discovery lists |
 | `LPB_DISCOVERY_URL` | Runner inventory endpoint, separate from the signer; required unless `LPB_ROLE=work`, which defaults to the clearinghouse's list |

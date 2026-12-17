@@ -2,9 +2,13 @@
 
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 from inference_gateway.core.models import Finished
+
+# What a streamed chat's answer holds: usage the client asked for, usage only the gateway asked for,
+# or none. Every other answer carries usage in its own format.
+StreamUsage = Literal["deliver", "hide", "absent"]
 
 
 @dataclass(frozen=True)
@@ -17,6 +21,7 @@ class NativeRequest:
     headers: tuple[tuple[str, str], ...]
     body: bytes
     streaming: bool
+    stream_usage: StreamUsage = "deliver"
 
 
 class NativeStream(Protocol):

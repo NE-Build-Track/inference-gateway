@@ -108,7 +108,10 @@ async def test_catalog_deduplicates_models_and_excludes_invalid_busy_and_unappro
     ]
     engine = FakeEngine(streaming=True, runners=candidates)
     options = LivepeerSettings(
-        routes=(ModelRoute(name="gemma", app="chat"), ModelRoute(name="qwen", app="chat")),
+        routes=(
+            ModelRoute(name="gemma", app="chat", mode="validated"),
+            ModelRoute(name="qwen", app="chat", mode="validated"),
+        ),
         approved_orchestrators=("https://allowed",),
     )
     backend = LivepeerBackend(engine, options)
@@ -159,7 +162,7 @@ async def test_freshness_is_required_for_catalog_and_dispatch():
     health = engine.health()
     engine.health = lambda: health.model_copy(update={"discovery_fresh": False})
     backend = LivepeerBackend(
-        engine, LivepeerSettings(routes=(ModelRoute(name="gemma", app="chat"),))
+        engine, LivepeerSettings(routes=(ModelRoute(name="gemma", app="chat", mode="validated"),))
     )
     assert backend.models() == () and not backend.ready()
     with pytest.raises(BackendUnavailable):

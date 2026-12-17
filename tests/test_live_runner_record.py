@@ -28,8 +28,8 @@ from inference_gateway.core.models import Finished, Generate, Message, Text
 RECORD = json.loads((Path(__file__).parent / "fixtures/open-pool-qwen.json").read_text())
 ORCHESTRATOR = "https://orch-eu-central.open-pool.com:443"
 CHAT = ("chat_completions", "responses", "messages")
-VALIDATED = LivepeerSettings(approved_orchestrators=(ORCHESTRATOR,))
-(ROUTE,) = VALIDATED.routes
+DEFAULT = LivepeerSettings(approved_orchestrators=(ORCHESTRATOR,))
+(ROUTE,) = DEFAULT.routes
 
 
 def live_runner(**changes):
@@ -44,7 +44,14 @@ def live_runner(**changes):
 
 def settings(mode):
     route = ROUTE.model_copy(update={"mode": mode})
-    return VALIDATED.model_copy(update={"routes": (route,)})
+    return DEFAULT.model_copy(update={"routes": (route,)})
+
+
+VALIDATED = settings("validated")
+
+
+def test_the_default_route_passes_the_message_through():
+    assert ROUTE.mode == "native"
 
 
 def test_its_metadata_is_read_whole():

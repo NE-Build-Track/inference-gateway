@@ -62,6 +62,8 @@ process per database and keep the database volume across restarts.
 | `GATEWAY_CHAT_APP` | `blueclaw/chat/qwen3.8-27b` | Runner app selected by discovery |
 | `GATEWAY_UPSTREAM_MODEL` | Omitted | Legacy explicit name; must equal route name and metadata `model_name` |
 | `GATEWAY_MODEL_ROUTES` | Unset | JSON route array overriding the single-model settings |
+| `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat, and [hide it from a client that didn't](../product-specs/sdk-alterations.md) |
+| `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` [whatever the client asks](../product-specs/sdk-alterations.md) |
 | `GATEWAY_APPROVED_ORCHESTRATORS` | Empty | Comma-separated HTTP(S) origins; empty trusts the configured discovery source |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Total generation limit; live backend maximum 3600 seconds |
 | `GATEWAY_FIRST_BYTE_TIMEOUT_SECONDS` | `60` | Engine opening/first-byte budget, capped by total |
@@ -73,8 +75,12 @@ process per database and keep the database volume across restarts.
 For multiple routes, configure:
 
 ```sh
-GATEWAY_MODEL_ROUTES='[{"name":"qwen3.8-27b","app":"blueclaw/chat/qwen3.8-27b","disable_thinking":true},{"name":"served-name","app":"team/other-chat","upstream_model":"served-name","disable_thinking":false}]'
+GATEWAY_MODEL_ROUTES='[{"name":"qwen3.8-27b","app":"blueclaw/chat/qwen3.8-27b"},{"name":"served-name","app":"team/chat-only","mode":"validated","disable_thinking":false}]'
 ```
+
+A route passes the SDK's message through, apart from the [documented alterations](../product-specs/sdk-alterations.md),
+unless it sets `"mode":"validated"`. The rest of this section's `disable_thinking` and the translation below
+apply to validated routes only.
 
 Unknown model names fail with 400 before engine dispatch, as does a native model whose
 runners don't declare the requested endpoint. Routes can also set `display_name`, `description` and `release_date`
@@ -84,8 +90,8 @@ no model, or another one, is ignored. See [model routing and Responses](../produ
 for capacity selection, the injected selection policy and native Responses transport. Discovery is filtered to the routes'
 apps and, when supplied, approved origins including scheme and port. Builder Core keeps a
 runner's `orchestrator_url` only when the runner URL is on that orchestrator's origin (its D63), so a
-runner served from another host matches no origin. The default Qwen route sends `chat_template_kwargs.enable_thinking=false`.
-Routes for other runners can omit that extension with `disable_thinking=false`.
+runner served from another host matches no origin. A validated route sends `chat_template_kwargs.enable_thinking=false`
+by default. Routes for other runners can omit that extension with `disable_thinking=false`.
 
 ## Request and response path
 

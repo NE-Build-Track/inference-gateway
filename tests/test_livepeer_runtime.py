@@ -30,7 +30,7 @@ async def test_lifespan_owns_engine_and_readiness():
     engine = FakeEngine(
         streaming=True, runners=[runner(app_name, metadata=runner_metadata("public", CHAT))]
     )
-    options = LivepeerSettings(routes=(ModelRoute(name="public", app=app_name),))
+    options = LivepeerSettings(routes=(ModelRoute(name="public", app=app_name, mode="validated"),))
 
     async def factory(settings):
         assert settings == options
@@ -101,7 +101,7 @@ def test_routes_and_limits_from_environment():
         "GATEWAY_MODEL_ROUTES": json.dumps(
             [
                 {"name": "one", "app": "team/one"},
-                {"name": "two", "app": "team/two", "disable_thinking": False},
+                {"name": "two", "app": "team/two", "mode": "validated", "disable_thinking": False},
             ]
         ),
         "GATEWAY_ACTOR_ID": "actor",
@@ -121,7 +121,7 @@ def test_the_single_model_settings_name_the_runner_app():
     assert (default.name, default.app) == ("qwen3.8-27b", "blueclaw/chat/qwen3.8-27b")
     env = {"GATEWAY_MODEL_NAME": "other", "GATEWAY_CHAT_APP": "team/other"}
     (named,) = load_livepeer_settings(Settings(), env).routes
-    assert (named.name, named.app, named.mode) == ("other", "team/other", "validated")
+    assert (named.name, named.app, named.mode) == ("other", "team/other", "native")
 
 
 @pytest.mark.parametrize(
@@ -131,6 +131,8 @@ def test_the_single_model_settings_name_the_runner_app():
         {"GATEWAY_MODEL_ROUTES": '[{"name":"a","app":"x"},{"name":"a","app":"x"}]'},
         {"GATEWAY_MODEL_ROUTES": '[{"name":"a","app":"x","typo":true}]'},
         {"GATEWAY_MODEL_ROUTES": '[{"name":"a"}]'},
+        # Translation settings do nothing on a pass-through route.
+        {"GATEWAY_MODEL_ROUTES": '[{"name":"a","app":"x","disable_thinking":true}]'},
         # v0.3.0's form: a route named a capability.
         {"GATEWAY_MODEL_ROUTES": '[{"name":"a","capability":"chat"}]'},
         {"GATEWAY_MAX_ATTEMPTS": "0"},

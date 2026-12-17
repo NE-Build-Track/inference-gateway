@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from inference_gateway.accounting import MeteredBackend, reconciliation_loop
 from inference_gateway.adapters import response_api
+from inference_gateway.adapters.alterations import RefusedRequest, refuse_stored_state
 from inference_gateway.adapters.http_stream import ManagedStreamingResponse
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
@@ -322,6 +323,8 @@ def create_app(
                     request_id=request_id,
                     headers=request.headers.items(),
                     query=request.scope.get("query_string", b""),
+                    alterations=config.alterations,
+                    metered=ledger is not None,
                 )
                 if not native.supports(raw.model, raw.endpoint):
                     # Permanent until configuration changes, so unlike 503 it invites no retry.
@@ -343,6 +346,11 @@ def create_app(
             if protocol == "anthropic" and request.headers.get("anthropic-version") != "2023-06-01":
                 return failure(protocol, "Use anthropic-version: 2023-06-01", 400, request_id)
             include_usage = False
+            if protocol == "openai" and isinstance(data, dict):
+                if responses_api:
+                    refuse_stored_state(data)
+                if config.alterations.force_store_false and type(data.get("store")) is bool:
+                    del data["store"]  # A translated request never asks a runner to store.
             if responses_api:
                 response_body = response_api.ResponsesRequest.model_validate(data)
                 command, streaming = response_api.command(response_body), response_body.stream
@@ -355,6 +363,8 @@ def create_app(
             else:
                 anthropic_body = AnthropicRequest.model_validate(data)
                 command, streaming = anthropic_request(anthropic_body), anthropic_body.stream
+        except RefusedRequest as refused:
+            return failure(protocol, str(refused), 400, request_id)
         except (ValueError, ValidationError, KeyError, TypeError, RecursionError):
             # Do not reflect potentially sensitive prompt/tool values in errors.
             return failure(

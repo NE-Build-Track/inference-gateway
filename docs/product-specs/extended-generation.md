@@ -158,7 +158,10 @@ media understanding, probabilistic sampling, or Livepeer support.
 
 ## Livepeer route capabilities
 
-`GATEWAY_MODEL_ROUTES` accepts a `capabilities` array on each route. The default is empty,
+These settings apply to translated routes, so each needs `"mode":"validated"`. A pass-through route sends
+the client's own fields and takes none of them.
+
+`GATEWAY_MODEL_ROUTES` accepts a `capabilities` array on each such route. The default is empty,
 which preserves the original text/tool subset. The supported names are `structured_output`,
 `reasoning`, `stop`, `parallel_tools`, `sampling`, `reasoning_budget`, and `media_input`;
 unknown names fail configuration validation.
@@ -169,6 +172,7 @@ remove reasoning or unsupported media from conversation history.
 [{
   "name": "qwen3.8-27b",
   "app": "blueclaw/chat/qwen3.8-27b",
+  "mode": "validated",
   "disable_thinking": true,
   "capabilities": ["structured_output", "reasoning", "stop", "parallel_tools"]
 }]

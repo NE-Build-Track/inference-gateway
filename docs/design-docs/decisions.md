@@ -220,3 +220,25 @@ request is paid for, and an operator can refuse an orchestrator but not one of i
 
 Going back also gives up the request-schema check before payment. Add checks of our own only where
 live use shows requests being paid for and refused.
+
+## Pass-through by default
+
+Decided 17 December 2026 by the owner. The first version, on 25 October, translated every SDK's message
+into one internal form and then into OpenAI chat, because that was all a runner could be assumed to
+speak. Native forwarding was added on 27 October and preferred, but left opt-in to keep existing behavior.
+Runners now serve all three APIs themselves, and translation refuses every field it hasn't been taught.
+So a route forwards the client's message unless it sets `"mode":"validated"`, which stays for runners that
+speak only OpenAI chat. Settings that shape a translated request stop the gateway on a pass-through route,
+so an upgrade can't silently drop them.
+
+Change the SDK's behavior in two places, on purpose, each with a flag that defaults to on:
+
+- Ask for usage on every streamed chat, and hide it from a client that didn't ask. Charges need it.
+  Refusing such requests, as before, broke ordinary SDK code.
+- Send `store: false` whatever the client asks, because runners shouldn't keep customers' conversations.
+  Refuse what depends on storage rather than answer without it.
+
+Edit the one field in the client's JSON text instead of writing the JSON again, so numbers, escapes and
+unknown fields can't change. Leave early disconnects uncharged and
+[documented](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged):
+the runner reports usage at the end. Revisit if reports show it costs enough to matter.

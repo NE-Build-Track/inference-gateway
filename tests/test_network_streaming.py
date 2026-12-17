@@ -89,7 +89,7 @@ async def test_livepeer_socket_disconnect_preserves_engine_outcome(protocol, mod
     first = b'data: {"choices":[{"index":0,"delta":{"content":"first"},"finish_reason":null}]}\n\n'
     events = [first, 20.0] if mode == "streaming" else [20.0]
     transport = Transport(opens=[StreamScript(events=events)])
-    options = LivepeerSettings(routes=(ModelRoute(name="qwen", app=app_name),))
+    options = LivepeerSettings(routes=(ModelRoute(name="qwen", app=app_name, mode="validated"),))
     actor = ActorContext(
         actor_id=options.actor_id,
         tenant_id=options.tenant_id,

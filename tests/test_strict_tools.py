@@ -151,6 +151,7 @@ async def scripted_backend(
         app="chat",
         upstream_api="responses" if native else "chat_completions",
         capabilities={"structured_output", "parallel_tools"},
+        mode="validated",
     )
     backend = LivepeerBackend(
         engine,

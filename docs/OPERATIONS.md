@@ -13,6 +13,8 @@ paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DE
 | `GATEWAY_API_KEY` | Unset | Legacy shared key; incompatible with registry mode |
 | `GATEWAY_ACCOUNTING_DB` | Unset locally; `/data/gateway.db` in Compose | Registry authentication and durable accounting |
 | `GATEWAY_ALLOW_UNAUTHENTICATED` | `false` | `true` lets `GATEWAY_BACKEND=livepeer` start with neither setting above |
+| `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat; see [how the gateway changes SDK requests](product-specs/sdk-alterations.md) |
+| `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` whatever the client asks; see the same page |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Positive finite generation deadline |
 | CLI `--host` | `127.0.0.1` | Listen address |
 | CLI `--port` | `8000` | Listen port |
@@ -30,7 +32,7 @@ HTTP headers return the ID for correlation. Logs are ephemeral unless the operat
 collects them. Metrics, traces, and validation-error counters are not yet implemented.
 
 For HTTP 400, compare the request with the [compatibility contract](product-specs/compatibility.md).
-Unknown fields fail deliberately. For Anthropic, include its version header. For 401,
+On translated routes, unknown fields fail deliberately and Anthropic needs its version header. For 401,
 check the key, its expiry/revocation, user status and the protocol's authentication header.
 A 403 means the key lacks the required scope. For 502,
 check the backend implementation and its event contract. For 504, inspect backend latency
@@ -96,6 +98,14 @@ Before upgrading:
   - Remove `GATEWAY_APPROVALS_FILE`, and from v0.2.3 `GATEWAY_NATIVE_APPROVALS`. Neither is read. A
     native route now uses any runner of its app that declares the endpoint, so set
     `GATEWAY_APPROVED_ORCHESTRATORS` to the operators you trust.
+- **Pass-through by default.** A route without `mode` now forwards the client's message instead of
+  translating it ([decision](design-docs/decisions.md#pass-through-by-default)).
+  - The runner's metadata must declare each API your clients use. For a runner that speaks only OpenAI chat,
+    or declares only `model_name`, add `"mode":"validated"`.
+  - A route that sets `disable_thinking`, `capabilities`, `upstream_api`, `reasoning_efforts` or
+    `input_media` needs `"mode":"validated"` too, or the gateway doesn't start.
+  - A reasoning model now reasons unless the client turns that off. Translated routes turned it off.
+  - The gateway [changes two fields](product-specs/sdk-alterations.md) of some requests. Tell your clients.
 - **Payment.** Set `GATEWAY_TENANT_ID` and `GATEWAY_ALLOTMENT_USD`, and remove the `LPB_SHARED_*`
   settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
   see [moving a deployment](../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation).
@@ -230,6 +240,19 @@ pins with `scripts/prepare-runner-trust.py` when needed, or select another alrea
 approved orchestrator with `GATEWAY_APPROVED_ORCHESTRATORS`. Do not replace trust pins solely
 because an endpoint presents a different certificate.
 
+## Live test with each SDK
+
+This sends paid requests with the official SDKs and prints no prompts, answers or keys. Leave a model out to
+skip its SDK:
+
+```sh
+uv run python scripts/test-live-sdks.py --run --url http://127.0.0.1:8000 --key-file /private/gateway-key \
+  --openai qwen3.8-27b --anthropic qwen3.8-27b --typesafe Cloudflare/clef-flash
+```
+
+Each model needs a route and, in registry mode, a retail price whose version name no other price uses.
+[The 17 December run](../live-runner/tests/sdk-live-2026-12-17.md) cost less than a cent.
+
 ## Models and Responses rollout
 
 Each runner must register JSON metadata containing the exact
@@ -238,7 +261,7 @@ existing signer/payment settings and retail prices as before, then configure the
 
 ```sh
 # Replace your-team/gemma-app with the actual registered application ID.
-GATEWAY_MODEL_ROUTES='[{"name":"gemma4:26b","app":"your-team/gemma-app","upstream_api":"responses","capabilities":["parallel_tools","media_input"],"input_media":["image"]}]'
+GATEWAY_MODEL_ROUTES='[{"name":"gemma4:26b","app":"your-team/gemma-app","mode":"validated","upstream_api":"responses","capabilities":["parallel_tools","media_input"],"input_media":["image"]}]'
 ```
 
 Declare only capabilities verified on every matching runner in that model/app route. Use

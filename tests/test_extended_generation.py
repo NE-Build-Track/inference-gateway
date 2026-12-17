@@ -430,7 +430,7 @@ async def test_invalid_structured_backend_response_has_explicit_error(stream):
 def test_livepeer_rejects_unverified_features_before_payload(change):
     request = replace(Generate("fake", (Message("user", (Text("hello"),)),)), **change)
     with pytest.raises(UnsupportedFeature):
-        runner_payload(request, ModelRoute(name="fake", app="chat"))
+        runner_payload(request, ModelRoute(name="fake", app="chat", mode="validated"))
 
 
 @pytest.mark.parametrize(
@@ -555,7 +555,7 @@ async def test_livepeer_feature_guard_is_public_and_never_dispatches(protocol, s
 
     engine = FakeEngine(streaming=True)
     backend = LivepeerBackend(
-        engine, LivepeerSettings(routes=(ModelRoute(name="fake", app="chat"),))
+        engine, LivepeerSettings(routes=(ModelRoute(name="fake", app="chat", mode="validated"),))
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=create_app(backend)), base_url="http://test"
