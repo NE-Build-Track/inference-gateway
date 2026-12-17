@@ -114,9 +114,15 @@ class ModelSelection:
 
 
 class ProtocolSelection:
-    def __init__(self, validated: SelectionPolicy, native: SelectionPolicy) -> None:
-        self.validated, self.native = validated, native
+    def __init__(
+        self, validated: SelectionPolicy, native: SelectionPolicy, sessions: SelectionPolicy
+    ) -> None:
+        self.validated, self.native, self.sessions = validated, native, sessions
 
     def order(self, candidates: Sequence[Runner], request: JobRequest) -> Sequence[Runner]:
+        if request.mode == "session":
+            # Discovery kept approved orchestrators; Core offers only the app's persistent runners.
+            # A session's job names no model or path: its route says how to reach the runner.
+            return self.sessions.order(candidates, request)
         policy = self.native if request.capability == NATIVE else self.validated
         return policy.order(candidates, request)

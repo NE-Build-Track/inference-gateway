@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from inference_gateway.adapters.ledger import SQLiteLedger
+from inference_gateway.catalog import CatalogError, load_catalog
 from inference_gateway.core.accounting import Price
 
 
@@ -33,8 +34,11 @@ def main() -> None:
     prices = areas.add_parser("prices").add_subparsers(dest="action", required=True)
     prices.add_parser("list")
     price = prices.add_parser("set")
-    for field in ["model", "version", "input-per-million", "output-per-million"]:
+    for field in ["model", "version"]:
         price.add_argument("--" + field, required=True)
+    for field in ["input-per-million", "output-per-million"]:
+        price.add_argument("--" + field)
+    price.add_argument("--per-minute", help="For a realtime model, instead of the token rates")
     price.add_argument("--currency", default="usd")
     price.add_argument("--cached-input-per-million")
     adjust = areas.add_parser("adjust")
@@ -45,6 +49,19 @@ def main() -> None:
     args = parser.parse_args()
     if not args.db:
         parser.error("Set GATEWAY_ACCOUNTING_DB or --db")
+    if args.area == "prices" and args.action == "set":
+        tokens = (args.input_per_million, args.output_per_million)
+        if args.per_minute is None and None in tokens:
+            parser.error("Give --input-per-million and --output-per-million, or --per-minute")
+        if args.per_minute is not None and (*tokens, args.cached_input_per_million) != (None,) * 3:
+            parser.error("--per-minute replaces the token rates")
+        if path := os.getenv("GATEWAY_CATALOG_FILE"):
+            try:
+                priced = {p.model for p in load_catalog(path).prices}
+            except CatalogError as exc:
+                parser.error(str(exc))
+            if args.model in priced:
+                parser.error(f"{path} prices this model: change it there, with a new version")
     try:
         ledger = SQLiteLedger(args.db)
         result: Any = {"ok": True}
@@ -73,7 +90,11 @@ def main() -> None:
                 result = ledger.prices()
             else:
                 ledger.set_price(
-                    Price(
+                    Price.by_minute(
+                        args.version, args.model, args.currency, Decimal(args.per_minute)
+                    )
+                    if args.per_minute is not None
+                    else Price(
                         args.version,
                         args.model,
                         args.currency,

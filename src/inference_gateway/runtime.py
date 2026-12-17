@@ -33,6 +33,8 @@ from inference_gateway.backends.discovery import (
 from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.backends.native_livepeer import LivepeerNativeBackend
 from inference_gateway.backends.native_selection import NativeEligibility, NativeSelection
+from inference_gateway.backends.realtime_livepeer import LivepeerRealtimeBackend
+from inference_gateway.catalog import Catalog, load_catalog
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
 from inference_gateway.core.models import Finished
 
@@ -56,6 +58,13 @@ def _flag(values: Mapping[str, str], name: str, *, default: bool) -> bool:
     return given == "true" if given else default
 
 
+def _count(values: Mapping[str, str], name: str, default: int) -> int:
+    given = values.get(name, "").strip()
+    if given and not (given.isascii() and given.isdigit() and int(given) > 0):
+        raise ValueError(f"{name} must be a whole number above 0")
+    return int(given) if given else default
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     values = os.environ if env is None else env
     backend = values.get("GATEWAY_BACKEND", "fake")
@@ -63,7 +72,15 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     authenticated = values.get("GATEWAY_ACCOUNTING_DB") or values.get("GATEWAY_API_KEY")
     if backend == "livepeer" and not authenticated and not allowed:
         raise ValueError(UNAUTHENTICATED_REFUSED)
+    path = values.get("GATEWAY_CATALOG_FILE", "").strip()
+    if path and values.get("GATEWAY_MODEL_ROUTES", "").strip():
+        raise ValueError("Set GATEWAY_CATALOG_FILE or GATEWAY_MODEL_ROUTES, not both")
+    catalog = load_catalog(path) if path else Catalog((), ())
     return Settings(
+        catalog_routes=catalog.routes,
+        catalog_prices=catalog.prices,
+        realtime_sessions_per_user=_count(values, "GATEWAY_REALTIME_SESSIONS_PER_USER", 1),
+        realtime_max_sessions=_count(values, "GATEWAY_REALTIME_MAX_SESSIONS", 16),
         api_key=values.get("GATEWAY_API_KEY"),
         accounting_db=values.get("GATEWAY_ACCOUNTING_DB") or None,
         timeout_seconds=float(values.get("GATEWAY_TIMEOUT_SECONDS", "300")),
@@ -81,7 +98,7 @@ def load_livepeer_settings(
     values = os.environ if env is None else env
     try:
         raw_routes = values.get("GATEWAY_MODEL_ROUTES")
-        routes = (
+        routes = config.catalog_routes or (
             tuple(ModelRoute.model_validate(r) for r in json.loads(raw_routes))
             if raw_routes
             else (
@@ -95,6 +112,7 @@ def load_livepeer_settings(
         options: dict[str, object] = {
             "routes": routes,
             "timeout_seconds": config.timeout_seconds,
+            "realtime_max_sessions": config.realtime_max_sessions,
             "approved_orchestrators": tuple(
                 x.strip()
                 for x in values.get("GATEWAY_APPROVED_ORCHESTRATORS", "").split(",")
@@ -218,6 +236,16 @@ async def build_engine(settings: LivepeerSettings) -> ActorApi:
             "LPB_ROLE=work), and a durable engine database"
         ) from None
 
+    if any(route.mode == "realtime" for route in settings.routes):
+        # Every session is this one actor's, and Core allows an actor two unless told otherwise.
+        most = settings.realtime_max_sessions
+        engine_settings = engine_settings.model_copy(
+            update={
+                name: max(getattr(engine_settings, name), most)
+                for name in ("max_sessions", "max_sessions_per_actor")
+            }
+        )
+
     def decorate(parts: EngineParts) -> EngineParts:
         return replace(
             parts,
@@ -226,6 +254,7 @@ async def build_engine(settings: LivepeerSettings) -> ActorApi:
                 NativeSelection(
                     parts.selection, NativeEligibility(settings.approved_orchestrators)
                 ),
+                parts.selection,
             ),
             discovery_source=FilteredDiscovery(
                 parts.discovery_source,
@@ -253,9 +282,13 @@ async def livepeer_backend(
 ) -> AsyncIterator[LivepeerBackend]:
     engine = await factory(settings)
     try:
-        native = LivepeerNativeBackend(engine, settings)
         backend = LivepeerBackend(
-            engine, settings, usage_recorder, job_recorder, native_backend=native
+            engine,
+            settings,
+            usage_recorder,
+            job_recorder,
+            native_backend=LivepeerNativeBackend(engine, settings),
+            realtime_backend=LivepeerRealtimeBackend(engine, settings),
         )
         await engine.start()
         yield backend

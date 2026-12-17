@@ -79,6 +79,7 @@ async def test_the_engine_selects_it_for_each_native_endpoint(endpoint):
     policy = ProtocolSelection(
         ModelSelection(MostCapacityFirst()),
         NativeSelection(MostCapacityFirst(), NativeEligibility((ORCHESTRATOR,))),
+        MostCapacityFirst(),
     )
     job = JobRequest(
         app=ROUTE.app, model=ROUTE.name, path=PROFILES[endpoint]["path"], capability=NATIVE

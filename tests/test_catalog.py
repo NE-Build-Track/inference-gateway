@@ -1,0 +1,208 @@
+"""One file says what the gateway sells and for how much (docs/product-specs/catalog.md)."""
+
+import json
+import sqlite3
+import subprocess
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from inference_gateway.adapters.ledger import SQLiteLedger
+from inference_gateway.app import create_app
+from inference_gateway.catalog import CatalogError, load_catalog
+from inference_gateway.core.accounting import Price
+from inference_gateway.core.models import Finished
+from inference_gateway.runtime import load_livepeer_settings, load_settings
+
+CHAT = {
+    "name": "qwen",
+    "app": "blueclaw/chat/qwen",
+    "price": {
+        "version": "qwen-1",
+        "currency": "USD",
+        "input_per_million": "0.50",
+        "output_per_million": "3",
+    },
+}
+VOICE = {
+    "name": "voice",
+    "app": "live/voice-agent",
+    "mode": "realtime",
+    "realtime": {
+        "connect": {
+            "style": "client_secret",
+            "path": "/realtime",
+            "secret_paths": {"current": "/realtime/client_secrets", "beta": "/session"},
+        },
+        "max_session_seconds": 600,
+        "keepalive_path": "/healthz",
+    },
+    "price": {"version": "voice-1", "per_minute": "0.08"},
+}
+
+
+def write(tmp_path, *models, text=None):
+    path = tmp_path / "catalog.json"
+    path.write_text(text if text is not None else json.dumps({"models": models}))
+    return str(path)
+
+
+def test_a_catalog_holds_routes_and_prices(tmp_path):
+    catalog = load_catalog(write(tmp_path, CHAT, VOICE))
+    chat, voice = catalog.routes
+    assert (chat.name, chat.app, chat.mode, chat.realtime) == (
+        "qwen",
+        "blueclaw/chat/qwen",
+        "native",
+        None,
+    )
+    assert voice.realtime.connect.serves == {"current", "beta"}
+    assert voice.realtime.max_session_seconds == 600 and not voice.realtime.allow_mcp
+    assert catalog.prices == (
+        Price("qwen-1", "qwen", "usd", Decimal("0.5"), Decimal(3)),
+        Price.by_minute("voice-1", "voice", "usd", Decimal("0.08")),
+    )
+
+
+def test_the_deployments_example_loads():
+    root = Path(__file__).parents[1] / "deploy/livepeer/gateway/config/catalog"
+    catalog = load_catalog(str(root / "catalog.example.json"))
+    assert [r.mode for r in catalog.routes] == ["native", "realtime"]
+    assert [p.unit for p in catalog.prices] == ["token", "minute"]
+
+
+def test_the_environment_names_the_file_and_its_routes_are_used(tmp_path):
+    env = {"GATEWAY_CATALOG_FILE": write(tmp_path, CHAT, VOICE)}
+    settings = load_settings(env)
+    assert [r.name for r in load_livepeer_settings(settings, env).routes] == ["qwen", "voice"]
+    with pytest.raises(ValueError, match="not both"):
+        load_settings({**env, "GATEWAY_MODEL_ROUTES": "[]"})
+
+
+def changed(model, **values):
+    return {**model, **values}
+
+
+@pytest.mark.parametrize(
+    "models,message",
+    [
+        ([changed(CHAT, modle="x")], "'qwen'.*modle"),
+        ([changed(CHAT, disable_thinking=True)], "'qwen'.*mode validated"),
+        ([changed(CHAT, realtime={})], "'qwen'.*mode realtime"),
+        ([changed(CHAT, price={"version": "v", "per_minute": "1"})], "'qwen'.*priced per_minute"),
+        ([changed(VOICE, price=CHAT["price"])], "'voice'.*priced per_minute"),
+        ([changed(CHAT, price={"version": "v"})], "'qwen'.*input_per_million"),
+        ([changed(VOICE, price={**CHAT["price"], "per_minute": "1"})], "'voice'.*replaces"),
+        ([changed(CHAT, price={**CHAT["price"], "input_per_million": "-1"})], "input_per_million"),
+        ([CHAT, changed(VOICE, price={"version": "qwen-1", "per_minute": "1"})], "used twice"),
+        (
+            [CHAT, changed(CHAT, app="b", price={**CHAT["price"], "version": "qwen-2"})],
+            "two prices",
+        ),
+        ([changed(VOICE, realtime={"connect": {"style": "client_secret"}})], "secret_paths"),
+        ([changed(VOICE, realtime={"connect": {"path": "realtime"}})], "starts with /"),
+        ([changed(VOICE, realtime={"max_session_seconds": 0})], "max_session_seconds"),
+        (["qwen"], "model 1 must be an object"),
+        ([], "at least one model"),
+    ],
+)
+def test_a_mistake_names_the_model_and_the_setting(tmp_path, models, message):
+    with pytest.raises(CatalogError, match=message):
+        load_catalog(write(tmp_path, *models))
+
+
+@pytest.mark.parametrize("text", ["{", '{"models":[],"models":[]}', "[]", '{"models":{}}'])
+def test_a_file_that_is_no_catalog_is_refused(tmp_path, text):
+    with pytest.raises(CatalogError, match="catalog.json"):
+        load_catalog(write(tmp_path, text=text))
+    with pytest.raises(CatalogError, match="nowhere"):
+        load_catalog(str(tmp_path / "nowhere.json"))
+
+
+async def start(tmp_path, *models):
+    env = {
+        "GATEWAY_CATALOG_FILE": write(tmp_path, *models),
+        "GATEWAY_ACCOUNTING_DB": str(tmp_path / "gateway.db"),
+    }
+    app = create_app(settings=load_settings(env))
+    async with app.router.lifespan_context(app):
+        pass
+    return SQLiteLedger(env["GATEWAY_ACCOUNTING_DB"])
+
+
+def active(ledger):
+    return {p["model"]: p["version"] for p in ledger.prices() if p["active"]}
+
+
+async def test_a_start_stores_prices_once_and_a_new_version_replaces_one(tmp_path):
+    ledger = await start(tmp_path, CHAT, VOICE)
+    await start(tmp_path, CHAT, VOICE)
+    assert active(ledger) == {"qwen": "qwen-1", "voice": "voice-1"} and len(ledger.prices()) == 2
+    dearer = changed(VOICE, price={"version": "voice-2", "per_minute": "0.10"})
+    await start(tmp_path, CHAT, dearer)
+    assert active(ledger)["voice"] == "voice-2"
+    await start(tmp_path, CHAT, VOICE)  # An old version can be used again.
+    assert active(ledger)["voice"] == "voice-1" and len(ledger.prices()) == 3
+
+
+async def test_a_version_never_changes_its_price(tmp_path):
+    ledger = await start(tmp_path, CHAT, VOICE)
+    cheaper = changed(VOICE, price={"version": "voice-1", "per_minute": "0.01"})
+    newer = changed(CHAT, price={**CHAT["price"], "version": "qwen-2"})
+    with pytest.raises(ValueError, match="'voice-1' of 'voice' was already used"):
+        await start(tmp_path, newer, cheaper)
+    assert active(ledger) == {"qwen": "qwen-1", "voice": "voice-1"}  # Not even the other model's.
+    with sqlite3.connect(ledger.path) as db, pytest.raises(sqlite3.IntegrityError):
+        db.execute("UPDATE prices SET per_minute='0.01' WHERE version='voice-1'")
+
+
+async def test_with_billing_on_every_model_needs_a_price_of_its_own_kind(tmp_path):
+    unpriced = {k: v for k, v in VOICE.items() if k != "price"}
+    with pytest.raises(CatalogError, match="gives model 'voice' no price"):
+        await start(tmp_path, CHAT, unpriced)
+    ledger = SQLiteLedger(str(tmp_path / "gateway.db"))
+    ledger.set_price(Price("cli-1", "voice", "usd", Decimal(1), Decimal(1)))
+    with pytest.raises(CatalogError, match="'voice'"):
+        await start(tmp_path, CHAT, unpriced)
+    ledger.set_price(Price.by_minute("cli-2", "voice", "usd", Decimal(1)))
+    await start(tmp_path, CHAT, unpriced)
+    load_catalog(write(tmp_path, unpriced))  # Without billing nothing asks for one.
+
+
+def cli(tmp_path, *arguments, **env):
+    return subprocess.run(
+        [sys.executable, "-m", "inference_gateway.cli", "--db", str(tmp_path / "cli.db")]
+        + list(arguments),
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+
+def test_the_cli_sets_minute_prices_but_not_the_files(tmp_path):
+    common = ("prices", "set", "--model", "voice", "--version", "v1")
+    assert cli(tmp_path, *common, "--per-minute", "0.08").returncode == 0
+    (price,) = json.loads(cli(tmp_path, "prices", "list").stdout)
+    assert (price["unit"], price["per_minute"]) == ("minute", "0.08")
+    assert "or --per-minute" in cli(tmp_path, *common).stderr
+    both = cli(tmp_path, *common, "--per-minute", "1", "--input-per-million", "1")
+    assert "replaces" in both.stderr
+    path = write(tmp_path, VOICE)
+    refused = cli(tmp_path, *common, "--per-minute", "1", GATEWAY_CATALOG_FILE=path)
+    assert refused.returncode == 2 and "prices this model" in refused.stderr
+
+
+def test_a_minute_price_charges_time_and_never_tokens():
+    price = Price.by_minute("v", "voice", "usd", Decimal("0.08"))
+    assert [price.charge_time(s) for s in (0, 1, 60, 90)] == [
+        Decimal(0),
+        Decimal("0.001333333"),
+        Decimal("0.08"),
+        Decimal("0.12"),
+    ]
+    with pytest.raises(ValueError):
+        price.charge(Finished("stop", 1, 1))
+    with pytest.raises(ValueError):
+        Price("v", "chat", "usd", Decimal(1), Decimal(1)).charge_time(1)

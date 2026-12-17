@@ -13,7 +13,7 @@ are shown only when issued or rotated. They are not saved in the database or log
 
 | Permission | Access |
 | --- | --- |
-| `inference` | Call the OpenAI, Anthropic and System One inference endpoints and list models |
+| `inference` | Call the OpenAI, Anthropic and System One endpoints, hold realtime sessions and list models |
 | `reports` | Read the owner's requests, usage and retail charges across their keys |
 | `admin` | Inference and reporting across users, including wholesale observations |
 
@@ -50,6 +50,12 @@ rounding. Reports sum those recorded charges, not rounded display values. Curren
 are grouped separately; there is no implicit currency conversion. Gateway report amounts
 are decimal strings without an exponent. OpenAI cost reports use JSON numbers; use gateway reports for exact
 financial arithmetic. Anthropic cost amounts are decimal strings in USD cents.
+
+A [realtime session](../product-specs/realtime.md#what-it-costs) is charged by time instead: `seconds * per_minute / 60`,
+rounded the same way. A price is by tokens or by the minute, never both, and serves only its own kind of model.
+
+Prices come from the [catalog file](../product-specs/catalog.md) at startup, or from `gateway prices set`. Either way a
+version is one price for good.
 
 Verified usage is billable even if the client disconnects. Usage is persisted before the
 Livepeer adapter awaits completion/reporting, so cancellation during those awaits does

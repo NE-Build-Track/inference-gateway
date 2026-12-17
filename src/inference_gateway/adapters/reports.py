@@ -323,8 +323,12 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger) -> None:
                                     output_tokens=out,
                                     num_model_requests=len(members),
                                 )
+                                if gateway:
+                                    result["session_seconds"] = sum(
+                                        r["seconds"] or 0 for r in members
+                                    )
                             result["gateway_unresolved_requests"] = sum(
-                                r["input_tokens"] is None for r in members
+                                r["input_tokens"] is None and r["seconds"] is None for r in members
                             )
                         results.append(result)
                     unresolved = sum(
@@ -332,7 +336,7 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger) -> None:
                         if costs
                         else r.get("wholesale_amount") is None
                         if wholesale
-                        else r["input_tokens"] is None
+                        else r["input_tokens"] is None and r["seconds"] is None
                         for r in buckets[index]
                     )
                     low, high = start + index * seconds, min(end, start + (index + 1) * seconds)

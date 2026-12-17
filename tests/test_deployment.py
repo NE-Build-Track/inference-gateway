@@ -166,6 +166,7 @@ def test_shutdown_is_bounded_and_compose_waits_for_it(monkeypatch):
     assert graceful == entry.GRACEFUL_SHUTDOWN_SECONDS > 0
     engine = EngineSettings()
     needed = graceful + engine.stream_drain_timeout_s + 2 * engine.stream_finalize_timeout_s
+    needed += engine.session_drain_timeout_s
     [grace] = re.findall(
         r"^    stop_grace_period: (\d+)s$", (GATEWAY / "compose.yaml").read_text(), re.M
     )

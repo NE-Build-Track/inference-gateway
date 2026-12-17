@@ -72,7 +72,9 @@ def test_each_job_is_ranked_by_its_own_modes_rule():
     named = runner("chat", url="https://named", metadata='{"model_name":"gemma"}')
     native = runner("chat", url="https://native", metadata=runner_metadata("gemma"))
     policy = ProtocolSelection(
-        selection(), NativeSelection(MostCapacityFirst(), NativeEligibility(()))
+        selection(),
+        NativeSelection(MostCapacityFirst(), NativeEligibility(())),
+        MostCapacityFirst(),
     )
     validated = JobRequest(app="chat", model="gemma", path=CHAT_PATH)
     forwarded = validated.model_copy(update={"capability": NATIVE})

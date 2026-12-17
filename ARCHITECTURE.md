@@ -11,6 +11,8 @@ OpenAI clients ────┐
 Anthropic clients ─┤                 │
                    │                 └─ native forwarding → LivepeerNativeBackend → Builder Core
 TypeSafe clients ──┘
+
+OpenAI Realtime ───── WebSocket ────── relay ──→ LivepeerRealtimeBackend → Builder Core session
 ```
 
 The generation context is the project's core capability. Protocol translation is
@@ -37,6 +39,10 @@ application. Identity and retail accounting have durable state in a separate gat
 | `native.py` | Native forwarding lifecycle and usage observation | Core, native usage adapter |
 | `adapters/native_request.py`, `native_usage.py`, `native_http.py` | Inspect the routing envelope, read usage, deliver over ASGI | Core, runner metadata |
 | `adapters/runner_metadata.py` | Endpoint profiles and the discovery metadata runners publish | Pydantic, standard library |
+| `core/realtime.py` | Live session port | Standard library |
+| `adapters/realtime_socket.py` | Admit, relay, limit and charge a client's realtime socket | Core, ledger adapter, Starlette |
+| `backends/realtime_livepeer.py` | Hold a runner through Builder Core's sessions, in either connection style | Core, configuration, public Livepeer API |
+| `catalog.py` | Read and check the file of models and prices | Configuration, core |
 | `backends/native_selection.py` | Which runners may serve a native request, for the backend and Builder Core's selection | Runner metadata, public Livepeer API |
 | `backends/recovery.py` | Choose a failed job's client error from Builder Core's `recovery` | Core, public Livepeer API |
 | `backends/` | Encode runner requests, decode SSE, call Builder Core, filter discovery | Core, configuration, runner metadata, public Livepeer API |

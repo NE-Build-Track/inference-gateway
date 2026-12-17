@@ -206,6 +206,9 @@ On 17 December the gateway went back to the old runner format and made pass-thro
 Anthropic and TypeSafe SDKs then [passed on the live network](../live-runner/tests/sdk-live-2026-12-17.md), with
 paid jobs on all four endpoints through Batteries and the cost reconciled exactly.
 
+The same day [realtime sessions ran live](../live-runner/tests/realtime-live-2026-12-17.md) with three OpenAI SDK clients on the
+one runner that offers them, with models and prices from the catalog file.
+
 System One and per-SDK model lists pass `make check` with 589 tests, including round trips and model
 lists through the real `typesafe-sdk`, OpenAI and Anthropic clients and one decision through Builder
 Core's real engine with a scripted transport. See the [plan](exec-plans/active/system-one-route.md).

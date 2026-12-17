@@ -221,6 +221,23 @@ request is paid for, and an operator can refuse an orchestrator but not one of i
 Going back also gives up the request-schema check before payment. Add checks of our own only where
 live use shows requests being paid for and refused.
 
+## Realtime sessions and the catalog file
+
+Decided 17 December 2026 by the owner, from [the plan](../exec-plans/completed/realtime.md).
+
+Relay OpenAI's Realtime protocol rather than model it: what differs between runners is how a socket is opened, so that
+is configuration, and no code names a runner. Don't read it from discovery, where the one runner that offers it has a
+format of its own. Reserve the runner before accepting the socket, so a failure has a status and a reason.
+
+Charge by the minute first. The runner doesn't say which tokens were audio, and the cost is the time it is held. A
+session lost to a gateway crash is free; save the time as it passes if that comes to matter.
+
+Hold back MCP tools by default, since they hand a customer's credentials to an independent operator. Limit sessions by
+customer in the gateway, the only place that knows them.
+
+Put models and prices in one file read at startup. They were an environment variable and a command, kept in step by
+hand. The file is the source and the ledger keeps every version, so a charge can always be explained.
+
 ## Pass-through by default
 
 Decided 17 December 2026 by the owner. The first version, on 25 October, translated every SDK's message

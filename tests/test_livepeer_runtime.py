@@ -438,6 +438,30 @@ async def test_discovery_configuration_is_required_before_engine_creation(
     assert created == ["http://discovery.test:8939/discovery"]
 
 
+@pytest.mark.parametrize("mode,per_actor", [("realtime", 20), ("native", 2)])
+async def test_the_one_actor_may_hold_every_realtime_session(
+    monkeypatch, tmp_path, mode, per_actor
+):
+    """Core allows an actor two sessions by default, and every customer's is this actor's."""
+    engine_env(monkeypatch, tmp_path, LPB_MAX_SESSIONS="64")
+    created = []
+
+    async def create(settings, **kwargs):
+        created.append((settings.max_sessions, settings.max_sessions_per_actor))
+        return FakeEngine(streaming=True)
+
+    async def allotted(built, settings):
+        return None
+
+    monkeypatch.setattr(BuilderEngine, "create", create)
+    monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
+    route = ModelRoute(name="m", app="chat", mode=mode)
+    await build_engine(
+        LivepeerSettings(routes=(route,), allotment_usd=Decimal(5), realtime_max_sessions=20)
+    )
+    assert created == [(64, per_actor)]
+
+
 @pytest.mark.parametrize("missing", ["raw_body", "content_type", "headers", "return_http_errors"])
 async def test_native_contract_mismatch_fails_before_engine_creation(monkeypatch, missing):
     from inference_gateway.runtime import BuilderEngine, JobRequest

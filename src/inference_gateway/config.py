@@ -1,14 +1,17 @@
 """Configuration values. Only the application composition root loads the environment."""
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from inference_gateway.adapters.alterations import DEFAULTS, Alterations
+from inference_gateway.core.accounting import Price
+from inference_gateway.core.realtime import Dialect
 
 
 @dataclass(frozen=True)
@@ -18,6 +21,12 @@ class Settings:
     backend: Literal["fake", "livepeer"] = "fake"
     accounting_db: str | None = None
     alterations: Alterations = DEFAULTS
+    # Realtime sessions open at once: for one user of the registry, and for the whole gateway.
+    realtime_sessions_per_user: int = 1
+    realtime_max_sessions: int = 16
+    # What GATEWAY_CATALOG_FILE says, when it is set.
+    catalog_routes: tuple["ModelRoute", ...] = ()
+    catalog_prices: tuple[Price, ...] = ()
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
@@ -26,6 +35,8 @@ class Settings:
             raise ValueError("Registry mode cannot also use a legacy shared key")
         if self.api_key == "":
             raise ValueError("api_key cannot be empty")
+        if min(self.realtime_sessions_per_user, self.realtime_max_sessions) < 1:
+            raise ValueError("Realtime session limits must be at least 1")
         if self.backend not in {"fake", "livepeer"}:
             raise ValueError("backend must be fake or livepeer")
 
@@ -36,13 +47,58 @@ TRANSLATION_ONLY = frozenset(
 )
 
 
+def _runner_path(value: str) -> str:
+    if not value.startswith("/") or "?" in value or "#" in value:
+        raise ValueError("a runner's path starts with / and carries no query")
+    return value
+
+
+RunnerPath = Annotated[str, AfterValidator(_runner_path)]
+
+
+class RealtimeConnect(BaseModel):
+    """How a runner's socket is opened. Configured, because discovery doesn't say it reliably."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    # `direct` opens the socket. `client_secret` first asks for a secret that works once; where it
+    # asks is also what sets a call's dialect.
+    style: Literal["direct", "client_secret"] = "direct"
+    path: RunnerPath = "/v1/realtime"
+    dialects: tuple[Dialect, ...] = ("current",)
+    secret_paths: Mapping[Dialect, RunnerPath] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def coherent(self) -> "RealtimeConnect":
+        if self.style == "client_secret":
+            if not self.secret_paths or "dialects" in self.model_fields_set:
+                raise ValueError("client_secret needs secret_paths, which name the dialects")
+        elif self.secret_paths or not self.dialects:
+            raise ValueError("direct takes dialects, at least one, and no secret_paths")
+        return self
+
+    @property
+    def serves(self) -> frozenset[Dialect]:
+        return frozenset(self.secret_paths if self.style == "client_secret" else self.dialects)
+
+
+class RealtimeOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    connect: RealtimeConnect = RealtimeConnect()
+    max_session_seconds: int = Field(default=3600, gt=0, le=86400)
+    keepalive_path: RunnerPath | None = None
+    # An MCP tool gives the runner an address and often the customer's credential for it.
+    allow_mcp: bool = False
+
+
 class ModelRoute(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     name: str = Field(min_length=1)
     app: str = Field(min_length=1)
     upstream_model: str | None = Field(default=None, min_length=1)
-    # `native` forwards the client's message; `validated` translates it for a chat-only runner.
-    mode: Literal["validated", "native"] = "native"
+    # `native` forwards the client's message; `validated` translates it for a chat-only runner;
+    # `realtime` holds a live session.
+    mode: Literal["validated", "native", "realtime"] = "native"
+    realtime: RealtimeOptions | None = None
     upstream_api: Literal["chat_completions", "responses"] = "chat_completions"
     # The initial Qwen runner supports this vLLM extension. Other routes can omit it.
     disable_thinking: bool = True
@@ -69,7 +125,9 @@ class ModelRoute(BaseModel):
 
     @model_validator(mode="after")
     def coherent_capabilities(self) -> "ModelRoute":
-        if self.mode == "native" and (given := TRANSLATION_ONLY & self.model_fields_set):
+        if self.realtime is not None and self.mode != "realtime":
+            raise ValueError("realtime settings need a route with mode realtime")
+        if self.mode != "validated" and (given := TRANSLATION_ONLY & self.model_fields_set):
             # They would do nothing: the runner reads the client's own message.
             raise ValueError(f"{', '.join(sorted(given))} need a route with mode validated")
         if self.upstream_model is not None and self.upstream_model != self.name:
@@ -101,6 +159,7 @@ class LivepeerSettings(BaseModel):
     max_attempts: int = Field(default=3, ge=1, le=10)
     max_event_bytes: int = Field(default=1048576, gt=0)
     max_output_bytes: int = Field(default=8388608, gt=0)
+    realtime_max_sessions: int = Field(default=16, ge=1)
 
     @model_validator(mode="after")
     def unique_routes(self) -> "LivepeerSettings":

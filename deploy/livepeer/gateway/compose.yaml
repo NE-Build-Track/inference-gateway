@@ -99,6 +99,8 @@ services:
     volumes:
       - gateway-data:/data
       - ./config/runner-trust:/etc/ssl/pinned:ro
+      # catalog.json, when GATEWAY_CATALOG_FILE names it.
+      - ./config/catalog:/etc/gateway/catalog:ro
     # Start the payment-stack profile explicitly, or configure independent payment services.
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz')"]
@@ -108,9 +110,10 @@ services:
       retries: 3
     # SIGTERM to SIGKILL. At most: 30 s for open responses to end (GRACEFUL_SHUTDOWN_SECONDS), then
     # engine.stop(): 30 s for streams (LPB_STREAM_DRAIN_TIMEOUT_S) and two final writes of 10 s each
-    # (LPB_STREAM_FINALIZE_TIMEOUT_S), then 5 s for the ledger's last write: 85 s. Killed sooner, a
-    # paid job is left uncertain. Raise this with either LPB setting.
-    stop_grace_period: 90s
+    # (LPB_STREAM_FINALIZE_TIMEOUT_S), 10 s for sessions (LPB_SESSION_DRAIN_TIMEOUT_S), then 5 s for
+    # the ledger's last write: 95 s. Killed sooner, a paid job is left uncertain. Raise this with any
+    # LPB setting.
+    stop_grace_period: 120s
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
