@@ -3,11 +3,12 @@ import time
 from decimal import Decimal
 from uuid import uuid4
 
-from contract_helpers import CHAT, allot, envelope, validated_backend
 from livepeer_builder import ActorContext
 from livepeer_builder.contracts import AttemptCost, Fees, JobCost
 from livepeer_builder.testing import FakeEngine, Reply, runner
+from runner_helpers import CHAT, allot, runner_metadata
 
+from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.backends.livepeer_accounting import LivepeerAccounting
 from inference_gateway.config import LivepeerSettings, ModelRoute
 from inference_gateway.core.models import Finished, Generate, Message, Text
@@ -27,7 +28,7 @@ async def test_wholesale_adapter_preserves_pending_recovers_usage_and_classifies
 
     engine = FakeEngine(
         streaming=True,
-        runners=[runner(app, metadata=envelope("test", CHAT))],
+        runners=[runner(app, metadata=runner_metadata("test", CHAT))],
         replies={
             (app, "/v1/chat/completions"): Reply(
                 content_type="text/event-stream",
@@ -54,10 +55,10 @@ async def test_wholesale_adapter_preserves_pending_recovers_usage_and_classifies
             )
         },
     )
-    options = LivepeerSettings(routes=(ModelRoute(name="test", capability=app),))
+    options = LivepeerSettings(routes=(ModelRoute(name="test", app=app, mode="validated"),))
     recorded = []
     jobs = []
-    backend = validated_backend(
+    backend = LivepeerBackend(
         engine,
         options,
         lambda rid, usage: recorded.append((rid, usage)),
@@ -105,7 +106,7 @@ async def test_usage_reporting_retries_do_not_repeat_generation():
     )
     transport = ScriptedTransport(steps=[ScriptedTransport.ok()])
     async with make_engine(
-        runners=[runner(app, metadata=envelope("test", CHAT))],
+        runners=[runner(app, metadata=runner_metadata("test", CHAT))],
         supply=EngineSupply(transport=transport),
     ) as engine:
         await allot(engine, "a")
@@ -144,7 +145,7 @@ async def test_a_repeat_after_a_refused_payment_is_the_job_accounting_finds():
     transport = ScriptedTransport(steps=[refused, ScriptedTransport.ok()])
     clock = FixedClock()
     async with make_engine(
-        runners=[runner(app, metadata=envelope("test", CHAT))],
+        runners=[runner(app, metadata=runner_metadata("test", CHAT))],
         supply=EngineSupply(transport=transport, clock=clock),
     ) as engine:
         await allot(engine, "a")

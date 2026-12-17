@@ -8,7 +8,6 @@ import json
 
 import httpx
 import pytest
-from contract_helpers import CHAT, allot, approval, contract, envelope, policy, validated_backend
 from livepeer_builder import (
     ActorContext,
     EngineError,
@@ -28,9 +27,10 @@ from livepeer_builder.testing import (
     make_engine,
     runner,
 )
+from runner_helpers import CHAT, allot, runner_metadata
 
 from inference_gateway.app import Settings, create_app
-from inference_gateway.backends.approvals import FixedApprovals
+from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.backends.native_livepeer import LivepeerNativeBackend
 from inference_gateway.backends.recovery import job_error
 from inference_gateway.config import LivepeerSettings, ModelRoute
@@ -39,7 +39,6 @@ from inference_gateway.core.models import Generate, Message, Text
 from inference_gateway.core.native import NativeRequest
 
 PATH = "/v1/chat/completions"
-REVISION = "sha256:" + "c" * 64
 BODY = {"model": "m", "messages": [{"role": "user", "content": "hi"}]}
 SECRET = "upstream private detail"
 READER = ActorContext(actor_id="shared-application", permissions=frozenset({"jobs.read"}))
@@ -124,25 +123,23 @@ def chat_runner(name: str = "one"):
         "chat",
         f"https://orch-{name}/apps/{name}/app",
         orchestrator_url=f"https://orch-{name}",
-        metadata=envelope("m", CHAT, revision=REVISION, runner_id=name),
+        metadata=runner_metadata("m", CHAT, runner_id=name),
         capacity_available=1,
     )
 
 
 def app_for(mode: str, engine):
-    options = LivepeerSettings(routes=(ModelRoute(name="m", capability="chat", mode=mode),))
+    options = LivepeerSettings(routes=(ModelRoute(name="m", app="chat", mode=mode),))
     if mode == "validated":
-        return create_app(validated_backend(engine, options))
+        return create_app(LivepeerBackend(engine, options))
 
-    async def factory(_settings, _policy):
+    async def factory(_settings):
         return engine
 
-    granted = approval("https://orch-one", "one", "m", "chat_completions", revision=REVISION)
     return create_app(
         settings=Settings(backend="livepeer"),
         livepeer_settings=options,
         engine_factory=factory,
-        runner_policy=policy(granted),
     )
 
 
@@ -233,18 +230,16 @@ async def test_a_failure_after_the_stream_opened_ends_it_with_an_error_frame():
     assert "[DONE]" not in response.text
 
 
-def backends(engine, approvals=()):
-    options = LivepeerSettings(routes=(ModelRoute(name="m", capability="chat"),))
-    native_options = LivepeerSettings(
-        routes=(ModelRoute(name="m", capability="chat", mode="native"),)
-    )
-    native = LivepeerNativeBackend(engine, native_options, contract(), FixedApprovals(approvals))
-    return validated_backend(engine, options), native
+def backends(engine):
+    options = LivepeerSettings(routes=(ModelRoute(name="m", app="chat", mode="validated"),))
+    native_options = LivepeerSettings(routes=(ModelRoute(name="m", app="chat", mode="native"),))
+    native = LivepeerNativeBackend(engine, native_options)
+    return LivepeerBackend(engine, options), native
 
 
-async def run(mode: str, engine, approvals=()) -> BackendError:
+async def run(mode: str, engine) -> BackendError:
     """Sends one request through a backend and returns the error it raises."""
-    validated, native = backends(engine, approvals)
+    validated, native = backends(engine)
     with pytest.raises(BackendError) as caught:
         if mode == "validated":
             request = Generate("m", (Message("user", (Text("hi"),)),), request_id="req_recovery")
@@ -296,17 +291,13 @@ REAL = [
 @pytest.mark.parametrize("recovery,steps,error", REAL, ids=[case[0] for case in REAL])
 async def test_the_real_engine_decides_recovery_across_attempts(mode, recovery, steps, error):
     transport = ScriptedStreamTransport(opens=list(steps))
-    approvals = tuple(
-        approval(f"https://orch-{name}", name, "m", "chat_completions", revision=REVISION)
-        for name in ("one", "two")
-    )
     async with make_engine(
         runners=[chat_runner("one"), chat_runner("two")],
         supply=EngineSupply(transport=transport),
         max_paid_attempts=2,
     ) as engine:
         await allot(engine)
-        raised = await run(mode, engine, approvals)
+        raised = await run(mode, engine)
         job = await only_job(engine)
         assert len(job.attempts) == 2 and job.recovery == recovery
         assert type(raised) is error
@@ -317,11 +308,10 @@ async def test_the_real_engine_decides_recovery_across_attempts(mode, recovery, 
 @pytest.mark.parametrize("mode", ["validated", "native"])
 async def test_an_actor_without_an_allocation_is_unavailable_until_the_operator_allots(mode):
     transport = ScriptedStreamTransport(opens=[])
-    granted = approval("https://orch-one", "one", "m", "chat_completions", revision=REVISION)
     async with make_engine(
         runners=[chat_runner()], supply=EngineSupply(transport=transport)
     ) as engine:
-        raised = await run(mode, engine, (granted,))
+        raised = await run(mode, engine)
         job = await only_job(engine)
         assert (job.failure.kind, job.category, job.recovery) == (
             "not_provisioned",

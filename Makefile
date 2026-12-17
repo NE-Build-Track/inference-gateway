@@ -17,6 +17,10 @@ format:
 test-live:
 	uv run python scripts/test-live-provider.py
 
+.PHONY: test-live-sdks
+test-live-sdks:
+	uv run python scripts/test-live-sdks.py $(ARGS)
+
 .PHONY: test-accounting-live
 test-accounting-live:
 	uv run python scripts/test-accounting-http.py

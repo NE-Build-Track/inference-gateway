@@ -8,6 +8,8 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/app/.venv
 COPY pyproject.toml uv.lock .python-version ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 COPY src ./src
+# COPY keeps the checkout's modes, and the gateway's own user must read the source.
+RUN chmod -R a+rX src
 COPY README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 

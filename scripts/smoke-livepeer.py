@@ -34,11 +34,13 @@ def frames() -> list[bytes]:
 
 
 async def main() -> None:
-    options = LivepeerSettings(routes=(ModelRoute(name="offline", app="fixture/chat"),))
+    options = LivepeerSettings(
+        routes=(ModelRoute(name="offline", app="fixture/chat", mode="validated"),)
+    )
     transport = ScriptedStreamTransport(opens=[StreamScript(events=frames()) for _ in range(4)])
     with tempfile.TemporaryDirectory() as directory:
         async with make_engine(
-            runners=[runner("fixture/chat")],
+            runners=[runner("fixture/chat", metadata='{"model_name":"offline"}')],
             supply=EngineSupply(transport=transport),
             database_url=f"sqlite+aiosqlite:///{Path(directory) / 'engine.db'}",
         ) as engine:

@@ -1,6 +1,5 @@
 """Opaque native requests through Builder Core's paid streaming API."""
 
-import json
 from collections.abc import AsyncGenerator
 from uuid import UUID
 
@@ -14,12 +13,11 @@ from livepeer_builder import (
     OperationConflict,
     OperationExists,
 )
-from livepeer_runner_contract import ResultReader
 
-from inference_gateway.backends.approvals import Approvals
-from inference_gateway.backends.discovery import NATIVE, origin
+from inference_gateway.adapters.runner_metadata import PROFILES
+from inference_gateway.backends.discovery import NATIVE
+from inference_gateway.backends.native_selection import NativeEligibility
 from inference_gateway.backends.recovery import job_error
-from inference_gateway.backends.runner_contract import ENDPOINTS, RunnerContract
 from inference_gateway.config import LivepeerSettings, ModelRoute
 from inference_gateway.core.backend import (
     BackendConflict,
@@ -31,18 +29,11 @@ from inference_gateway.core.native import NativeRequest
 
 
 class LivepeerNativeBackend:
-    def __init__(
-        self,
-        engine: ActorApi,
-        settings: LivepeerSettings,
-        contract: RunnerContract,
-        approvals: Approvals,
-    ) -> None:
+    def __init__(self, engine: ActorApi, settings: LivepeerSettings) -> None:
         self.engine = engine
         self.settings = settings
         self.routes = tuple(r for r in settings.routes if r.mode == "native")
-        self.contract = contract
-        self.approvals = approvals
+        self.eligibility = NativeEligibility(settings.approved_orchestrators)
         self.actor = ActorContext(
             actor_id=settings.actor_id,
             tenant_id=settings.tenant_id,
@@ -53,46 +44,26 @@ class LivepeerNativeBackend:
         return any(r.name == model for r in self.routes)
 
     def eligible(self, route: ModelRoute, endpoint: str) -> bool:
-        """Whether an approved runner with free capacity serves the route on this endpoint now."""
+        """Whether a runner with free capacity serves the route on this endpoint now."""
         health = self.engine.health()
         if not health.ready or not health.discovery_fresh:
             return False
-        if not self.contract.serves(route.capability, endpoint):
-            return False
-        candidates = []
-        approved = {origin(url) for url in self.settings.approved_orchestrators}
-        for candidate in self.engine.discovery.candidates(route.capability):
-            try:
-                if approved and origin(candidate.orchestrator_url or "") not in approved:
-                    continue
-            except ValueError:
-                continue
-            candidates.append(candidate)
-        return bool(
-            self.contract.eligible(
-                candidates,
-                capability=route.capability,
-                model=route.name,
-                endpoint=endpoint,
-                approvals=self.approvals.approver(route.name),
-                approved_only=True,
-            )
+        return any(
+            self.eligibility.admits(runner, route.app, route.name, endpoint)
+            for runner in self.engine.discovery.candidates(route.app)
         )
 
     def supports(self, model: str, endpoint: str) -> bool:
-        profile = ENDPOINTS[endpoint]
-        if not any(
-            r.name == model and self.contract.serves(r.capability, endpoint) for r in self.routes
-        ):
-            return False
-        return any(a.model == model and a.profile == profile for a in self.approvals.current())
-
-    def problems(self, request: NativeRequest) -> tuple[str, ...]:
-        try:
-            body = json.loads(request.body)
-        except ValueError:
-            return ("the body isn't JSON",)
-        return self.contract.problems(request.endpoint, body)
+        """False only when runners for the model are known and none declares the endpoint, busy ones
+        included. With none known the shortage may pass, so the request goes on to its 503."""
+        declared = [
+            endpoints
+            for route in self.routes
+            if route.name == model
+            for runner in self.engine.discovery.candidates(route.app)
+            if (endpoints := self.eligibility.endpoints(runner, route.app, model))
+        ]
+        return not declared or any(endpoint in endpoints for endpoints in declared)
 
     def models_for(self, endpoints: tuple[str, ...]) -> tuple[str, ...]:
         def serves(name: str, endpoint: str) -> bool:
@@ -103,7 +74,7 @@ class LivepeerNativeBackend:
 
     def models(self) -> tuple[str, ...]:
         return tuple(
-            sorted({r.name for r in self.routes if any(self.eligible(r, e) for e in ENDPOINTS)})
+            sorted({r.name for r in self.routes if any(self.eligible(r, e) for e in PROFILES)})
         )
 
     async def report_usage(self, job_id: str, usage: Finished) -> None:
@@ -132,8 +103,8 @@ class LivepeerNativeBackend:
         headers = dict(request.headers)
         content_type = headers.pop("content-type", "application/json")
         job = JobRequest(
-            app=route.capability,
-            path=self.contract.path(request.endpoint),
+            app=route.app,
+            path=request.path,
             model=request.model,
             capability=NATIVE,
             raw_body=request.body,
@@ -157,16 +128,12 @@ class LivepeerNativeBackend:
         except EngineError:
             # Raised before any job exists, so nothing ran and nothing was paid.
             raise BackendUnavailable("Native job could not start") from None
-        reader = self.contract.reader(
-            request.endpoint, status=stream.status_code, content_type=stream.content_type
-        )
-        return LivepeerNativeStream(stream, reader)
+        return LivepeerNativeStream(stream)
 
 
 class LivepeerNativeStream:
-    def __init__(self, stream: JobStreamApi, reader: ResultReader) -> None:
+    def __init__(self, stream: JobStreamApi) -> None:
         self.stream = stream
-        self.reader = reader
 
     @property
     def status_code(self) -> int:
@@ -192,15 +159,11 @@ class LivepeerNativeStream:
         iterator = self.stream.__aiter__()
         try:
             async for chunk in iterator:
-                self.reader.feed(chunk)
                 yield chunk
         except EngineError:
             raise BackendError("Native backend stream failed") from None
         finally:
             await iterator.aclose()
-
-    def succeeded(self) -> bool:
-        return self.reader.finish().success
 
     async def complete(self) -> None:
         await self.stream.complete()

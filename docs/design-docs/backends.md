@@ -1,6 +1,6 @@
 # Add a backend
 
-This is the existing translated/validated generation port. The opt-in
+This is the translated/validated generation port. Livepeer routes use the
 [native forwarding port](native-inference-routing.md) preserves opaque protocol payloads
 separately; see the [native contract](../product-specs/native-inference.md) for implementation and limits.
 
@@ -12,8 +12,14 @@ remain unchanged when a generation backend changes.
 from collections.abc import AsyncGenerator
 from inference_gateway.app import create_app
 from inference_gateway.core.models import (
-    BlockStart, BlockEnd, Delta, Event, Finished, Generate,
+    BlockStart,
+    BlockEnd,
+    Delta,
+    Event,
+    Finished,
+    Generate,
 )
+
 
 class GreetingBackend:
     async def stream(self, request: Generate) -> AsyncGenerator[Event, None]:
@@ -21,6 +27,7 @@ class GreetingBackend:
         yield Delta(0, "Hello")
         yield BlockEnd(0)
         yield Finished("stop", input_tokens=0, output_tokens=1)
+
 
 app = create_app(backend=GreetingBackend())
 ```

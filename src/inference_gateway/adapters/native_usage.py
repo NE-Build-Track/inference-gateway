@@ -132,7 +132,9 @@ class UsageObserver:
             raise BackendError("Duplicate or contradictory native usage")
         self.measured = value
 
-    def finish(self, *, require_success: bool = True) -> Finished | None:
+    def finish(
+        self, *, require_success: bool = True, require_usage: bool = True
+    ) -> Finished | None:
         try:
             if self.streaming:
                 self.sse.finish()
@@ -149,7 +151,7 @@ class UsageObserver:
             raise BackendError("Invalid native usage framing") from exc
         if (
             not self.terminal
-            or (self.measured is None and not self.failed)
+            or (require_usage and self.measured is None and not self.failed)
             or (require_success and self.failed)
         ):
             raise BackendError("Native response lacks successful terminal usage")

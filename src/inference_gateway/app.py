@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from inference_gateway.accounting import MeteredBackend, reconciliation_loop
 from inference_gateway.adapters import response_api
+from inference_gateway.adapters.alterations import RefusedRequest, refuse_stored_state
 from inference_gateway.adapters.http_stream import ManagedStreamingResponse
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
@@ -52,7 +53,6 @@ from inference_gateway.core.native import NativeBackend
 from inference_gateway.core.service import GenerationService
 from inference_gateway.runtime import (
     EngineFactory,
-    RunnerPolicy,
     build_engine,
     livepeer_backend,
     load_livepeer_settings,
@@ -164,7 +164,6 @@ def create_app(
     *,
     livepeer_settings: LivepeerSettings | None = None,
     engine_factory: EngineFactory | None = None,
-    runner_policy: RunnerPolicy | None = None,
     accounting_source: AccountingSource | None = None,
     native_backend: NativeBackend | None = None,
 ) -> FastAPI:
@@ -228,7 +227,6 @@ def create_app(
                 engine_factory or build_engine,
                 partial(writer.send, ledger.record_usage) if ledger and writer else None,
                 partial(writer.send, ledger.bind_job) if ledger and writer else None,
-                runner_policy,
             ) as live:
                 service = compose(live)
                 native = live.native_backend
@@ -325,16 +323,12 @@ def create_app(
                     request_id=request_id,
                     headers=request.headers.items(),
                     query=request.scope.get("query_string", b""),
+                    alterations=config.alterations,
+                    metered=ledger is not None,
                 )
                 if not native.supports(raw.model, raw.endpoint):
                     # Permanent until configuration changes, so unlike 503 it invites no retry.
                     return failure(protocol, UNAVAILABLE_ON_ENDPOINT, 400, request_id)
-                # The entry's request schema, checked before payment and off the event loop. Its
-                # lines name where and what the schema wants, never the request's values.
-                if problems := await asyncio.to_thread(native.problems, raw):
-                    broken = "; ".join(problems[:3])
-                    message = f"Request breaks the endpoint's wire profile: {broken}"
-                    return failure(protocol, message, 400, request_id)
                 if ledger and principal:
                     await begin(raw.model, "systemone" if native_only else protocol)
                 return NativeHTTPResponse(
@@ -352,6 +346,11 @@ def create_app(
             if protocol == "anthropic" and request.headers.get("anthropic-version") != "2023-06-01":
                 return failure(protocol, "Use anthropic-version: 2023-06-01", 400, request_id)
             include_usage = False
+            if protocol == "openai" and isinstance(data, dict):
+                if responses_api:
+                    refuse_stored_state(data)
+                if config.alterations.force_store_false and type(data.get("store")) is bool:
+                    del data["store"]  # A translated request never asks a runner to store.
             if responses_api:
                 response_body = response_api.ResponsesRequest.model_validate(data)
                 command, streaming = response_api.command(response_body), response_body.stream
@@ -364,6 +363,8 @@ def create_app(
             else:
                 anthropic_body = AnthropicRequest.model_validate(data)
                 command, streaming = anthropic_request(anthropic_body), anthropic_body.stream
+        except RefusedRequest as refused:
+            return failure(protocol, str(refused), 400, request_id)
         except (ValueError, ValidationError, KeyError, TypeError, RecursionError):
             # Do not reflect potentially sensitive prompt/tool values in errors.
             return failure(

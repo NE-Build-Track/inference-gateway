@@ -100,7 +100,7 @@ async def test_probe_completes_or_disconnects_and_closes(terminal):
             return stream
 
     engine = SimpleNamespace(jobs=SimpleNamespace(streaming=Streaming()))
-    route = ModelRoute(name="fake")
+    route = ModelRoute(name="fake", app="chat", mode="validated")
     result = await probes.probe(engine, LivepeerSettings(routes=(route,)), route, "baseline", {})
     assert result["status"] == ("observed" if terminal else "Unsupported Response")
     assert stream.complete_count == int(terminal)
@@ -141,7 +141,7 @@ async def test_a_probe_run_pays_as_its_own_actor_and_keeps_its_engine_database(
     )
     built = []
 
-    async def build_engine(settings, policy):
+    async def build_engine(settings):
         built.append(
             (
                 settings.tenant_id,
@@ -154,7 +154,6 @@ async def test_a_probe_run_pays_as_its_own_actor_and_keeps_its_engine_database(
         raise RuntimeError("stop before anything is paid")
 
     monkeypatch.setattr(probes, "load_livepeer_settings", lambda _: gateway)
-    monkeypatch.setattr(probes, "load_policy", lambda _: None)
     monkeypatch.setattr(probes, "build_engine", build_engine)
     monkeypatch.setenv("LPB_DATABASE_URL", "sqlite+aiosqlite:////data/gateway-engine.db")
     monkeypatch.setenv("LPB_ENGINE_ID", "gateway")

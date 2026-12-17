@@ -115,9 +115,9 @@ Unsupported Response. Valid media inputs and high effort were rejected by the ru
 
 
 Models and stateless Responses now have offline SDK/engine coverage described in the
-[contract](product-specs/models-and-responses.md). Live Gemma acceptance is pending its route and a
-runner contract v1 envelope. Existing Qwen probe results predate runner contract v1; they do not
-certify v1 selection or native Responses transport.
+[contract](product-specs/models-and-responses.md). Live Gemma acceptance is pending its route and
+valid `model_name` metadata. Existing Qwen probe results predate strict metadata routing; they do
+not certify the new routing or native Responses transport.
 
 The completed Models/Responses implementation passed 326 tests and the full repository checks.
 The candidate Docker image passed isolated fake-backend HTTP smoke tests for Models, Responses
@@ -196,6 +196,15 @@ Batteries and the runner transport. On 15 and 16 December the `work`
 role ran against a payment clearinghouse on Railway: the first start allotted, and one paid job reached
 `applied`. With Batteries, the first start that allots, the migration of a deployment that holds a
 shared allocation, and a paid job on each route mode are unverified. See the [plan](exec-plans/active/engine-recovery-repin.md).
+
+On 17 December the gateway stopped using the live runner standard and went back to
+`inference_contract: 1` metadata ([decision](design-docs/decisions.md#the-live-runner-standard-removed)).
+`make check` passes with a test on the Qwen runner's own discovery record of that day: it is eligible
+for validated chat and for all three native chat endpoints. No paid job has run on this version.
+
+On 17 December the gateway went back to the old runner format and made pass-through the default. The OpenAI,
+Anthropic and TypeSafe SDKs then [passed on the live network](../live-runner/tests/sdk-live-2026-12-17.md), with
+paid jobs on all four endpoints through Batteries and the cost reconciled exactly.
 
 System One and per-SDK model lists pass `make check` with 589 tests, including round trips and model
 lists through the real `typesafe-sdk`, OpenAI and Anthropic clients and one decision through Builder

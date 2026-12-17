@@ -1,0 +1,17 @@
+{
+  "observed_at": "2026-12-17T13:44:45.777112265Z",
+  "url": "https://orch-eu-central.open-pool.com/apps/runner_dry7vore/app",
+  "app": "blueclaw/chat/qwen3.8-27b",
+  "version": "1.2.0",
+  "metadata": "{\"admission\":\"candidate\",\"deployment_revision\":\"sha256:f0784dde5fd9d03f7319d757b17a8e9a18ad2e0bd1e3542af7d999c2aa0bf58c\",\"endpoints\":{\"chat_completions\":{\"path\":\"/v1/chat/completions\",\"profile\":\"openai.chat.v1\",\"stream_usage\":\"include_usage_required\",\"usage\":\"chat.final.v1\"},\"messages\":{\"path\":\"/v1/messages\",\"profile\":\"anthropic.messages.v1\",\"stream_usage\":\"terminal\",\"usage\":\"messages.events.v1\"},\"responses\":{\"path\":\"/v1/responses\",\"profile\":\"openai.responses.stateless.v1\",\"stream_usage\":\"terminal\",\"usage\":\"responses.final.v1\"}},\"inference_contract\":1,\"limits\":{\"context_tokens\":262144},\"model_name\":\"qwen3.8-27b\",\"runner_id\":\"openpool-chat-qwen\",\"runtime\":{\"image\":\"vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56\",\"name\":\"vllm\"}}",
+  "mode": "single-shot",
+  "capacity": 4,
+  "capacity_used": 0,
+  "capacity_available": 4,
+  "price_info": {
+    "price": 9649341170,
+    "price_usd": 1.388888888888889e-05,
+    "currency": "wei",
+    "unit": "seconds"
+  }
+}

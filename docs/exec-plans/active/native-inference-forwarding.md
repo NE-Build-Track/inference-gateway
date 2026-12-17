@@ -67,9 +67,8 @@ Combined GPU/payment acceptance ran on 29 October on `d3df806`; see the
 
 - Require chat stream usage opt-in instead of silently rewriting the body.
 - Require Responses `store: false`; reject stateful/background/query extensions.
-- Independent operator approval binds origin, runner, app, model, endpoint and deployment
-  revision. Expiry is checked at selection; the approvals file is re-read when it changes, so
-  revoking needs no restart.
+- Selection binds app, model, declared endpoint and approved orchestrator. Approvals per runner were
+  dropped on 17 December 2026 ([decision](../../design-docs/decisions.md#the-live-runner-standard-removed)).
 - Metadata remains a candidate declaration; the generated node stays offchain on loopback until
   explicit deployment acceptance and promotion. No automatic certification command is shipped.
 - Backend strictness belongs to native mode; existing gateway strict validation stays in

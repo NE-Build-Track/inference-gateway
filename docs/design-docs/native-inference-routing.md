@@ -1,13 +1,10 @@
 # Native inference forwarding and runner contracts
 
-> Runner metadata has since moved to [runner contract v1](../product-specs/runner-contract.md), the
-> network's live runner standard. The metadata fields proposed below describe the earlier
-> `inference_contract` format, which the gateway now ignores.
-
 Status: accepted architectural direction, 2026-10-27. Native forwarding is implemented behind explicit route configuration and
-operator admission, with offline acceptance. The [live-runner bundle](../../live-runner/README.md) implements an offline-tested
+operator admission, with offline acceptance. Approvals per runner, proposed below, were later replaced by
+the orchestrator allowlist ([decision](decisions.md#the-live-runner-standard-removed)). The [live-runner bundle](../../live-runner/README.md) implements an offline-tested
 candidate deployment/metadata contract. Its schemas supersede illustrative metadata
-below and pin image digests rather than unmeasured runtime versions. Routes still default to validated adapters. See the [native contract](../product-specs/native-inference.md)
+below and pin image digests rather than unmeasured runtime versions. Routes default to native forwarding since 17 December 2026 ([decision](decisions.md#pass-through-by-default)). See the [native contract](../product-specs/native-inference.md)
 for the implemented configuration and remaining live acceptance.
 
 ## Decision and supported backend families

@@ -4,7 +4,8 @@ Repository maintainers own these documents. Update the affected contract, design
 and tests together when behavior changes. Verification status is in [Quality](QUALITY.md).
 
 - [Architecture](../ARCHITECTURE.md): module boundaries and dependency direction.
-- [Compatibility](product-specs/compatibility.md): requests, output, and exclusions.
+- [How the gateway changes SDK requests](product-specs/sdk-alterations.md): every alteration, its reason and its flag.
+- [Compatibility](product-specs/compatibility.md): translated requests, output, and exclusions.
 - [Backend guide](design-docs/backends.md): implement and inject a backend.
 - [Decisions](design-docs/decisions.md): assumptions, tradeoffs, and revisit triggers.
 - [Operations](OPERATIONS.md): configuration and troubleshooting.
@@ -22,15 +23,14 @@ and tests together when behavior changes. Verification status is in [Quality](QU
   structured output, citations, hosted search, interleaving and media.
 - [Livepeer capability gaps](exec-plans/livepeer-capability-gaps.md): probe evidence and adapter work.
 
-- [Models and Responses](product-specs/models-and-responses.md): model routing and stateless API contract.
+- [Models and Responses](product-specs/models-and-responses.md): metadata routing and stateless API contract.
 
 - [Native inference direction](design-docs/native-inference-routing.md): vLLM, Ollama and SGLang; runner metadata, lean forwarding and accounting boundaries.
 
 - [Live-runner bundle](../live-runner/README.md): candidate contract, pinned runtimes and readiness.
 - [Native transport boundary](design-docs/native-transport-integration.md): implemented components and the NE dependency review chain.
 
-- [Runner contract v1](product-specs/runner-contract.md): the live runner standard as the gateway reads it; capabilities, selection, approvals and request checks.
-- [Native inference contract](product-specs/native-inference.md): explicit route mode, admission, forwarding and accounting.
+- [Native inference contract](product-specs/native-inference.md): the default route mode, admission, forwarding and accounting.
 
 - [Native model inputs](product-specs/native-inputs.md): image request examples and modality limits.
 - [System One decisions](product-specs/system-one.md): decision models, SDK settings, rejected inputs and pricing.

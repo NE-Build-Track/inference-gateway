@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from inference_gateway.adapters.alterations import DEFAULTS, Alterations
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -15,6 +17,7 @@ class Settings:
     timeout_seconds: float = 300
     backend: Literal["fake", "livepeer"] = "fake"
     accounting_db: str | None = None
+    alterations: Alterations = DEFAULTS
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
@@ -27,13 +30,19 @@ class Settings:
             raise ValueError("backend must be fake or livepeer")
 
 
+# Route settings that shape a translated request.
+TRANSLATION_ONLY = frozenset(
+    {"upstream_api", "disable_thinking", "capabilities", "reasoning_efforts", "input_media"}
+)
+
+
 class ModelRoute(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    # What clients send; a runner serves the route when its envelope's model name is the same.
     name: str = Field(min_length=1)
-    # A capability from the standard's list, such as `chat` or `decision`: a runner's App ID.
-    capability: str = Field(default="chat", min_length=1)
-    mode: Literal["validated", "native"] = "validated"
+    app: str = Field(min_length=1)
+    upstream_model: str | None = Field(default=None, min_length=1)
+    # `native` forwards the client's message; `validated` translates it for a chat-only runner.
+    mode: Literal["validated", "native"] = "native"
     upstream_api: Literal["chat_completions", "responses"] = "chat_completions"
     # The initial Qwen runner supports this vLLM extension. Other routes can omit it.
     disable_thinking: bool = True
@@ -60,6 +69,11 @@ class ModelRoute(BaseModel):
 
     @model_validator(mode="after")
     def coherent_capabilities(self) -> "ModelRoute":
+        if self.mode == "native" and (given := TRANSLATION_ONLY & self.model_fields_set):
+            # They would do nothing: the runner reads the client's own message.
+            raise ValueError(f"{', '.join(sorted(given))} need a route with mode validated")
+        if self.upstream_model is not None and self.upstream_model != self.name:
+            raise ValueError("Model name must match metadata and upstream identity")
         if (self.reasoning_efforts or "reasoning_budget" in self.capabilities) and (
             "reasoning" not in self.capabilities
         ):
@@ -77,10 +91,10 @@ class LivepeerSettings(BaseModel):
     actor_id: str = Field(default="shared-application", min_length=1)
     # What the live composition root allots to that actor from the grant when it has no allocation.
     allotment_usd: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=6)
-    routes: tuple[ModelRoute, ...] = (ModelRoute(name="qwen3.8-27b"),)
+    routes: tuple[ModelRoute, ...] = (
+        ModelRoute(name="qwen3.8-27b", app="blueclaw/chat/qwen3.8-27b"),
+    )
     approved_orchestrators: tuple[str, ...] = ()
-    # A JSON array of approvals with their conformance reports, re-read when it changes.
-    approvals_file: str | None = Field(default=None, min_length=1)
     timeout_seconds: float = Field(default=300, gt=0, le=3600)
     first_byte_timeout_seconds: float = Field(default=60, gt=0, le=3600)
     idle_timeout_seconds: float = Field(default=60, gt=0, le=3600)
@@ -93,8 +107,6 @@ class LivepeerSettings(BaseModel):
         for name in {r.name for r in self.routes}:
             if len({r.mode for r in self.routes if r.name == name}) != 1:
                 raise ValueError("A model must have one route mode")
-        if not self.routes or len({(r.name, r.capability) for r in self.routes}) != len(
-            self.routes
-        ):
-            raise ValueError("Configure at least one route with unique model/capability pairs")
+        if not self.routes or len({(r.name, r.app) for r in self.routes}) != len(self.routes):
+            raise ValueError("Configure at least one route with unique model/app pairs")
         return self

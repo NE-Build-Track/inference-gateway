@@ -1,4 +1,4 @@
-"""Inspect only the routing/accounting envelope; retain the original request bytes."""
+"""Inspect only the routing/accounting envelope; change only what `alterations` documents."""
 
 import base64
 import json
@@ -6,16 +6,15 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-from inference_gateway.core.native import NativeRequest
-
-# The gateway's native surfaces. Each endpoint's wire profile, and the path runners serve it on,
-# come from the registry in the backend.
-SURFACES = {
-    "/v1/chat/completions": "chat_completions",
-    "/v1/responses": "responses",
-    "/v1/messages": "messages",
-    "/v1/systemone": "systemone",
-}
+from inference_gateway.adapters.alterations import (
+    DEFAULTS,
+    Alterations,
+    refuse_stored_state,
+    with_stream_usage,
+    without_storage,
+)
+from inference_gateway.adapters.runner_metadata import PROFILES
+from inference_gateway.core.native import NativeRequest, StreamUsage
 
 # The Anthropic SDK's `beta.messages` client adds exactly this to every call.
 ANTHROPIC_BETA_QUERY = b"beta=true"
@@ -83,13 +82,17 @@ def envelope(
     headers: Iterable[tuple[str, str]] = (),
     query: bytes = b"",
     max_bytes: int = 8 * 1024 * 1024,
+    alterations: Alterations = DEFAULTS,
+    metered: bool = True,
 ) -> NativeRequest:
-    endpoint = SURFACES.get(path)
+    endpoint = next((k for k, v in PROFILES.items() if v["path"] == path), None)
     if endpoint is None or len(body) > max_bytes:
         raise InvalidNativeRequest("Unsupported endpoint or oversized request")
+    stream_usage: StreamUsage = "deliver"
     try:
+        sent = text = body.decode("utf-8")
         data = json.loads(
-            body.decode("utf-8"),
+            text,
             object_pairs_hook=_object,
             parse_constant=_invalid_constant,
         )
@@ -102,11 +105,7 @@ def envelope(
         if type(streaming) is not bool:
             raise ValueError()
         if endpoint == "responses":
-            # Explicit false avoids a backend's implicit storage default.
-            if data.get("store") is not False or data.get("background", False) is not False:
-                raise ValueError()
-            if "previous_response_id" in data or "conversation" in data:
-                raise ValueError()
+            refuse_stored_state(data)
         if endpoint == "systemone":
             # Decisions have no stream: some backends ignore the flag and answer with plain JSON.
             if streaming or any(field in data for field in SYSTEM_ONE_UNSUPPORTED):
@@ -114,9 +113,10 @@ def envelope(
             if "images" in data and not _inline_images(data["images"]):
                 raise ValueError()
         if endpoint == "chat_completions" and streaming:
-            options = data.get("stream_options")
-            if not isinstance(options, dict) or options.get("include_usage") is not True:
-                raise ValueError()
+            text, stream_usage = with_stream_usage(data, text, alterations, metered=metered)
+        text = without_storage(endpoint, data, text, alterations)
+        if text is not sent:
+            body = text.encode("utf-8")
     except (ValueError, TypeError, RecursionError):
         raise InvalidNativeRequest("Invalid native routing or accounting envelope") from None
     # Allowlist prevents credentials, Livepeer control headers and hop-by-hop fields leaking.
@@ -135,4 +135,6 @@ def envelope(
         raise InvalidNativeRequest("Query parameters require an admitted profile")
     # Dropped: a job goes to the entry's own path, and `anthropic-beta`, which is forwarded, is what
     # names the features.
-    return NativeRequest(request_id, model, endpoint, path, b"", forwarded, body, streaming)
+    return NativeRequest(
+        request_id, model, endpoint, path, b"", forwarded, body, streaming, stream_usage
+    )

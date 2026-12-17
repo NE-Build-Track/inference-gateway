@@ -73,8 +73,8 @@ those and `GATEWAY_APPROVED_ORCHESTRATORS` together for your deployment. Discove
 listed origin's `/discovery` every 30 seconds and drops runners without an `observed_at` stamp,
 so orchestrators on node v1.0.2 or earlier do not appear. A private address, such as a local
 orchestrator, also needs a `Grants` entry. Builder Core keeps a runner's `orchestrator_url`
-only when the runner URL is on its orchestrator's origin, so the allowlist and native approvals
-never admit a runner served from another host. `LPB_DISCOVERY_URL` defaults to
+only when the runner URL is on its orchestrator's origin, so the allowlist
+never admits a runner served from another host. `LPB_DISCOVERY_URL` defaults to
 `http://discovery:8939/discovery` in Compose and is required: Builder Core does not start
 without it. Set it explicitly when using an external discovery service. With `LPB_ROLE=work`, an empty
 value selects the payment clearinghouse's own runner list.
@@ -131,30 +131,28 @@ python3 deploy/livepeer/orchestrator/render-config.py --mode offchain
 docker compose -f deploy/livepeer/orchestrator/compose.yaml up -d --build
 ```
 
-The node statically registers the local vLLM HTTP server under App ID `chat` with a
-[runner contract v1](../../docs/product-specs/runner-contract.md) envelope. A readiness service, the
-standard's `runner-contract ready`, answers the node's health check, ready only after a self-test of
-the chat profile passes. It installs the tool pinned in
-[readiness.txt](../../live-runner/tooling/readiness.txt) each time it starts, so the host needs access
-to GitHub and PyPI. The
-envelope's `deployment_revision` hashes the digest-pinned vLLM and readiness images, the model's
-`MODEL_ID` and `MODEL_REVISION`, and the tool parser, so change `MODEL_REVISION` with `MODEL_ID`.
+The node statically registers the local vLLM HTTP server, checks its health and advertises
+`RUNNER_APP`. The vLLM image and the model are pinned, so change `MODEL_REVISION` with `MODEL_ID`.
 vLLM is not exposed directly on the host. The orchestrator listens on host
 loopback by default. Configure `ORCHESTRATOR_BIND` and `ORCHESTRATOR_SERVICE_URL` for remote
 access, with a TLS reverse proxy for public deployment. The advertised address must be
 reachable from gateway/discovery containers; their `localhost` is not the host machine.
 
-For gateway routing to this runner, set `GATEWAY_MODEL_NAME` to the orchestrator's
-`SERVED_MODEL_NAME`, which defaults to `gateway-model`. The envelope names that model, and the
-gateway routes by it, so the two must match. Add this orchestrator to `Nodes` in
+For gateway routing to this runner, use a translated route, because its metadata names only the model:
+
+```sh
+GATEWAY_MODEL_ROUTES='[{"name":"gateway-model","app":"inference/chat/default","mode":"validated"}]'
+```
+
+`name` must match the orchestrator's `SERVED_MODEL_NAME`, which the renderer advertises as runner
+metadata. Add this orchestrator to `Nodes` in
 `gateway/config/discovery.toml`, with a `Grants` entry when its address is private.
 The existing gateway payment backend still requires its normal engine/signer configuration even
 when the runner is free.
 
 This stack serves vLLM through a validated route. For native routes and decision models, render a
-runner from the [live-runner bundle](../../live-runner/README.md), add its route to the gateway's
-`.env`, and put its approvals in `config/approvals/approvals.json` with `GATEWAY_APPROVALS_FILE`
-set. See the [native contract](../../docs/product-specs/native-inference.md) and the
+runner from the [live-runner bundle](../../live-runner/README.md) and add its route to the
+gateway's `.env`, with its orchestrator in `GATEWAY_APPROVED_ORCHESTRATORS`. See the [native contract](../../docs/product-specs/native-inference.md) and the
 [System One deployment steps](../../docs/product-specs/system-one.md#deploy).
 
 ### Paid on-chain configuration

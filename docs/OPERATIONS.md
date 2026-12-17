@@ -13,6 +13,8 @@ paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DE
 | `GATEWAY_API_KEY` | Unset | Legacy shared key; incompatible with registry mode |
 | `GATEWAY_ACCOUNTING_DB` | Unset locally; `/data/gateway.db` in Compose | Registry authentication and durable accounting |
 | `GATEWAY_ALLOW_UNAUTHENTICATED` | `false` | `true` lets `GATEWAY_BACKEND=livepeer` start with neither setting above |
+| `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat; see [how the gateway changes SDK requests](product-specs/sdk-alterations.md) |
+| `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` whatever the client asks; see the same page |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Positive finite generation deadline |
 | CLI `--host` | `127.0.0.1` | Listen address |
 | CLI `--port` | `8000` | Listen port |
@@ -30,7 +32,7 @@ HTTP headers return the ID for correlation. Logs are ephemeral unless the operat
 collects them. Metrics, traces, and validation-error counters are not yet implemented.
 
 For HTTP 400, compare the request with the [compatibility contract](product-specs/compatibility.md).
-Unknown fields fail deliberately. For Anthropic, include its version header. For 401,
+On translated routes, unknown fields fail deliberately and Anthropic needs its version header. For 401,
 check the key, its expiry/revocation, user status and the protocol's authentication header.
 A 403 means the key lacks the required scope. For 502,
 check the backend implementation and its event contract. For 504, inspect backend latency
@@ -74,13 +76,8 @@ On its first start, v0.2.3 builds two report indexes in the accounting database 
 version 4. v0.2.2 and earlier refuse a version 4 database, so back up the database before upgrading. To roll back, follow the
 [ledger plan](exec-plans/completed/ledger-event-loop.md#rollback).
 
-v0.3.0 reads only [runner contract v1](product-specs/runner-contract.md) and ignores runners in
-earlier metadata formats, logging each once with the reason. It speaks the v2 chat profiles, so a
-runner must advertise `openai.chat.v2`, `anthropic.messages.v2` or `openai.responses.stateless.v2`
-to be selected. Before upgrading, change each route's `app` in `GATEWAY_MODEL_ROUTES` to the
-capability its runners serve (`"capability":"chat"`, the default), remove `GATEWAY_CHAT_APP`,
-`GATEWAY_UPSTREAM_MODEL` and `GATEWAY_NATIVE_APPROVALS`, and move native approvals into
-`GATEWAY_APPROVALS_FILE` with each runner's conformance report. The accounting database is unchanged.
+v0.3.0 reads only the live runner standard's metadata (runner contract v1) and routes by capability.
+The next release doesn't; see below. v0.3.0's own settings are in its tag's documentation.
 
 ## Unreleased changes since v0.3.0
 
@@ -90,6 +87,25 @@ discovery runs from the gateway image. Use v0.3.0 images only with the files at 
 
 Before upgrading:
 
+- **Routes and runners.** v0.3.0's runner contract v1 is gone
+  ([decision](design-docs/decisions.md#the-live-runner-standard-removed)). The gateway reads
+  `inference_contract: 1` metadata again, as v0.2.3 did, and ignores runners that publish only
+  `runner_contract: 1`.
+  - Give each route in `GATEWAY_MODEL_ROUTES` the `app` its runners register under, such as
+    `"app":"blueclaw/chat/qwen3.8-27b"`, and remove `capability`. A route without `app`, or with
+    `capability`, stops the gateway from starting.
+  - For a single model, `GATEWAY_CHAT_APP` is back and defaults to `blueclaw/chat/qwen3.8-27b`.
+  - Remove `GATEWAY_APPROVALS_FILE`, and from v0.2.3 `GATEWAY_NATIVE_APPROVALS`. Neither is read. A
+    native route now uses any runner of its app that declares the endpoint, so set
+    `GATEWAY_APPROVED_ORCHESTRATORS` to the operators you trust.
+- **Pass-through by default.** A route without `mode` now forwards the client's message instead of
+  translating it ([decision](design-docs/decisions.md#pass-through-by-default)).
+  - The runner's metadata must declare each API your clients use. For a runner that speaks only OpenAI chat,
+    or declares only `model_name`, add `"mode":"validated"`.
+  - A route that sets `disable_thinking`, `capabilities`, `upstream_api`, `reasoning_efforts` or
+    `input_media` needs `"mode":"validated"` too, or the gateway doesn't start.
+  - A reasoning model now reasons unless the client turns that off. Translated routes turned it off.
+  - The gateway [changes two fields](product-specs/sdk-alterations.md) of some requests. Tell your clients.
 - **Payment.** Set `GATEWAY_TENANT_ID` and `GATEWAY_ALLOTMENT_USD`, and remove the `LPB_SHARED_*`
   settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
   see [moving a deployment](../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation).
@@ -107,8 +123,9 @@ Before upgrading:
 
 What clients and reports show:
 
-- A validated route also uses a runner that advertises `openai.chat.v1`, for requests that version
-  describes ([runner contract](product-specs/runner-contract.md#what-the-gateway-serves)).
+- Requests are no longer checked against a published schema before payment. The gateway's own checks
+  stay, but a native request the runner refuses has been paid for. System One forwards top-level
+  fields it doesn't know.
 - A failed job is answered from the engine's `recovery`, which changes some 503s to 502 or 400; see the
   [compatibility contract](product-specs/compatibility.md#livepeer-backend).
 - `LPB_ROLE=work` pays through a payment clearinghouse.
@@ -223,24 +240,35 @@ pins with `scripts/prepare-runner-trust.py` when needed, or select another alrea
 approved orchestrator with `GATEWAY_APPROVED_ORCHESTRATORS`. Do not replace trust pins solely
 because an endpoint presents a different certificate.
 
-## Models and Responses rollout
+## Live test with each SDK
 
-Each runner registers under [runner contract v1](product-specs/runner-contract.md): App ID `chat`,
-and an envelope naming the exact served model, for example `"model":{"name":"gemma4:26b",…}`, and
-the profiles it speaks. Update runner registration and the gateway together: the gateway ignores
-runners in earlier metadata formats, and logs each once with the reason. Configure the gateway's
-approved orchestrators, existing signer/payment settings and retail prices as before, then
-configure the model route:
+This sends paid requests with the official SDKs and prints no prompts, answers or keys. Leave a model out to
+skip its SDK:
 
 ```sh
-GATEWAY_MODEL_ROUTES='[{"name":"gemma4:26b","upstream_api":"responses","capabilities":["parallel_tools","media_input"],"input_media":["image"]}]'
+uv run python scripts/test-live-sdks.py --run --url http://127.0.0.1:8000 --key-file /private/gateway-key \
+  --openai qwen3.8-27b --anthropic qwen3.8-27b --typesafe Cloudflare/clef-flash
 ```
 
-Declare only capabilities verified on every matching runner of that route. Use
+Each model needs a route and, in registry mode, a retail price whose version name no other price uses.
+[The 17 December run](../live-runner/tests/sdk-live-2026-12-17.md) cost less than a cent.
+
+## Models and Responses rollout
+
+Each runner must register JSON metadata containing the exact
+served model name, for example `{"model_name":"gemma4:26b"}`. Do not replace missing metadata with the app name. Configure the gateway's approved orchestrators,
+existing signer/payment settings and retail prices as before, then configure the model route:
+
+```sh
+# Replace your-team/gemma-app with the actual registered application ID.
+GATEWAY_MODEL_ROUTES='[{"name":"gemma4:26b","app":"your-team/gemma-app","mode":"validated","upstream_api":"responses","capabilities":["parallel_tools","media_input"],"input_media":["image"]}]'
+```
+
+Declare only capabilities verified on every matching runner in that model/app route. Use
 `upstream_api:"chat_completions"` to expose the stateless Responses subset through a chat runner;
-use `responses` when the runner declares `openai.responses.stateless.v2`. Route names must equal the
-envelope's `model.name`. A runner whose envelope says `admission: private` serves only with an
-approval in `GATEWAY_APPROVALS_FILE`.
+use `responses` when the runner implements the native endpoint. Duplicate names on different
+apps add alternative offerings, selected before paid dispatch. Names must match `model_name`;
+legacy aliases and different `upstream_model` values are no longer accepted.
 
 Build a candidate without replacing the published v0.0.1 image:
 
@@ -249,7 +277,7 @@ IMAGE_TAG=models-responses scripts/build-images.sh gateway
 ```
 
 Set the same `IMAGE_TAG` in an isolated deployment with a separate engine ID/database and port while retaining
-approved TLS trust. Readiness requires an eligible runner envelope. A 200 empty `/v1/models` list can
+approved TLS trust. Readiness requires eligible model metadata. A 200 empty `/v1/models` list can
 mean no approved available supply or no retail price; 401/403 indicates authentication/scope issues.
 Bearer authentication works for every caller; Anthropic clients can also use `x-api-key`. The
 contents depend on the caller: see [model lists](product-specs/models-and-responses.md#model-lists).

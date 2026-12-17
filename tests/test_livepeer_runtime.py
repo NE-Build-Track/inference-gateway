@@ -3,7 +3,6 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from contract_helpers import CHAT, envelope, policy
 from cryptography.fernet import Fernet
 from livepeer_builder import ActorContext, BuilderEngine, EngineSupply, JobFailed, JobRequest
 from livepeer_builder.testing import (
@@ -13,6 +12,7 @@ from livepeer_builder.testing import (
     make_engine,
     runner,
 )
+from runner_helpers import CHAT, runner_metadata
 
 from inference_gateway.app import Settings, create_app
 from inference_gateway.backends.discovery import FilteredDiscovery
@@ -28,12 +28,12 @@ from inference_gateway.runtime import (
 async def test_lifespan_owns_engine_and_readiness():
     app_name = "chat"
     engine = FakeEngine(
-        streaming=True, runners=[runner(app_name, metadata=envelope("public", CHAT))]
+        streaming=True, runners=[runner(app_name, metadata=runner_metadata("public", CHAT))]
     )
-    options = LivepeerSettings(routes=(ModelRoute(name="public", capability=app_name),))
+    options = LivepeerSettings(routes=(ModelRoute(name="public", app=app_name, mode="validated"),))
 
-    async def factory(settings, runner_policy):
-        assert settings == options and runner_policy.contract.release == "2026.11.3"
+    async def factory(settings):
+        assert settings == options
         return engine
 
     app = create_app(
@@ -61,7 +61,7 @@ async def test_startup_failure_closes_engine(fail_start):
 
         engine.start = start
 
-    async def factory(settings, runner_policy):
+    async def factory(settings):
         return engine
 
     app = create_app(
@@ -78,7 +78,7 @@ async def test_startup_failure_closes_engine(fail_start):
 async def test_empty_discovery_is_not_ready():
     engine = FakeEngine(streaming=True)
 
-    async def factory(settings, runner_policy):
+    async def factory(settings):
         return engine
 
     app = create_app(
@@ -100,8 +100,8 @@ def test_routes_and_limits_from_environment():
         "GATEWAY_TIMEOUT_SECONDS": "45",
         "GATEWAY_MODEL_ROUTES": json.dumps(
             [
-                {"name": "one"},
-                {"name": "two", "capability": "chat", "disable_thinking": False},
+                {"name": "one", "app": "team/one"},
+                {"name": "two", "app": "team/two", "mode": "validated", "disable_thinking": False},
             ]
         ),
         "GATEWAY_ACTOR_ID": "actor",
@@ -112,19 +112,29 @@ def test_routes_and_limits_from_environment():
     config = load_livepeer_settings(settings, env)
     assert config.actor_id == "actor" and config.timeout_seconds == 45
     assert config.first_byte_timeout_seconds == 10
-    assert config.routes[0].capability == "chat"
+    assert config.routes[0].app == "team/one"
     assert not config.routes[1].disable_thinking
-    assert config.approvals_file is None
+
+
+def test_the_single_model_settings_name_the_runner_app():
+    (default,) = load_livepeer_settings(Settings(), {}).routes
+    assert (default.name, default.app) == ("qwen3.8-27b", "blueclaw/chat/qwen3.8-27b")
+    env = {"GATEWAY_MODEL_NAME": "other", "GATEWAY_CHAT_APP": "team/other"}
+    (named,) = load_livepeer_settings(Settings(), env).routes
+    assert (named.name, named.app, named.mode) == ("other", "team/other", "native")
 
 
 @pytest.mark.parametrize(
     "values",
     [
         {"GATEWAY_MODEL_ROUTES": "{}"},
-        {"GATEWAY_MODEL_ROUTES": '[{"name":"a"},{"name":"a","capability":"chat"}]'},
-        {"GATEWAY_MODEL_ROUTES": '[{"name":"a","typo":true}]'},
-        # Before v1, a route named an operator's App ID.
-        {"GATEWAY_MODEL_ROUTES": '[{"name":"a","app":"blueclaw/chat/a"}]'},
+        {"GATEWAY_MODEL_ROUTES": '[{"name":"a","app":"x"},{"name":"a","app":"x"}]'},
+        {"GATEWAY_MODEL_ROUTES": '[{"name":"a","app":"x","typo":true}]'},
+        {"GATEWAY_MODEL_ROUTES": '[{"name":"a"}]'},
+        # Translation settings do nothing on a pass-through route.
+        {"GATEWAY_MODEL_ROUTES": '[{"name":"a","app":"x","disable_thinking":true}]'},
+        # v0.3.0's form: a route named a capability.
+        {"GATEWAY_MODEL_ROUTES": '[{"name":"a","capability":"chat"}]'},
         {"GATEWAY_MAX_ATTEMPTS": "0"},
         {"GATEWAY_APPROVED_ORCHESTRATORS": "https://user:private-secret@host"},
         {"GATEWAY_IDLE_TIMEOUT_SECONDS": "nan"},
@@ -233,7 +243,7 @@ async def test_payment_configuration_fails_without_values_or_secrets_in_error(
     engine_env(monkeypatch, tmp_path, **changes)
     no_engine(monkeypatch)
     with pytest.raises(ValueError) as exc:
-        await build_engine(ALLOTTED, policy())
+        await build_engine(ALLOTTED)
     assert "private-secret" not in str(exc.value) and "LPB_" in str(exc.value)
 
 
@@ -246,7 +256,7 @@ async def test_the_removed_shared_allocation_settings_configure_nothing(monkeypa
     monkeypatch.setenv("LPB_SHARED_ALLOCATION_ID", "fixture-allocation")
     no_engine(monkeypatch)
     with pytest.raises(ValueError, match="GATEWAY_ALLOTMENT_USD") as exc:
-        await build_engine(LivepeerSettings(), policy())
+        await build_engine(LivepeerSettings())
     assert "private-secret" not in str(exc.value)
 
 
@@ -343,13 +353,13 @@ async def test_build_engine_allots_before_it_hands_the_engine_over(monkeypatch, 
         monkeypatch.setattr(engine, "stop", stop)
         settings = ALLOTTED.model_copy(update={"tenant_id": tenant})
         if tenant == "default":
-            assert await build_engine(settings, policy()) is engine
+            assert await build_engine(settings) is engine
             admin = ActorContext(actor_id="operator", credential_kind="clearinghouse_admin")
             assert (await engine.payments.get_actor(admin, tenant, settings.actor_id)).allocation_id
             assert not stopped
         else:
             with pytest.raises(ValueError, match="GATEWAY_TENANT_ID"):
-                await build_engine(settings, policy())
+                await build_engine(settings)
             assert stopped == [True]  # what the gateway opened, it closes
         monkeypatch.undo()
 
@@ -377,12 +387,12 @@ async def test_build_engine_accepts_the_work_role_and_allots_its_actor_once(monk
             return engine
 
         monkeypatch.setattr(BuilderEngine, "create", create)
-        assert await build_engine(ALLOTTED, policy()) is engine
+        assert await build_engine(ALLOTTED) is engine
         assert len(manager.allotments) == 1
 
 
-async def test_discovery_filters_capability_and_origin_without_owning_source():
-    meta = envelope("m", CHAT)
+async def test_discovery_filters_app_and_origin_without_owning_source():
+    meta = runner_metadata("m", CHAT)
 
     class Source:
         async def fetch(self):
@@ -404,7 +414,7 @@ async def test_discovery_configuration_is_required_before_engine_creation(
 ):
     engine_env(monkeypatch, tmp_path, LPB_DISCOVERY_URL=None)
     options = LivepeerSettings(
-        routes=(ModelRoute(name="m", capability="chat", mode=mode),), allotment_usd=Decimal(5)
+        routes=(ModelRoute(name="m", app="chat", mode=mode),), allotment_usd=Decimal(5)
     )
     created = []
     engine = FakeEngine(streaming=True)
@@ -419,12 +429,12 @@ async def test_discovery_configuration_is_required_before_engine_creation(
     monkeypatch.setattr(BuilderEngine, "create", create)
     monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
     with pytest.raises(ValueError) as exc:
-        await build_engine(options, policy())
+        await build_engine(options)
     assert "LPB_DISCOVERY_URL" in str(exc.value)
     assert "private-secret" not in str(exc.value)
     assert created == []
     monkeypatch.setenv("LPB_DISCOVERY_URL", "http://discovery.test:8939/discovery")
-    assert await build_engine(options, policy()) is engine
+    assert await build_engine(options) is engine
     assert created == ["http://discovery.test:8939/discovery"]
 
 
@@ -440,18 +450,18 @@ async def test_native_contract_mismatch_fails_before_engine_creation(monkeypatch
         pytest.fail("Incompatible native engine must not open resources")
 
     monkeypatch.setattr(BuilderEngine, "create", unexpected_create)
-    settings = LivepeerSettings(routes=(ModelRoute(name="m", capability="chat", mode="native"),))
+    settings = LivepeerSettings(routes=(ModelRoute(name="m", app="chat", mode="native"),))
     with pytest.raises(ValueError, match="lacks the native HTTP contract"):
-        await build_engine(settings, policy())
+        await build_engine(settings)
 
 
 async def test_native_requires_response_headers_before_engine_creation(monkeypatch):
     import inference_gateway.runtime as runtime
 
     monkeypatch.setattr(runtime, "JobStreamApi", object)
-    settings = LivepeerSettings(routes=(ModelRoute(name="m", capability="chat", mode="native"),))
+    settings = LivepeerSettings(routes=(ModelRoute(name="m", app="chat", mode="native"),))
     with pytest.raises(ValueError, match="uv sync --locked"):
-        await build_engine(settings, policy())
+        await build_engine(settings)
 
 
 OPT_OUT = "GATEWAY_ALLOW_UNAUTHENTICATED"

@@ -13,10 +13,9 @@ import httpx
 import httpx2
 import pytest
 from anthropic import AsyncAnthropic
-from contract_helpers import allot, approval, contract, policy
-from contract_helpers import envelope as runner_envelope
 from livepeer_builder.testing import FakeEngine, Reply, runner
 from openai import AsyncOpenAI
+from runner_helpers import allot, runner_metadata
 from typesafe_sdk import (
     AsyncTypeSafeClient,
     Image,
@@ -65,38 +64,31 @@ def decision_reply(**changes):
 class Supply:
     model: str
     advertised: tuple[str, ...]
-    approved: tuple[str, ...] | None = None  # Defaults to everything advertised.
     capacity: int = 1
-    expires_at: float | None = None
     validated: bool = False
 
 
-def capability_of(endpoint):
+def app_of(endpoint):
     return "decision" if endpoint == SYSTEM_ONE else "chat"
 
 
 def gateway(*supply, replies=None, tmp_path=None, prices=None, routes=None):
-    """One registration per capability a supply advertises, as runner contract v1 requires."""
-    runners, approvals, default_routes = [], [], []
+    """One registration per app a supply advertises, with a route for each."""
+    runners, default_routes = [], []
     for index, item in enumerate(supply):
-        revision = "sha256:" + f"{index:x}" * 64
-        for capability in ("chat", "decision"):
-            endpoints = tuple(e for e in item.advertised if capability_of(e) == capability)
-            if not endpoints and not (item.validated and capability == "chat"):
+        for app_name in ("chat", "decision"):
+            endpoints = tuple(e for e in item.advertised if app_of(e) == app_name)
+            if not endpoints and not (item.validated and app_name == "chat"):
                 continue
-            runner_id = f"runner-{index}-{capability}"
-            # The ID is in the envelope: Builder Core's runners carry none of their own (its D63).
-            metadata = runner_envelope(
+            runner_id = f"runner-{index}-{app_name}"
+            metadata = runner_metadata(
                 item.model,
                 endpoints or GENERATION,
-                revision=revision,
                 runner_id=runner_id,
-                runtime={"name": "sglang", "image": "sha256:" + "a" * 64},
-                limits={"context_tokens": 16384},
             )
             runners.append(
                 runner(
-                    capability,
+                    app_name,
                     url=f"https://{runner_id}",
                     metadata=metadata,
                     orchestrator_url="https://orch",
@@ -104,32 +96,19 @@ def gateway(*supply, replies=None, tmp_path=None, prices=None, routes=None):
                 )
             )
             mode = "validated" if item.validated else "native"
-            default_routes.append(ModelRoute(name=item.model, capability=capability, mode=mode))
-            if item.validated:
-                continue
-            for endpoint in item.advertised if item.approved is None else item.approved:
-                if endpoint in endpoints:
-                    approvals.append(
-                        approval(
-                            "https://orch",
-                            runner_id,
-                            item.model,
-                            endpoint,
-                            revision=revision,
-                            expires_at=item.expires_at or time.time() + 60,
-                        )
-                    )
+            default_routes.append(ModelRoute(name=item.model, app=app_name, mode=mode))
+
     engine = FakeEngine(
         streaming=True,
         runners=runners,
         replies={
-            (capability_of(endpoint), PATHS[endpoint]): reply
+            (app_of(endpoint), PATHS[endpoint]): reply
             for endpoint, reply in (replies or {}).items()
         },
     )
     options = LivepeerSettings(routes=routes or tuple(default_routes))
 
-    async def factory(_settings, _policy):
+    async def factory(_settings):
         return engine
 
     ledger, secret = None, "unused"
@@ -146,7 +125,6 @@ def gateway(*supply, replies=None, tmp_path=None, prices=None, routes=None):
         settings=settings,
         livepeer_settings=options,
         engine_factory=factory,
-        runner_policy=policy(*approvals),
     )
     return app, engine, ledger, secret
 
@@ -207,13 +185,13 @@ async def test_sdk_round_trip_forwards_bytes_and_charges_input_only(tmp_path):
 
 async def test_response_bytes_are_unchanged():
     reply = decision_reply(future="untouched")
-    app, _, _, _ = gateway(Supply("clef", (SYSTEM_ONE,)), replies={SYSTEM_ONE: reply})
+    app, engine, _, _ = gateway(Supply("clef", (SYSTEM_ONE,)), replies={SYSTEM_ONE: reply})
     async with app.router.lifespan_context(app):
         async with http_client(app) as client:
-            # The entry allows no unknown request fields; the answer's reach the client unchanged.
-            raw = b'{ "model":"clef",  "state":"s", "questions":{"q":{"type":"noul"}} }'
+            raw = b'{ "model":"clef",  "state":"s", "questions":{"q":{"type":"noul"}}, "new":1 }'
             response = await client.post(PATH, content=raw)
     assert response.status_code == 200 and response.content == b"".join(reply.chunks)
+    assert engine.jobs.requests[0][1].raw_body == raw
     assert response.headers["x-request-id"].startswith("req_")
 
 
@@ -275,7 +253,7 @@ async def test_inline_images_are_forwarded_unchanged(images):
         {"images": ["https://example.com/a.png"]},
         {"images": [{"url": "http://metadata.internal/"}]},
         {"images": [{"url": "/etc/hostname"}]},
-        {"images": [inline(PNG), "http://metadata.internal/"]},  # Every entry must qualify.
+        {"images": [inline(PNG), "http://metadata.internal/"]},  # Every image must qualify.
         {"images": ["/9j/../../etc/hostname"]},  # Starts like a JPEG; `.` is not base64.
         # Lookalikes of an inline image.
         {"images": ["data:image/png,not-base64"]},
@@ -346,18 +324,6 @@ async def test_sdk_image_helper_is_refused_because_no_backend_takes_multipart():
             with pytest.raises(TypeSafeBadRequestError):
                 await client.system_one(state=Image(PNG), questions={"q": Noul(instructions="q?")})
     assert not engine.jobs.requests
-
-
-@pytest.mark.parametrize("extra", [{"stream": False}, {"questoins": {}}])
-async def test_fields_the_entry_does_not_define_fail_before_dispatch(extra):
-    """The entry's request schema allows no other top-level fields, so a misspelling can't pass."""
-    app, engine, _, _ = gateway(
-        Supply("clef", (SYSTEM_ONE,)), replies={SYSTEM_ONE: decision_reply()}
-    )
-    async with app.router.lifespan_context(app):
-        async with http_client(app) as client:
-            response = await client.post(PATH, json={**REQUEST, **extra})
-    assert response.status_code == 400 and not engine.jobs.requests
 
 
 async def test_compressed_body_fails_before_dispatch():
@@ -541,9 +507,6 @@ async def test_sdk_ignores_should_retry_so_clients_must_disable_retries():
         (Supply("clef", (SYSTEM_ONE,)), "/v1/chat/completions", {"model": "clef", "messages": []}),
         (Supply("clef", (SYSTEM_ONE,)), "/v1/responses", {"model": "clef", "store": False}),
         (Supply("chat", (CHAT,)), PATH, {"model": "chat", "state": "s", "questions": {}}),
-        # Advertised but never approved: the runner's claim does not create support.
-        (Supply("clef", (SYSTEM_ONE, CHAT), approved=(SYSTEM_ONE,)), "/v1/chat/completions",
-         {"model": "clef", "messages": []}),
     ],
 )  # fmt: skip
 async def test_unsupported_endpoint_is_400_not_retryable_503(supply, path, body):
@@ -559,7 +522,6 @@ async def test_unsupported_endpoint_is_400_not_retryable_503(supply, path, body)
     "supply",
     [
         Supply("clef", (SYSTEM_ONE,), capacity=0),
-        Supply("clef", (SYSTEM_ONE,), expires_at=1),
     ],
 )
 async def test_temporary_unavailability_stays_503(supply):
@@ -568,6 +530,17 @@ async def test_temporary_unavailability_stays_503(supply):
         async with http_client(app) as client:
             response = await client.post(PATH, json=REQUEST)
     assert response.status_code == 503 and not engine.jobs.requests
+
+
+async def test_a_route_with_no_known_runner_is_503_not_a_wrong_endpoint():
+    """Nothing says the endpoint is wrong, so the client may try again."""
+    routes = (ModelRoute(name="clef", app="decision", mode="native"),)
+    app, engine, _, _ = gateway(Supply("other", (SYSTEM_ONE,)), routes=routes)
+    async with app.router.lifespan_context(app):
+        async with http_client(app) as client:
+            for path, body in ((PATH, REQUEST), ("/v1/messages", {"model": "clef"})):
+                assert (await client.post(path, json=body)).status_code == 503
+    assert not engine.jobs.requests
 
 
 # -- Builder Core's real engine -------------------------------------------------------------------
@@ -579,46 +552,41 @@ async def test_real_engine_selects_pays_and_records_a_decision():
     from livepeer_builder.services.discovery import MostCapacityFirst
     from livepeer_builder.testing import ScriptedStreamTransport, StreamScript, make_engine
 
-    from inference_gateway.backends.approvals import FixedApprovals
-    from inference_gateway.backends.discovery import ContractSelection
     from inference_gateway.backends.native_livepeer import LivepeerNativeBackend
+    from inference_gateway.backends.native_selection import NativeEligibility, NativeSelection
     from inference_gateway.native import forward
 
-    revision = "sha256:" + "b" * 64
     # The engine's discovery reader keeps orchestrator_url only on the runner URL's origin (D63).
     decision_runner = runner(
         "decision",
         "https://orch/apps/one/app",
         orchestrator_url="https://orch",
-        metadata=runner_envelope("clef", (SYSTEM_ONE,), revision=revision, runner_id="one"),
+        metadata=runner_metadata("clef", (SYSTEM_ONE,), runner_id="one"),
         capacity_available=1,
     )
-    # A chat profile under the decision App ID serves neither, so it is never chosen.
+    # A runner of the same app and model that declares only chat is never chosen.
     chat_runner = runner(
         "decision",
         "https://orch/apps/chat/app",
         orchestrator_url="https://orch",
-        metadata=runner_envelope("clef", (CHAT,), revision=revision, runner_id="chat"),
+        metadata=runner_metadata("clef", (CHAT,), runner_id="chat"),
         capacity_available=100,
     )
-    granted = approval("https://orch", "one", "clef", SYSTEM_ONE, revision=revision)
-    approvals = FixedApprovals((granted,))
     raw_reply = json.dumps(DECISION).encode()
     transport = ScriptedStreamTransport(
         opens=[StreamScript(events=[raw_reply], status_code=200, content_type="application/json")]
     )
-    selection = ContractSelection(MostCapacityFirst(), contract(), approvals)
+    selection = NativeSelection(MostCapacityFirst(), NativeEligibility(("https://orch",)))
     async with make_engine(
         runners=[chat_runner, decision_runner],
         supply=EngineSupply(transport=transport, selection=selection),
     ) as engine:
         await allot(engine)
         options = LivepeerSettings(
-            routes=(ModelRoute(name="clef", capability="decision", mode="native"),),
+            routes=(ModelRoute(name="clef", app="decision", mode="native"),),
         )
-        backend = LivepeerNativeBackend(engine, options, contract(), approvals)
+        backend = LivepeerNativeBackend(engine, options)
         assert backend.models_for((SYSTEM_ONE,)) == ("clef",)
-        assert backend.models_for((CHAT,)) == ()
         body = json.dumps(REQUEST).encode()
         jobs, usage, outcomes, delivered = [], [], [], bytearray()
         async with forward(
@@ -682,8 +650,6 @@ def test_usage_accepts_zero_output_and_requires_both_counts():
 LIST_SUPPLY = (
     Supply("clef", (SYSTEM_ONE,)),
     Supply("clef-busy", (SYSTEM_ONE,), capacity=0),
-    Supply("clef-claims-chat", (SYSTEM_ONE, CHAT), approved=(SYSTEM_ONE,)),
-    Supply("clef-unapproved", (SYSTEM_ONE,), approved=()),
     Supply("chat-only", (CHAT,)),
     Supply("full", GENERATION),
 )
@@ -716,7 +682,7 @@ async def test_each_sdk_sees_only_models_it_can_use():
         # chat-only leaves OpenAI's list: that SDK can also call Responses, which it cannot serve.
         assert await list_openai(app) == ["full"]
         assert await list_anthropic(app) == ["full"]
-        assert await list_system_one(app) == ["clef", "clef-claims-chat"]
+        assert await list_system_one(app) == ["clef"]
 
 
 async def test_chat_only_model_stays_callable_by_name():
@@ -750,8 +716,8 @@ async def test_validated_routes_serve_translating_sdks_only():
 
 async def test_forgotten_native_mode_cannot_list_a_runner_that_refuses_chat():
     # `mode` defaults to validated, so this is an easy mistake on a Clef route.
-    routes = (ModelRoute(name="clef"),)
-    app, engine, _, _ = gateway(Supply("clef", (SYSTEM_ONE,), approved=()), routes=routes)
+    routes = (ModelRoute(name="clef", app="decision", mode="validated"),)
+    app, engine, _, _ = gateway(Supply("clef", (SYSTEM_ONE,)), routes=routes)
     async with app.router.lifespan_context(app):
         assert await list_openai(app) == []
         assert await list_anthropic(app) == []
@@ -765,8 +731,8 @@ async def test_forgotten_native_mode_cannot_list_a_runner_that_refuses_chat():
 
 
 async def test_validated_route_accepts_a_runner_declaring_its_upstream_endpoint():
-    routes = (ModelRoute(name="chat"),)
-    app, _, _, _ = gateway(Supply("chat", (CHAT,), approved=()), routes=routes)
+    routes = (ModelRoute(name="chat", app="chat", mode="validated"),)
+    app, _, _, _ = gateway(Supply("chat", (CHAT,)), routes=routes)
     async with app.router.lifespan_context(app):
         assert await list_openai(app) == ["chat"]
         assert await list_anthropic(app) == ["chat"]
@@ -783,12 +749,13 @@ async def test_list_formats_match_each_sdk():
     routes = (
         ModelRoute(
             name="full",
+            app="chat",
             mode="native",
             display_name="Full model",
             description="Generates text.",
             release_date="2026-10-09",
         ),
-        ModelRoute(name="clef", capability="decision", mode="native"),
+        ModelRoute(name="clef", app="decision", mode="native"),
     )
     app, _, _, _ = gateway(Supply("full", GENERATION), Supply("clef", (SYSTEM_ONE,)), routes=routes)
     async with app.router.lifespan_context(app):
@@ -904,20 +871,19 @@ async def test_list_errors_also_vary_because_their_envelope_depends_on_the_sdk(t
 
 
 def test_validated_selection_skips_a_runner_that_does_not_declare_the_job_path():
-    """Listing is not enough: the engine ranks every runner of the capability at dispatch."""
+    """Listing is not enough: the engine ranks every runner of the app at dispatch."""
     from livepeer_builder import JobRequest, NoCapacity
     from livepeer_builder.services.discovery import MostCapacityFirst
 
-    from inference_gateway.backends.approvals import FixedApprovals
-    from inference_gateway.backends.discovery import ContractSelection
+    from inference_gateway.backends.discovery import ModelSelection
 
     def candidate(name, capacity, endpoints):
-        metadata = runner_envelope("m", endpoints, runner_id=name)
+        metadata = runner_metadata("m", endpoints, runner_id=name)
         return runner("chat", url=f"https://{name}", metadata=metadata, capacity_available=capacity)
 
     decision = candidate("decision", 100, (SYSTEM_ONE,))
     chat = candidate("chat", 1, (CHAT,))
-    policy = ContractSelection(MostCapacityFirst(), contract(), FixedApprovals())
+    policy = ModelSelection(MostCapacityFirst())
     job = JobRequest(app="chat", model="m", path="/v1/chat/completions")
     assert [r.url for r in policy.order([decision, chat], job)] == ["https://chat"]
     with pytest.raises(NoCapacity):
