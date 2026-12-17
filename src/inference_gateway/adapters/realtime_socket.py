@@ -127,7 +127,7 @@ async def serve_realtime(
                     )
                 except ValueError:
                     raise Refused("Model has no configured retail price", 400) from None
-            call = _Call(socket, backend.max_seconds(request.model))
+            call = _Call(socket)
             outcome = "failed"
             try:
                 session = await backend.open(request)
@@ -140,7 +140,7 @@ async def serve_realtime(
                         headers=[(b"x-request-id", request_id.encode())],
                     )
                     started = True
-                    outcome = await call.run(session, backend.allows_mcp(request.model))
+                    outcome = await call.run(session)
                 finally:
                     call.stop()
                     await session.aclose()
@@ -219,8 +219,8 @@ def _denial(
 class _Call:
     """One accepted socket and its runner, until either ends it or its time is up."""
 
-    def __init__(self, socket: WebSocket, limit: int) -> None:
-        self.socket, self.limit = socket, limit
+    def __init__(self, socket: WebSocket) -> None:
+        self.socket, self.limit = socket, 0
         self.code: int | None = None
         self.seconds: int | None = None
         self.usage: Finished | None = None
@@ -232,9 +232,9 @@ class _Call:
             # The timer fires just after the limit, and that isn't the client's to pay for.
             self.seconds = min(self.limit, max(1, math.ceil(time.monotonic() - self._since)))
 
-    async def run(self, session: RealtimeSession, allow_mcp: bool) -> str:
-        self._since = time.monotonic()
-        client = asyncio.create_task(self._from_client(session, allow_mcp))
+    async def run(self, session: RealtimeSession) -> str:
+        self.limit, self._since = session.max_seconds, time.monotonic()
+        client = asyncio.create_task(self._from_client(session))
         runner = asyncio.create_task(self._from_runner(session))
         try:
             done, _ = await asyncio.wait(
@@ -269,7 +269,7 @@ class _Call:
                 task.cancel()
             await asyncio.gather(client, runner, return_exceptions=True)
 
-    async def _from_client(self, session: RealtimeSession, allow_mcp: bool) -> int | None:
+    async def _from_client(self, session: RealtimeSession) -> int | None:
         """Relays until the client leaves, and answers with its close code.
 
         None means that the runner stopped reading.
@@ -280,7 +280,7 @@ class _Call:
                 return int(message.get("code") or 1005)
             text = message.get("text")
             frame: Frame = text if text is not None else message["bytes"]
-            if not allow_mcp and (event := _with_mcp(frame)):
+            if not session.allows_mcp and (event := _with_mcp(frame)):
                 await self.socket.send_text(_mcp_error(event))
                 continue
             try:

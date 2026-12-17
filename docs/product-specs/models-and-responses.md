@@ -30,7 +30,7 @@ names across different apps are allowed; duplicate pairs are rejected. When seve
 
 - A `validated` model uses the app with the most free capacity among routes supporting the request.
 - A pass-through model uses the first configured app with an eligible runner, which must report free capacity.
-- A realtime model uses only its first configured app.
+- A realtime model uses the first configured app that speaks the client's dialect and has a free runner.
 
 On validated routes an injected Builder Core `SelectionPolicy` filters candidates by exact model metadata and positive
 (or unknown) capacity, then delegates ordering to the existing policy. This also filters every

@@ -32,6 +32,10 @@ SECRET_LIMIT = 256 * 1024
 LOST = frozenset({"funding_stopped", "interrupted", "released", "open_failed"})
 
 
+def _options(route: ModelRoute) -> RealtimeOptions:
+    return route.realtime or RealtimeOptions()
+
+
 class LivepeerRealtimeBackend:
     def __init__(self, engine: ActorApi, settings: LivepeerSettings) -> None:
         self.engine = engine
@@ -43,21 +47,13 @@ class LivepeerRealtimeBackend:
             permissions=frozenset({"discover", "jobs.run", "jobs.read", "costs.read"}),
         )
 
-    def _options(self, model: str) -> RealtimeOptions:
-        route = next(r for r in self.routes if r.name == model)
-        return route.realtime or RealtimeOptions()
-
     def accepts(self, model: str) -> bool:
         return any(r.name == model for r in self.routes)
 
     def dialects(self, model: str) -> frozenset[Dialect]:
-        return self._options(model).connect.serves
-
-    def max_seconds(self, model: str) -> int:
-        return self._options(model).max_session_seconds
-
-    def allows_mcp(self, model: str) -> bool:
-        return self._options(model).allow_mcp
+        """What any of the model's apps speaks; `open` picks one that speaks the client's."""
+        served = (_options(r).connect.serves for r in self.routes if r.name == model)
+        return frozenset[Dialect]().union(*served)
 
     def _free(self, route: ModelRoute) -> bool:
         health = self.engine.health()
@@ -75,9 +71,21 @@ class LivepeerRealtimeBackend:
     def models(self) -> tuple[str, ...]:
         return tuple(sorted({r.name for r in self.routes if self._free(r)}))
 
+    def _route(self, request: RealtimeRequest) -> ModelRoute:
+        """The first configured app with a free runner. With none free, the first, so the engine
+        says why it can't be had. A failed session isn't tried on another app, as for jobs."""
+        able = [
+            r
+            for r in self.routes
+            if r.name == request.model and request.dialect in _options(r).connect.serves
+        ]
+        if not able:
+            raise BackendUnavailable("No app serves this model in this dialect")
+        return next((r for r in able if self._free(r)), able[0])
+
     async def open(self, request: RealtimeRequest) -> "LivepeerRealtimeSession":
-        route = next(r for r in self.routes if r.name == request.model)
-        options = route.realtime or RealtimeOptions()
+        route = self._route(request)
+        options = _options(route)
         try:
             session = await self.engine.sessions.open(
                 self.actor,
@@ -106,7 +114,7 @@ class LivepeerRealtimeBackend:
             if isinstance(exc, EngineError | TimeoutError):
                 raise BackendError("Realtime runner could not be reached") from None
             raise
-        return LivepeerRealtimeSession(self, session, socket)
+        return LivepeerRealtimeSession(self, session, socket, options)
 
     async def _connect(
         self, session: Session, route: ModelRoute, options: RealtimeOptions, dialect: Dialect
@@ -174,8 +182,13 @@ class LivepeerRealtimeBackend:
 
 class LivepeerRealtimeSession:
     def __init__(
-        self, backend: LivepeerRealtimeBackend, session: Session, socket: SessionSocket
+        self,
+        backend: LivepeerRealtimeBackend,
+        session: Session,
+        socket: SessionSocket,
+        options: RealtimeOptions,
     ) -> None:
+        self.max_seconds, self.allows_mcp = options.max_session_seconds, options.allow_mcp
         self._backend, self._session, self._socket = backend, session, socket
 
     @property

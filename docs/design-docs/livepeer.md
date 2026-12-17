@@ -98,7 +98,8 @@ by default. Routes for other runners can omit that extension with `disable_think
 
 A route with `"mode":"realtime"` holds [live sessions](../product-specs/realtime.md) instead of sending jobs. It
 needs a runner registered in `persistent` mode on an approved orchestrator with a free slot, and doesn't read its
-metadata. When several routes share a name, only the first is used. The gateway raises Builder Core's
+metadata. When several routes share a name, the first that speaks the client's dialect and has a
+free runner is used, with its own limits and settings. A failed session isn't tried on another app. The gateway raises Builder Core's
 `LPB_MAX_SESSIONS` and `LPB_MAX_SESSIONS_PER_ACTOR` to `GATEWAY_REALTIME_MAX_SESSIONS` when they are lower, and
 doesn't start if `LPB_SESSION_MAX_DURATION_S` is too short for a route.
 
