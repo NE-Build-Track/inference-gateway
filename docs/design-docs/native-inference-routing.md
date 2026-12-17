@@ -1,7 +1,7 @@
 # Native inference forwarding and runner contracts
 
-Status: accepted architectural direction, 2026-10-27. Native forwarding is implemented behind explicit route configuration and
-operator admission, with offline acceptance. Approvals per runner, proposed below, were later replaced by
+Status: accepted architectural direction, 2026-10-27. Native forwarding is implemented, and paid runs have passed
+on all its endpoints. Approvals per runner, proposed below, were later replaced by
 the orchestrator allowlist ([decision](decisions.md#the-live-runner-standard-removed)). The [live-runner bundle](../../live-runner/README.md) implements an offline-tested
 candidate deployment/metadata contract. Its schemas supersede illustrative metadata
 below and pin image digests rather than unmeasured runtime versions. Routes default to native forwarding since 17 December 2026 ([decision](decisions.md#pass-through-by-default)). See the [native contract](../product-specs/native-inference.md)
@@ -248,6 +248,9 @@ usage without request changes, obtain correlated authoritative usage out of band
 a documented route mode that adds only usage reporting. If none applies, do not promise
 metered streaming for that route. Metadata cannot make missing usage appear.
 
+Decided 17 December 2026: the gateway adds the usage request, and hides the usage from a client that didn't ask
+([decision](decisions.md#pass-through-by-default)).
+
 Keep the retail price version, request/job/attempt correlation and idempotent charge
 recording. Preserve measured usage on disconnect when available. Missing usage stays
 pending under the current gateway policy; do not estimate it silently. Wholesale cost
@@ -275,6 +278,8 @@ examining a few top-level fields, that is justified envelope policy, not prompt 
 Some runtimes may store responses by default. Require verified server configuration or an
 explicit, documented request transformation to meet the chosen stateless/retention policy;
 absence of `previous_response_id` alone does not prove that no state is retained.
+
+Decided 17 December 2026: the gateway sends `store: false` whatever the client asks.
 
 ## Automated onboarding rather than per-feature gateway code
 
@@ -324,4 +329,4 @@ capability. The reviewed node already has the basic opaque metadata and HTTP/SSE
 - Storage/background behavior matches the admitted profile; no accidental stateful promises.
 - Existing translated/validated clients retain their documented behavior until explicitly migrated.
 
-See the [implementation plan](../exec-plans/active/native-inference-forwarding.md).
+See the [implementation plan](../exec-plans/completed/native-inference-forwarding.md).

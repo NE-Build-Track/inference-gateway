@@ -16,7 +16,7 @@ limited startup/endpoint acceptance and backend-specific gaps. Chat is the only 
 added as acceptance targets, not as automatic claims based on the runtime family name.
 
 The renderer enables `--enable-cache-report` to expose cached input tokens in usage.
-Streaming callers must still explicitly request usage under the chat endpoint profile.
+The gateway asks for streaming usage itself; only clients that call the runner directly must request it.
 
 ## Decision models
 

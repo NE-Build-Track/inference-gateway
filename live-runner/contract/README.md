@@ -21,7 +21,7 @@ this renderer does not create them.
 
 | Operation | Path | Accounting observer requirement |
 | --- | --- | --- |
-| `chat_completions` | `/v1/chat/completions` | Prompt/completion usage; cached input subset; streaming requires `stream_options.include_usage` |
+| `chat_completions` | `/v1/chat/completions` | Prompt/completion usage; cached input subset; a stream reports usage only when `stream_options.include_usage` asks for it |
 | `responses` | `/v1/responses` | Input/output/cache usage from terminal response events; stateless profile only |
 | `messages` | `/v1/messages` | Combine message-start/message-delta usage by protocol semantics, without double counting |
 | `systemone` | `/v1/systemone` | Input/output usage from the unary response; zero output is valid; no streaming |
@@ -31,7 +31,8 @@ requests retain backend validation semantics. Profiles do not promise every prov
 extension or gateway-enforced strict schemas. Unknown operation IDs/profile mutations
 are rejected; advertisements cannot supply arbitrary paths or executable usage extractors.
 
-The native gateway requires explicit chat stream usage opt-in from the client. No renderer changes
+The gateway asks the runner for chat stream usage, and hides it from a client that didn't ask. With
+`GATEWAY_ADD_STREAM_USAGE=false`, a gateway that bills refuses a stream that doesn't ask. No renderer changes
 customer requests. Missing usage cannot become a fabricated zero or successful charge.
 
 The Responses profile requires verified retention/background policy. Some backend

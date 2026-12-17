@@ -240,3 +240,17 @@ def test_shared_key_and_clearinghouse_discovery_work_from_compose_values():
 def test_the_railway_image_requires_issued_keys_by_default():
     text = (ROOT / "deploy/railway/gateway/Dockerfile").read_text()
     assert "GATEWAY_ACCOUNTING_DB=/data/gateway.db" in text
+
+
+def test_only_named_files_enter_a_gateway_image():
+    """A secret or a new file in the checkout stays out of the build unless it is listed here."""
+    rules = (ROOT / ".dockerignore").read_text().splitlines()
+    rules = [rule for rule in rules if rule and not rule.startswith("#")]
+    allowed = {rule[1:] for rule in rules if rule.startswith("!")}
+    assert rules[0] == "*"
+    assert allowed == {"pyproject.toml", "uv.lock", ".python-version", "LICENSE", "src"}
+    for path in ("deploy/livepeer/gateway/Dockerfile", "deploy/railway/gateway/Dockerfile"):
+        lines = (ROOT / path).read_text().splitlines()
+        copies = [line.split()[1:-1] for line in lines if line.startswith("COPY ")]
+        sources = {name for names in copies for name in names if not names[0].startswith("--")}
+        assert sources == allowed

@@ -1,5 +1,8 @@
 # Native GPU follow-up
 
+Status: complete, apart from ticket finality, which the
+[publication plan](../active/upstream-repin-publication.md) tracks.
+
 The operator authorized sequential vLLM, SGLang and Ollama tests using Qwen3.8-27B on
 the RTX 5090. Model data stays in external named volumes. Publishing is restricted to
 NE-Build-Track infrastructure; no upstream Livepeer mutation is authorized.
@@ -23,7 +26,8 @@ observed wholesale costs; on-chain winning-ticket redemption is tracked separate
 - [x] Verify paid deployment prerequisites and run acceptance where available.
 - [x] Record evidence and remaining release/publishing work.
 
-- [ ] Observe finality of all persisted winning-ticket redemptions.
+- Moved to the [publication plan](../active/upstream-repin-publication.md): observe finality of all persisted
+  winning-ticket redemptions.
 
 Evidence: [Qwen3.8 report](../../../live-runner/tests/qwen38-followup-2026-10-27.md).
 Corrected images were published under `native-gpu-20261027`; the node lock has since moved to

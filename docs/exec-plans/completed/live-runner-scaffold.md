@@ -1,7 +1,7 @@
 # Live-runner scaffold
 
 Status: completed offline slice, 2026-10-27. Native forwarding remains in the
-[active plan](../active/native-inference-forwarding.md).
+[active plan](../completed/native-inference-forwarding.md).
 
 ## Acceptance and implementation
 

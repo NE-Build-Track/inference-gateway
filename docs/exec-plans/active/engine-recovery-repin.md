@@ -32,8 +32,8 @@ Recovery, on validated and native routes alike, before response headers:
 | `final`, or a value the gateway doesn't know | 502 |
 
 - The failure kind and reason choose only between answers that give the same advice.
-- An engine error raised before any job exists is a 503 only for the engine's admission limit, a
-  missing allocation or an unavailable payment provider; otherwise a 502.
+- An engine error raised before any job exists: on validated routes, a 503 only for the engine's admission limit, a
+  missing allocation or an unavailable payment provider, otherwise a 502; on native routes, always a 503.
 - No public error repeats the engine's or the runner's text.
 - The gateway still never retries.
 
@@ -83,14 +83,15 @@ reached only when the engine fails the job instead.
 - [x] Read `recovery` in both backends; tests for every value on both, with `FakeEngine` and the
       real engine.
 - [x] Compose, `.env.example`, `first-run.sh` and the documents.
-- [ ] Run the stack: `first-run.sh` against a Clearinghouse, a first start that allots, a restart,
-      and one paid job on each route mode.
+- [x] Run the stack: `first-run.sh` against a Clearinghouse, a first start that allots, a restart,
+      and paid jobs on both route modes ([17 December](../../../live-runner/tests/sdk-live-2026-12-17.md)).
 - [ ] Migrate the deployed gateway: see [deployment](../../../deploy/livepeer/README.md).
 
 ## Verification
 
 `make check`. The `work` role ran against a payment clearinghouse on 15–16 December: the first start
-allotted and one paid job reached `applied`. Nothing was run against Batteries.
+allotted and one paid job reached `applied`. On 17 December the first allotting start, a restart that allotted
+nothing twice, and paid jobs on both route modes passed against Batteries. `scripts/smoke-livepeer.py` passes.
 
 ## Unresolved
 
@@ -98,5 +99,3 @@ allotted and one paid job reached `applied`. Nothing was run against Batteries.
 - After a lost engine database or probe state directory, repeating the same allotment should find the
   same allocation again at Batteries. Only a fake provider has shown it; see
   [operations](../../OPERATIONS.md#the-engine-database-with-batteries).
-- `scripts/smoke-livepeer.py` was not run; its route and factory arguments predate runner
-  contract v1.

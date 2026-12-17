@@ -1,8 +1,9 @@
 # Add a backend
 
-This is the translated/validated generation port. Livepeer routes use the
-[native forwarding port](native-inference-routing.md) preserves opaque protocol payloads
-separately; see the [native contract](../product-specs/native-inference.md) for implementation and limits.
+This port serves translated (`validated`) routes. Pass-through routes, the default, use the
+[native port](native-inference-routing.md) in `core/native.py`; see the
+[native contract](../product-specs/native-inference.md) for its limits. Live sessions use `core/realtime.py`. Inject
+those with `create_app(native_backend=…)` and `create_app(realtime_backend=…)`.
 
 Implement `Backend.stream(Generate) -> AsyncGenerator[Event, None]` using core types.
 Inject the instance into `create_app(backend=...)`. HTTP routes and protocol codecs

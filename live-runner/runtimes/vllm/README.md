@@ -18,7 +18,8 @@ requests on a 32 GB RTX 5090; lower it to 4 when long prompts are common. The re
 admits.
 
 The renderer enables `--enable-prompt-tokens-details` so Chat usage reports cached input
-tokens. Streaming clients must still request `stream_options.include_usage: true`.
+tokens. The gateway asks for streaming usage itself; only clients that call the runner directly must
+set `stream_options.include_usage: true`.
 Absent or null optional detail objects count as no reported cached tokens; input/output
 totals remain required. The gateway does not infer cache savings from missing fields.
 

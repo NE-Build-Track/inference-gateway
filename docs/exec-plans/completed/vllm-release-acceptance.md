@@ -1,5 +1,9 @@
 # vLLM release acceptance
 
+Status: closed on 17 December 2026. Gateway PR #4 merged, and [later paid runs](../../../live-runner/tests/m3-upstream-2026-10-29.md)
+repeated the core checks. Ticket finality and the released bundle are tracked in the
+[publication plan](../active/upstream-repin-publication.md).
+
 Ship one supported configuration before expanding runtime guarantees: Qwen3.8-27B AWQ
 on pinned vLLM, with the gateway preserving native requests and observing usage. SGLang
 and Ollama remain experimental. Existing volumes and unrelated remote GPU host services must survive

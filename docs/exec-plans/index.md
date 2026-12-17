@@ -27,7 +27,8 @@ Use a short task note for small edits.
 
 - [Local schema references](completed/local-schema-references.md): bounded resolution for strict tools and structured output.
 
-- [Native inference forwarding](active/native-inference-forwarding.md): native HTTP, admission and accounting verified offline; deployment acceptance pending.
+- [Native inference forwarding](completed/native-inference-forwarding.md): native HTTP, admission and accounting; the default route mode since 17 December, with paid runs on all four endpoints.
+- [vLLM release acceptance](completed/vllm-release-acceptance.md) and [native GPU follow-up](completed/native-gpu-followup.md): October's GPU and paid checks.
 
 - [Live-runner scaffold](completed/live-runner-scaffold.md): implementation and offline verification.
 
@@ -38,7 +39,7 @@ Use a short task note for small edits.
 - [Metadata runner identity](completed/metadata-runner-identity.md): native admission without node PR #1.
 - [M3 payment compatibility](completed/m3-payment-compatibility.md): latest Core review and startup guard; the native port it needed merged as Core `2134e29`.
 - [Ledger work off the event loop](completed/ledger-event-loop.md): report reads indexed, paged in SQL and threaded; reconciliation settles; writes on one thread; native logs; released in v0.2.3.
-- [System One route](active/system-one-route.md): decision models and per-SDK model lists; verified offchain on four backends, paid acceptance pending.
-- [Upstream repin and publication](active/upstream-repin-publication.md): Core M3 and `livepeer/` dependencies accepted; image publication pending.
-- [Builder Core `releases/m4` repin and failure recovery](active/engine-recovery-repin.md): one allotted engine actor and answers read from `recovery`; verified offline, live run pending.
+- [System One route](completed/system-one-route.md): decision models and per-SDK model lists; verified offchain on four backends, and paid on one.
+- [Upstream repin and publication](active/upstream-repin-publication.md): repin done; publishing the next release's four images is pending.
+- [Builder Core `releases/m4` repin and failure recovery](active/engine-recovery-repin.md): one allotted engine actor and answers read from `recovery`; run live, migrating the deployed gateway is pending.
 - [Realtime sessions](completed/realtime.md): OpenAI Realtime over WebSocket, per-minute prices and a catalog file; phase 1 built and run live, later phases described.

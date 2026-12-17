@@ -6,7 +6,7 @@ OpenAI's documentation, the types in `openai` 3.52.0, and the runner's own OpenA
 this often: check the linked pages before building a later phase.
 
 In the tables, **Runner** is `live/voice-agent` on `ai1.eliteencoder.net`, as its document states unless a row says tested.
-The gateway relays a session's messages without reading them, so what works depends on the runner.
+The gateway relays a session's messages unchanged, except that it holds back events that carry MCP tools, so what works depends on the runner.
 
 ## The services
 
@@ -79,8 +79,8 @@ A client sets these with `session.update`, which the gateway relays.
 
 ## Events
 
-Both lists are from `openai` 3.52.0, current dialect. The gateway relays all of them; it reads only
-`response.done`, for token counts.
+Both lists are from `openai` 3.52.0, current dialect. The gateway relays them all, with one exception: unless the route sets
+`allow_mcp`, it holds back a client event that carries an MCP tool. It also reads `response.done`, for token counts.
 
 **Client (11):** `session.update`, `input_audio_buffer.append`, `.commit`, `.clear`, `output_audio_buffer.clear`,
 `conversation.item.create`, `.retrieve`, `.truncate`, `.delete`, `response.create`, `response.cancel`. The runner

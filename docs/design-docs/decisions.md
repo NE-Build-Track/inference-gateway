@@ -12,6 +12,8 @@ repositories. This keeps the model small; translating two protocols is the accep
 maintenance cost. Revisit the context boundaries if routing, account policy, or billing
 acquires distinct rules and ownership.
 
+> The gateway now stores users, keys, prices and charges; see [accounting](accounting.md).
+
 ## Pure dependency injection
 
 The service receives a backend through its constructor. `create_app` is the composition
@@ -36,6 +38,8 @@ path. Revisit messaging for durable jobs or asynchronous workflows, with explici
 retry, deduplication, and failure recovery requirements.
 
 ## Stateless operation and bounded generation time
+
+> Still true of conversations. Accounting has had its own database since; see [accounting](accounting.md).
 
 Following the data-system guidance, no storage is introduced without a durability
 requirement. Clients own conversation history; request IDs are diagnostic, not an
@@ -99,6 +103,9 @@ SDK, lifecycle and live checks; deployment is not equivalent to broad provider p
 
 ## Model metadata and stateless Responses
 
+> `store: true` is now sent as `false` instead of rejected; see
+> [pass-through by default](#pass-through-by-default). The other refusals stand.
+
 Model identity comes only from runner JSON metadata `model_name`, matching the approved route name
 and upstream model field. App identity remains the network application. The gateway embeds an
 explicit model-filtering selection policy and chooses a compatible app before paid dispatch; it
@@ -114,6 +121,8 @@ model/app pair have different endpoint support.
 
 
 ## Native protocol forwarding as the preferred direction
+
+> Built, and the default since 17 December 2026; see [pass-through by default](#pass-through-by-default).
 
 Accepted 2026-10-27. Support vLLM, Ollama and SGLang as the LLM runtime families,
 qualified by exact deployment and endpoint evidence. Prefer native forwarding over

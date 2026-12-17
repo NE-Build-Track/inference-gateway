@@ -56,13 +56,14 @@ backend rejects it.
 This is a documented compatibility subset. The gateway and deterministic fake also support
 reasoning, additional sampling controls, structured output, citations, simulated hosted search,
 interleaved tool calls and image/audio fixtures. See the [extended feature contract](docs/product-specs/extended-generation.md)
-for native fields and gateway extensions. Livepeer routes can explicitly enable structured output,
-reasoning on/off, stop controls and parallel tools. Image input has passed paid checks on a vLLM
+for native fields and gateway extensions. Translated routes (`"mode":"validated"`) can explicitly enable structured
+output, reasoning on/off, stop controls and parallel tools. Pass-through routes forward these fields, and the runner decides. Image input has passed paid checks on a vLLM
 route. Additional guarded adapter paths cover sampling, reasoning effort/budgets and audio input; they
 remain unverified and disabled locally. Citations,
 hosted search and media output have fake contracts only.
 A [stateless Responses subset and per-SDK model lists](docs/product-specs/models-and-responses.md)
-are also implemented. Livepeer model routing requires runner metadata `model_name`.
+are also implemented. A pass-through route needs the runner's full `inference_contract: 1` metadata, and a translated
+one only its `model_name`.
 The gateway does not execute tools,
 collect customer payments or replay generated responses. See the
 [compatibility contract](docs/product-specs/compatibility.md).
@@ -74,8 +75,8 @@ A Livepeer route forwards the SDK's own message to a runner that supports that S
 it asks for token usage on streamed chats so they can be billed, and it tells runners not to store
 responses. Both have a flag. For a runner that speaks only OpenAI chat, a route with
 `"mode":"validated"` translates instead.
-[System One decisions](docs/product-specs/system-one.md) use this path, and an operator approves
-each runner per endpoint.
+[System One decisions](docs/product-specs/system-one.md) use this path. The gateway uses any runner of the
+route's app that declares System One, so set `GATEWAY_APPROVED_ORCHESTRATORS` to the operators you trust.
 
 The [native contract](docs/product-specs/native-inference.md) describes configuration and
 limits. The [live-runner bundle](live-runner/README.md) supplies candidate manifests,
@@ -250,7 +251,7 @@ and compatibility tests when contracts change; update the relevant documentation
 
 `make check` runs lint, formatting, strict typing, offline tests and documentation checks.
 It includes a separate-process HTTP black-box suite. Paid acceptance is opt-in through
-`make test-live` and `make test-accounting-live`; see the deployment guide for credentials.
+`make test-live`, `make test-live-sdks`, `make test-accounting-live` and `scripts/test-live-realtime.py`; see the deployment guide for credentials.
 Verification results and limits are recorded in [quality status](docs/QUALITY.md).
 
 ## Contributing
@@ -264,7 +265,7 @@ Related repository upgrades must preserve native transport. The
 found that native transport had to move into Core after M3 moved the paid call there. Core PR
 #55 did that and merged as `2134e29`. The gateway pins Builder Core `v0.3.0rc3` from PyPI (`releases/m4` at `c180610`, 14 December 2026), which includes it; Core takes the Python SDK from PyPI
 (`livepeer-gateway`), and deployment images build
-Node and Clearinghouse Batteries from `livepeer/` `main`. Discovery is livepeer/node `f45d83f`'s
+Node at `a4b68ed` and Clearinghouse Batteries at `d47d1ff`, both pinned in Compose. Discovery is livepeer/node `f45d83f`'s
 `livepeer-discovery` (Core D63). The
 [29 October repin evidence](live-runner/tests/m3-upstream-2026-10-29.md) records the tested
 combination. Use the locked dependencies (`uv sync --locked`).

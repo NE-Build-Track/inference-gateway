@@ -1,5 +1,8 @@
 # Remaining Livepeer generation features
 
+This plan covers translated (`"mode":"validated"`) routes only. Pass-through routes, the default, forward these fields
+to the runner.
+
 ## Acceptance
 
 Complete gateway/adapter behavior for remaining sampling controls, reasoning effort/budgets,
@@ -23,7 +26,6 @@ from unsupported responses and operational failures. Preserve paid usage, cleanu
 
 ## Work and evidence
 
-In progress: inspect available runners and integration resources before choosing external providers.
 Existing source changes and production credentials/prices are preserved.
 
 

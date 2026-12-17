@@ -98,8 +98,8 @@ acceptance and explicit promotion, which is what admits them to native routes.
 
 No automatic production promotion is provided. Readiness is
 not endpoint certification. This bundle's node is pinned in the [image lock](images.lock.json) and
-moves when the next node image is published. The Compose deployments build `livepeer/node` at
-`a4b68ed`, the candidate recorded in the [29 October repin](tests/m3-upstream-2026-10-29.md).
+moves when the next node image is published. The Compose deployments build their signer and orchestrator from `livepeer/node` at
+`a4b68ed`, and discovery at `f45d83f`. The first is the candidate recorded in the [29 October repin](tests/m3-upstream-2026-10-29.md).
 Chain finality and production admission remain pending.
 
 ## Initial supported configuration
@@ -115,7 +115,8 @@ automatic production approval.
 The [27 October offchain run](tests/gpu-acceptance-2026-10-27.md) tested these runtime
 images with a remote GPU and local node/gateway. The subsequent
 [Qwen3.8 follow-up](tests/qwen38-followup-2026-10-27.md) tests the corrected Docker images,
-now published as NE candidates; the lock pins that tested node artifact. It also records
+now published as NE candidates. The lock has since moved to the unpatched
+`native-metadata-20261027` node. It also records
 four paid calls, persistent volumes, exact configurations and runtime feature gaps.
 Generated deployments still require their own acceptance; these tests do not
 automatically promote deployments or certify every backend feature.

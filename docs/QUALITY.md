@@ -14,7 +14,7 @@ checks with the lockfile. These are behavior checks, not a claim of complete API
 | Observability | Correlated logs and response headers | Metrics, traces, operational SLOs |
 
 The fake provides deterministic fixtures, not inference quality or accurate token counts. It
-generates schema examples only for strict tools and structured output. Live verification used a shared application allocation, which Builder Core has since removed; the gateway now runs every job as one allotted engine actor, and one paid job has run in that form (see 14 December below).
+generates schema examples only for strict tools and structured output. Live verification used a shared application allocation, which Builder Core has since removed; the gateway now runs every job as one allotted engine actor, and paid jobs have run in that form (see 17 December below).
 Request models define the supported schema; generated OpenAPI request-body coverage is
 tracked as debt. See the [debt tracker](exec-plans/tech-debt-tracker.md).
 
@@ -22,7 +22,7 @@ Livepeer tests exercise both SDKs through the adapter, fragmented SSE, malformed
 interleaved tool calls, public error mapping, lifecycle failure cleanup, and real Builder Core
 services using scripted transports. File-backed SQLite socket tests cover disconnects before
 headers, during streaming, and during nonstream collection. They assert paid uncertainty,
-closed transport, and released engine slots. Engine failover is checked before payment only.
+closed transport, and released engine slots. Engine failover is checked before and after payment.
 
 The integration verification run passed 104 tests. Both offline image smoke scripts passed;
 the Livepeer smoke uses the real engine with scripted transport and networking disabled.
@@ -115,8 +115,8 @@ Unsupported Response. Valid media inputs and high effort were rejected by the ru
 
 
 Models and stateless Responses now have offline SDK/engine coverage described in the
-[contract](product-specs/models-and-responses.md). Live Gemma acceptance is pending its route and
-valid `model_name` metadata. Existing Qwen probe results predate strict metadata routing; they do
+[contract](product-specs/models-and-responses.md). Gemma passed live on pass-through and
+translated routes [on 17 December](../live-runner/tests/sdk-live-2026-12-17.md). Earlier Qwen probe results predate strict metadata routing; they do
 not certify the new routing or native Responses transport.
 
 The completed Models/Responses implementation passed 326 tests and the full repository checks.
@@ -194,13 +194,13 @@ job as it, and it answers a failed job from the engine's `recovery` (its D71). `
 with the engine's real allotment, failover and failure classification over its test doubles for
 Batteries and the runner transport. On 15 and 16 December the `work`
 role ran against a payment clearinghouse on Railway: the first start allotted, and one paid job reached
-`applied`. With Batteries, the first start that allots, the migration of a deployment that holds a
-shared allocation, and a paid job on each route mode are unverified. See the [plan](exec-plans/active/engine-recovery-repin.md).
+`applied`. With Batteries, the first start that allots and paid jobs on both route modes passed on 17 December.
+The migration of a deployment that holds a shared allocation is unverified. See the [plan](exec-plans/active/engine-recovery-repin.md).
 
 On 17 December the gateway stopped using the live runner standard and went back to
 `inference_contract: 1` metadata ([decision](design-docs/decisions.md#the-live-runner-standard-removed)).
 `make check` passes with a test on the Qwen runner's own discovery record of that day: it is eligible
-for validated chat and for all three native chat endpoints. No paid job has run on this version.
+for validated chat and for all three native chat endpoints.
 
 On 17 December the gateway went back to the old runner format and made pass-through the default. The OpenAI,
 Anthropic and TypeSafe SDKs then [passed on the live network](../live-runner/tests/sdk-live-2026-12-17.md), with
@@ -211,12 +211,12 @@ one runner that offers them, with models and prices from the catalog file.
 
 System One and per-SDK model lists pass `make check` with 589 tests, including round trips and model
 lists through the real `typesafe-sdk`, OpenAI and Anthropic clients and one decision through Builder
-Core's real engine with a scripted transport. See the [plan](exec-plans/active/system-one-route.md).
+Core's real engine with a scripted transport. See the [plan](exec-plans/completed/system-one-route.md).
 
 The [backend comparison](../live-runner/tests/clef-backends-2026-11-02.md) ran Clef-Flash decisions, with
 and without images, through the v0.2.1 image on SGLang, vLLM, llama.cpp and Ollama, and each passed all
-37 checks, including one exact retail charge per decision. The node ran offchain, so no decision has been
-paid for. `make check` passes 638 tests.
+37 checks, including one exact retail charge per decision. The node ran offchain. Paid decisions passed
+on 17 December on one SGLang runner. `make check` passes 638 tests.
 
 Report reads use indexes, page in SQL and run in worker threads. On a synthetic ledger of 7,919
 requests, a request-list page fell from 7.2 s, with the event loop frozen throughout, to 0.015 s, and
