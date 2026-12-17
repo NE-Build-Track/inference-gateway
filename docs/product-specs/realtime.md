@@ -92,7 +92,8 @@ The gateway enforces both. A runner can't: every session looks to it like the ga
 Core's `LPB_MAX_SESSIONS` and `LPB_MAX_SESSIONS_PER_ACTOR` to the second when they are lower.
 
 A runner serves the route when it registers the app in `persistent` mode on an approved orchestrator and has a free
-slot. Its metadata isn't read. While one is free, the model is in the OpenAI model list.
+slot. Its metadata isn't read. A model can be sold from several apps, one entry for each: a session uses the first
+that speaks the client's dialect and has a free runner, with that entry's limits. While one is free, the model is in the OpenAI model list.
 
 A proxy in front of the gateway must pass WebSocket upgrades and allow connections as long as the longest session.
 

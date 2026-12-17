@@ -536,6 +536,55 @@ async def test_a_runner_that_goes_silent_in_setup_is_given_up(monkeypatch, silen
     assert engine.sessions._sessions and not still_open(engine)
 
 
+def two_apps(*free):
+    """One model from two apps that differ in everything a route can say; `free` have a runner."""
+    first = {"connect": {"path": "/one"}, "max_session_seconds": 60}
+    second = {"connect": {"path": "/two", "dialects": ["current", "beta"]}, "allow_mcp": True}
+    routes = tuple(
+        ModelRoute(
+            name="voice",
+            app=app,
+            mode="realtime",
+            realtime=RealtimeOptions.model_validate(options),
+        )
+        for app, options in (("team/one", first), ("team/two", second))
+    )
+    runners = [
+        runner(app, orchestrator_url="https://orch", capacity_available=int(app in free))
+        for app in ("team/one", "team/two")
+    ]
+    runners = [r.model_copy(update={"mode": "persistent"}) for r in runners]
+    engine = FakeEngine(streaming=True, runners=runners)
+    return engine, LivepeerRealtimeBackend(engine, LivepeerSettings(routes=routes))
+
+
+@pytest.mark.parametrize(
+    "free,dialect,path,limit,mcp",
+    [
+        (("team/one", "team/two"), "current", "/one", 60, False),
+        (("team/two",), "current", "/two", 3600, True),
+        (("team/one", "team/two"), "beta", "/two", 3600, True),
+        ((), "current", "/one", 60, False),
+    ],
+    ids=["first", "first-is-busy", "first-lacks-the-dialect", "none-free"],
+)
+async def test_a_model_sold_from_two_apps_uses_one_that_can_serve(free, dialect, path, limit, mcp):
+    engine, backend = two_apps(*free)
+    assert backend.models() == (("voice",) if free else ())
+    assert backend.dialects("voice") == {"current", "beta"}
+    if not free:
+        # The engine is still asked, and says why; discovery may be behind.
+        assert backend._route(RealtimeRequest("r", "voice", dialect)).app == "team/one"
+        return
+    session = await backend.open(RealtimeRequest("req_1", "voice", dialect))
+    ((_, opened),) = engine.sessions.connected
+    assert opened.request.path == path
+    (held,) = still_open(engine)
+    assert held.max_duration_s == limit + 30
+    assert (session.max_seconds, session.allows_mcp) == (limit, mcp)
+    await session.aclose()
+
+
 @pytest.mark.parametrize(
     "change",
     [

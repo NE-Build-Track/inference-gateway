@@ -269,25 +269,24 @@ class FakeRealtimeBackend:
     def dialects(self, model: str) -> frozenset[Dialect]:
         return self._dialects
 
-    def max_seconds(self, model: str) -> int:
-        return self._max_seconds
-
-    def allows_mcp(self, model: str) -> bool:
-        return self._allow_mcp
-
     def models(self) -> tuple[str, ...]:
         return (self.model,) if self.open_sessions < self.capacity else ()
 
     async def open(self, request: RealtimeRequest) -> "FakeRealtimeSession":
         if self.open_sessions >= self.capacity:
             raise BackendUnavailable("busy")
-        session = FakeRealtimeSession(request)
+        session = FakeRealtimeSession(
+            request, max_seconds=self._max_seconds, allow_mcp=self._allow_mcp
+        )
         self.sessions.append(session)
         return session
 
 
 class FakeRealtimeSession:
-    def __init__(self, request: RealtimeRequest) -> None:
+    def __init__(
+        self, request: RealtimeRequest, *, max_seconds: int = 3600, allow_mcp: bool = False
+    ) -> None:
+        self.max_seconds, self.allows_mcp = max_seconds, allow_mcp
         self.request, self.job_id = request, "fake-" + request.request_id
         self.received: list[Frame] = []
         self.closed, self.lost = False, False
