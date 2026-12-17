@@ -74,7 +74,7 @@ def main() -> None:
                         assert "Echo: hello" in raw
         # Each SDK gets its own list format; the fake has no decision models to list or call.
         for headers, key, expected in [
-            ({}, "data", ["fake-model"]),
+            ({}, "data", ["fake-model", "fake-realtime"]),
             ({"anthropic-version": "2023-06-01"}, "data", ["fake-model"]),
             ({"x-typesafe-sdk": "smoke"}, "models", []),
         ]:

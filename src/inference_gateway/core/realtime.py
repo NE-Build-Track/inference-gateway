@@ -1,0 +1,58 @@
+"""A live session on a runner that speaks OpenAI's Realtime protocol, whatever carries it."""
+
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+# A client asks for `beta` with `OpenAI-Beta: realtime=v1`. The two name their events differently,
+# and a runner speaks one of them for a whole session.
+Dialect = Literal["current", "beta"]
+Frame = str | bytes
+
+
+@dataclass(frozen=True)
+class RealtimeRequest:
+    request_id: str
+    model: str
+    dialect: Dialect
+
+
+class RealtimeSession(Protocol):
+    """Borrowed until `aclose`, which must always be called: an open session holds a paid runner."""
+
+    @property
+    def job_id(self) -> str: ...
+
+    @property
+    def close_code(self) -> int | None:
+        """The runner's own close code, once `receive` has answered None."""
+        ...
+
+    @property
+    def lost(self) -> bool:
+        """Whether the session ended because its runner or its funding went away."""
+        ...
+
+    async def receive(self) -> Frame | None:
+        """The runner's next frame, or None once the session is over."""
+        ...
+
+    async def send(self, frame: Frame) -> None: ...
+    async def aclose(self) -> None: ...
+
+
+class RealtimeBackend(Protocol):
+    def accepts(self, model: str) -> bool: ...
+
+    def dialects(self, model: str) -> frozenset[Dialect]: ...
+
+    def max_seconds(self, model: str) -> int: ...
+
+    def allows_mcp(self, model: str) -> bool: ...
+
+    def models(self) -> tuple[str, ...]:
+        """Models with a free runner right now."""
+        ...
+
+    async def open(self, request: RealtimeRequest) -> RealtimeSession:
+        """Reserve a runner and connect. Raises BackendError with nothing left open."""
+        ...

@@ -12,8 +12,9 @@ import secrets
 import sqlite3
 import time
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ from inference_gateway.core.accounting import (
     Observation,
     Price,
     Principal,
+    Unit,
     next_refresh,
     plain,
 )
@@ -73,6 +75,28 @@ REPORT_FILTERS = frozenset({"key_id", "user_id", "model", "outcome"})
 REPORT_ROW_LIMIT = 10000
 
 
+class ReusedPriceVersion(ValueError):
+    """A price version is one price for good: a new rate needs a new version."""
+
+    def __init__(self, model: str, version: str) -> None:
+        super().__init__(f"price version {version!r} of {model!r} was already used for other rates")
+
+
+def _price(row: sqlite3.Row) -> Price:
+    def rate(name: str) -> Decimal | None:
+        return None if row[name] is None else Decimal(row[name])
+
+    return Price(
+        row["version"],
+        row["model"],
+        row["currency"],
+        Decimal(row["input_rate"]),
+        Decimal(row["output_rate"]),
+        rate("cached_rate"),
+        rate("per_minute"),
+    )
+
+
 class SQLiteLedger:
     def __init__(self, path: str) -> None:
         if path == ":memory:":
@@ -108,7 +132,17 @@ class SQLiteLedger:
                     "BEGIN IMMEDIATE;\n" + REPORT_INDEXES + "PRAGMA user_version=4;\nCOMMIT;"
                 )
                 version = 4
-            if version != 4:
+            if version == 4:
+                db.executescript("""BEGIN IMMEDIATE;
+                    ALTER TABLE prices ADD COLUMN unit TEXT NOT NULL DEFAULT 'token';
+                    ALTER TABLE prices ADD COLUMN per_minute TEXT;
+                    ALTER TABLE requests ADD COLUMN seconds INTEGER;
+                    CREATE TRIGGER immutable_minute_price BEFORE UPDATE OF unit,per_minute ON prices
+                      BEGIN SELECT RAISE(ABORT,'Price versions are immutable'); END;
+                    PRAGMA user_version=5;
+                    COMMIT;""")
+                version = 5
+            if version != 5:
                 raise ValueError("Unsupported accounting schema version")
         Path(path).chmod(0o600)
 
@@ -241,32 +275,65 @@ class SQLiteLedger:
     def set_price(self, price: Price) -> None:
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            db.execute("UPDATE prices SET active=0 WHERE model=?", (price.model,))
-            db.execute(
-                "INSERT INTO prices VALUES (?,?,?,?,?,1,?)",
-                (
-                    price.version,
-                    price.model,
-                    price.currency.lower(),
-                    str(price.input_per_million),
-                    str(price.output_per_million),
-                    str(price.cached_input_per_million)
-                    if price.cached_input_per_million is not None
-                    else None,
-                ),
-            )
+            self._activate(db, price)
+
+    def use_prices(self, prices: Iterable[Price]) -> None:
+        """Makes each the model's active price: stored if its version is new, and otherwise exactly
+        what that version already says. All of them, or none."""
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for price in prices:
+                held = db.execute(
+                    "SELECT * FROM prices WHERE version=?", (price.version,)
+                ).fetchone()
+                if held is not None and _price(held) != replace(
+                    price, currency=price.currency.lower()
+                ):
+                    raise ReusedPriceVersion(price.model, price.version)
+                self._activate(db, price, stored=held is not None)
+
+    def _activate(self, db: sqlite3.Connection, price: Price, *, stored: bool = False) -> None:
+        db.execute("UPDATE prices SET active=0 WHERE model=?", (price.model,))
+        if stored:
+            db.execute("UPDATE prices SET active=1 WHERE version=?", (price.version,))
+            return
+
+        def text(rate: Decimal | None) -> str | None:
+            return None if rate is None else str(rate)
+
+        db.execute(
+            "INSERT INTO prices(version,model,currency,input_rate,output_rate,active,cached_rate,"
+            "unit,per_minute) VALUES (?,?,?,?,?,1,?,?,?)",
+            (
+                price.version,
+                price.model,
+                price.currency.lower(),
+                text(price.input_per_million),
+                text(price.output_per_million),
+                text(price.cached_input_per_million),
+                price.unit,
+                text(price.per_minute),
+            ),
+        )
 
     def prices(self) -> list[dict[str, Any]]:
         with self.connection() as db:
             return [dict(r) for r in db.execute("SELECT * FROM prices ORDER BY model,version")]
 
     def begin(
-        self, request_id: str, principal: Principal, model: str, backend: str, protocol: str
+        self,
+        request_id: str,
+        principal: Principal,
+        model: str,
+        backend: str,
+        protocol: str,
+        unit: Unit = "token",
     ) -> None:
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             price = db.execute(
-                "SELECT version FROM prices WHERE model=? AND active=1", (model,)
+                "SELECT version FROM prices WHERE model=? AND active=1 AND unit=?",
+                (model, unit),
             ).fetchone()
             if not price:
                 raise ValueError("No retail price configured for model")
@@ -292,8 +359,9 @@ class SQLiteLedger:
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT r.*,p.currency,p.input_rate,p.output_rate,p.cached_rate FROM requests r "
-                "JOIN prices p ON p.version=r.price_version WHERE r.id=?",
+                "SELECT r.*,p.version,p.currency,p.input_rate,p.output_rate,p.cached_rate,"
+                "p.per_minute FROM requests r JOIN prices p ON p.version=r.price_version "
+                "WHERE r.id=?",
                 (request_id,),
             ).fetchone()
             if not row:
@@ -306,14 +374,7 @@ class SQLiteLedger:
                 ):
                     raise ValueError("Conflicting usage; use an explicit adjustment")
                 return
-            price = Price(
-                row["price_version"],
-                row["model"],
-                row["currency"],
-                Decimal(row["input_rate"]),
-                Decimal(row["output_rate"]),
-                Decimal(row["cached_rate"]) if row["cached_rate"] is not None else None,
-            )
+            price = _price(row)
             charge = price.charge(usage)
             db.execute(
                 "INSERT INTO entries VALUES (?,?,?,?,?,?,?)",
@@ -336,6 +397,49 @@ class SQLiteLedger:
                     usage.output_tokens,
                     usage.cached_input_tokens,
                     time.time(),
+                    request_id,
+                ),
+            )
+
+    def record_session(self, request_id: str, seconds: int, usage: Finished | None) -> None:
+        """Charges a session's time once. Tokens the runner reported are only kept."""
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT r.seconds,p.* FROM requests r JOIN prices p ON p.version=r.price_version "
+                "WHERE r.id=?",
+                (request_id,),
+            ).fetchone()
+            if not row:
+                raise ValueError("Unknown request")
+            if row["seconds"] is not None:
+                if row["seconds"] != seconds:
+                    raise ValueError("Conflicting duration; use an explicit adjustment")
+                return
+            price, now = _price(row), time.time()
+            db.execute(
+                "INSERT INTO entries VALUES (?,?,?,?,?,?,?)",
+                (
+                    "charge_" + request_id,
+                    request_id,
+                    "charge",
+                    plain(price.charge_time(seconds)),
+                    price.currency,
+                    "session time",
+                    now,
+                ),
+            )
+            db.execute(
+                "UPDATE requests SET seconds=?,input_tokens=?,output_tokens=?,"
+                "cached_input_tokens=?,billing_status='charged',updated=? WHERE id=?",
+                (
+                    seconds,
+                    *(
+                        (None, None, None)
+                        if usage is None
+                        else (usage.input_tokens, usage.output_tokens, usage.cached_input_tokens)
+                    ),
+                    now,
                     request_id,
                 ),
             )
@@ -446,7 +550,7 @@ class SQLiteLedger:
             if value.status == "none":
                 db.execute(
                     "UPDATE requests SET billing_status='not_billable' WHERE id=? AND "
-                    "input_tokens IS NULL",
+                    "input_tokens IS NULL AND seconds IS NULL",
                     (request_id,),
                 )
 

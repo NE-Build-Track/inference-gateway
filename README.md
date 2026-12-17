@@ -24,6 +24,7 @@ each interface uses the configured backend and model route.
 | SDK | Base URL | Inference endpoints | Authentication | Live evidence |
 | --- | --- | --- | --- | --- |
 | OpenAI (`openai` 3.52.0) | `http://host/v1` | `POST /v1/chat/completions`, `POST /v1/responses` | `Authorization: Bearer` | Paid, on vLLM |
+| OpenAI Realtime (`openai` 3.52.0, and its beta client) | `http://host/v1` | `GET /v1/realtime`, a WebSocket | `Authorization: Bearer` | Paid, on one runner |
 | Anthropic (`anthropic` 0.125.0) | `http://host` | `POST /v1/messages` (requires `anthropic-version`) | `x-api-key` | Paid, on vLLM |
 | TypeSafe System One (`typesafe-sdk` 0.7.5) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Paid, on SGLang |
 
@@ -45,6 +46,8 @@ backend rejects it.
 
 - Text, SSE streaming, tool calls and tool-result follow-ups through the OpenAI and Anthropic APIs.
 - Decision models through the System One API, with text and inline images.
+- [Live voice sessions](docs/product-specs/realtime.md) through OpenAI's Realtime API, charged by the minute.
+- [One catalog file](docs/product-specs/catalog.md) for models, runner apps and prices.
 - Multiple users and scoped API keys, administered through a local CLI.
 - Versioned retail rates, cached-input accounting, append-only charges and adjustments.
 - Backend wholesale evidence, correlated jobs and durable accounting reconciliation.
@@ -188,6 +191,8 @@ forward the client's message, with [two documented changes](docs/product-specs/s
 | `GATEWAY_ALLOW_UNAUTHENTICATED` | `true` lets `livepeer` start with neither of the two above; local use only |
 | `GATEWAY_TENANT_ID` | Id of the grant that pays for Livepeer jobs; a deployment must set it |
 | `GATEWAY_ALLOTMENT_USD` | Required for Livepeer: what the gateway's engine actor is allotted from that grant |
+| `GATEWAY_CATALOG_FILE` | [One file](docs/product-specs/catalog.md) with every model, its runner app and its price; replaces `GATEWAY_MODEL_ROUTES` |
+| `GATEWAY_REALTIME_SESSIONS_PER_USER`, `GATEWAY_REALTIME_MAX_SESSIONS` | [Realtime sessions](docs/product-specs/realtime.md) open at once, for one customer (1) and in all (16) |
 | `GATEWAY_MODEL_ROUTES` | Public model names, each with the `app` its runners register under, `mode` and optional list details |
 | `GATEWAY_MODEL_NAME`, `GATEWAY_CHAT_APP` | The single route's model and runner app, used when `GATEWAY_MODEL_ROUTES` is empty |
 | `GATEWAY_ADD_STREAM_USAGE`, `GATEWAY_FORCE_STORE_FALSE` | Turn off a [change to SDK requests](docs/product-specs/sdk-alterations.md); both default to `true` |

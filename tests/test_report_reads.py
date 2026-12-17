@@ -12,7 +12,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from inference_gateway.adapters.ledger import SQLiteLedger
+from inference_gateway.adapters.ledger import SCHEMA, SQLiteLedger
 from inference_gateway.app import create_app
 from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Price
@@ -104,18 +104,22 @@ async def pages(c, path, params):
 
 def test_version_3_ledger_gains_report_indexes_and_keeps_its_data(tmp_path):
     path = str(tmp_path / "retail.db")
-    ledger = SQLiteLedger(path)
-    uid = ledger.create_user("Alice")
     with sqlite3.connect(path) as db:
+        db.executescript(SCHEMA)
         db.executescript(
-            "DROP INDEX entry_lookup; DROP INDEX report_window; PRAGMA user_version=3;"
+            "ALTER TABLE requests ADD COLUMN wholesale_usage TEXT NOT NULL DEFAULT '{}';"
+            "ALTER TABLE requests ADD COLUMN wholesale_usage_source TEXT;"
+            "ALTER TABLE prices ADD COLUMN cached_rate TEXT;"
+            "ALTER TABLE requests ADD COLUMN cached_input_tokens INTEGER;"
+            "INSERT INTO users(id,name) VALUES ('user_alice','Alice'); PRAGMA user_version=3;"
         )
+    ledger, uid = SQLiteLedger(path), "user_alice"
     SQLiteLedger(path)
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
         names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
         assert {"entry_lookup", "report_window"} <= names
-        db.execute("PRAGMA user_version=5")
+        db.execute("PRAGMA user_version=6")
     assert [u["id"] for u in ledger.users()] == [uid]
     with pytest.raises(ValueError, match="Unsupported accounting schema version"):
         SQLiteLedger(path)

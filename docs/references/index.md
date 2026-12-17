@@ -5,6 +5,7 @@ the initial verified subset; upstream APIs can evolve independently.
 
 - [OpenAI Chat Completions request contract](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 - [OpenAI streaming event contract](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events)
+- [OpenAI Realtime: features and options](openai-realtime.md), read on 2026-12-17 for the [realtime plan](../exec-plans/completed/realtime.md).
 - [Anthropic Messages contract](https://platform.claude.com/docs/en/api/messages)
 - [Anthropic streaming event contract](https://platform.claude.com/docs/en/build-with-claude/streaming)
 - [Harness engineering](https://openai.com/index/harness-engineering/): repository knowledge,

@@ -16,7 +16,7 @@ from runner_helpers import CHAT, runner_metadata
 
 from inference_gateway.app import Settings, create_app
 from inference_gateway.backends.discovery import FilteredDiscovery
-from inference_gateway.config import LivepeerSettings, ModelRoute
+from inference_gateway.config import LivepeerSettings, ModelRoute, RealtimeOptions
 from inference_gateway.runtime import (
     allot_actor,
     build_engine,
@@ -438,6 +438,30 @@ async def test_discovery_configuration_is_required_before_engine_creation(
     assert created == ["http://discovery.test:8939/discovery"]
 
 
+@pytest.mark.parametrize("mode,per_actor", [("realtime", 20), ("native", 2)])
+async def test_the_one_actor_may_hold_every_realtime_session(
+    monkeypatch, tmp_path, mode, per_actor
+):
+    """Core allows an actor two sessions by default, and every customer's is this actor's."""
+    engine_env(monkeypatch, tmp_path, LPB_MAX_SESSIONS="64")
+    created = []
+
+    async def create(settings, **kwargs):
+        created.append((settings.max_sessions, settings.max_sessions_per_actor))
+        return FakeEngine(streaming=True)
+
+    async def allotted(built, settings):
+        return None
+
+    monkeypatch.setattr(BuilderEngine, "create", create)
+    monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
+    route = ModelRoute(name="m", app="chat", mode=mode)
+    await build_engine(
+        LivepeerSettings(routes=(route,), allotment_usd=Decimal(5), realtime_max_sessions=20)
+    )
+    assert created == [(64, per_actor)]
+
+
 @pytest.mark.parametrize("missing", ["raw_body", "content_type", "headers", "return_http_errors"])
 async def test_native_contract_mismatch_fails_before_engine_creation(monkeypatch, missing):
     from inference_gateway.runtime import BuilderEngine, JobRequest
@@ -496,3 +520,33 @@ def test_the_authentication_opt_out_takes_only_true_or_false():
     with pytest.raises(ValueError, match=OPT_OUT) as refused:
         load_settings({"GATEWAY_BACKEND": "livepeer", OPT_OUT: "private-typo"})
     assert "private-typo" not in str(refused.value)
+
+
+async def test_an_engine_limit_below_a_realtime_route_stops_the_start(monkeypatch, tmp_path):
+    """Otherwise every session fails later, as if its runners were busy."""
+    created = []
+
+    async def create(settings, **kwargs):
+        created.append(settings.session_max_duration_s)
+        return FakeEngine(streaming=True)
+
+    async def allotted(built, settings):
+        return None
+
+    monkeypatch.setattr(BuilderEngine, "create", create)
+    monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
+    route = ModelRoute(name="m", app="chat", mode="realtime")
+    options = LivepeerSettings(routes=(route,), allotment_usd=Decimal(5))
+    engine_env(monkeypatch, tmp_path, LPB_SESSION_MAX_DURATION_S="3629")
+    with pytest.raises(ValueError, match="LPB_SESSION_MAX_DURATION_S must be at least 3630"):
+        await build_engine(options)
+    assert created == []
+    engine_env(monkeypatch, tmp_path, LPB_SESSION_MAX_DURATION_S="3630")
+    await build_engine(options)
+    assert created == [3630]
+
+
+def test_the_longest_realtime_session_fits_the_engines_day():
+    assert RealtimeOptions(max_session_seconds=86370).max_session_seconds == 86370
+    with pytest.raises(ValueError, match="86370"):
+        RealtimeOptions(max_session_seconds=86371)

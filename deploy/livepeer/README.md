@@ -114,6 +114,8 @@ docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway pric
   --input-per-million 0.5 --cached-input-per-million 0.1 --output-per-million 3
 ```
 
+To keep models and prices in one file instead, see [the catalog](../../docs/product-specs/catalog.md).
+
 Use a new version for price changes. Other CLI commands include `users list`, `users disable`,
 `keys list`, `keys revoke`, `keys rotate`, `prices list`, `adjust` and `accounting retry`.
 Run `gateway COMMAND --help` for arguments. See [accounting](../../docs/design-docs/accounting.md)

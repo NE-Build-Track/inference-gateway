@@ -1,0 +1,204 @@
+"""Realtime sessions on persistent runners, through Builder Core's paid sessions."""
+
+import json
+from urllib.parse import urlencode
+
+import anyio
+from livepeer_builder import (
+    ActorApi,
+    ActorContext,
+    EngineError,
+    JobFailed,
+    NoCapacity,
+    OperationConflict,
+    OperationExists,
+    ProxiedRequest,
+    Session,
+    SessionRequest,
+)
+from livepeer_builder.api import SessionSocket
+
+from inference_gateway.backends.discovery import from_approved, origin
+from inference_gateway.backends.recovery import job_error
+from inference_gateway.config import GRACE_SECONDS, LivepeerSettings, ModelRoute, RealtimeOptions
+from inference_gateway.core.backend import BackendConflict, BackendError, BackendUnavailable
+from inference_gateway.core.realtime import Dialect, Frame, RealtimeRequest
+
+IDLE_SECONDS = 30
+# The runner is paid from its reservation, so one that then goes silent is given up.
+SETUP_SECONDS = 10
+SECRET_LIMIT = 256 * 1024
+# The session ended for a reason that neither side asked for.
+LOST = frozenset({"funding_stopped", "interrupted", "released", "open_failed"})
+
+
+class LivepeerRealtimeBackend:
+    def __init__(self, engine: ActorApi, settings: LivepeerSettings) -> None:
+        self.engine = engine
+        self.routes = tuple(r for r in settings.routes if r.mode == "realtime")
+        self.approved = frozenset(origin(url) for url in settings.approved_orchestrators)
+        self.actor = ActorContext(
+            actor_id=settings.actor_id,
+            tenant_id=settings.tenant_id,
+            permissions=frozenset({"discover", "jobs.run", "jobs.read", "costs.read"}),
+        )
+
+    def _options(self, model: str) -> RealtimeOptions:
+        route = next(r for r in self.routes if r.name == model)
+        return route.realtime or RealtimeOptions()
+
+    def accepts(self, model: str) -> bool:
+        return any(r.name == model for r in self.routes)
+
+    def dialects(self, model: str) -> frozenset[Dialect]:
+        return self._options(model).connect.serves
+
+    def max_seconds(self, model: str) -> int:
+        return self._options(model).max_session_seconds
+
+    def allows_mcp(self, model: str) -> bool:
+        return self._options(model).allow_mcp
+
+    def _free(self, route: ModelRoute) -> bool:
+        health = self.engine.health()
+        return (
+            health.ready
+            and health.discovery_fresh
+            and any(
+                runner.mode == "persistent"
+                and (runner.capacity_available is None or runner.capacity_available > 0)
+                and from_approved(runner, self.approved)
+                for runner in self.engine.discovery.candidates(route.app)
+            )
+        )
+
+    def models(self) -> tuple[str, ...]:
+        return tuple(sorted({r.name for r in self.routes if self._free(r)}))
+
+    async def open(self, request: RealtimeRequest) -> "LivepeerRealtimeSession":
+        route = next(r for r in self.routes if r.name == request.model)
+        options = route.realtime or RealtimeOptions()
+        try:
+            session = await self.engine.sessions.open(
+                self.actor,
+                SessionRequest(
+                    app=route.app,
+                    operation_ref=request.request_id,
+                    max_duration_s=options.max_session_seconds + GRACE_SECONDS,
+                    idle_timeout_s=IDLE_SECONDS,
+                    keepalive_path=options.keepalive_path,
+                    relay="verbatim",
+                ),
+            )
+        except JobFailed as exc:
+            raise job_error(exc.job) from None
+        except NoCapacity:
+            raise BackendUnavailable("Every realtime runner is busy") from None
+        except (OperationConflict, OperationExists):
+            raise BackendConflict("Session already opened") from None
+        except EngineError:
+            raise BackendUnavailable("Realtime session could not start") from None
+        try:
+            with anyio.fail_after(SETUP_SECONDS):
+                socket = await self._connect(session, route, options, request.dialect)
+        except BaseException as exc:
+            await self._close(session)
+            if isinstance(exc, EngineError | TimeoutError):
+                raise BackendError("Realtime runner could not be reached") from None
+            raise
+        return LivepeerRealtimeSession(self, session, socket)
+
+    async def _connect(
+        self, session: Session, route: ModelRoute, options: RealtimeOptions, dialect: Dialect
+    ) -> SessionSocket:
+        connect = options.connect
+        headers: tuple[tuple[str, str], ...]
+        if connect.style == "client_secret":
+            secret = await self._secret(session, connect.secret_paths[dialect], dialect)
+            headers = (("sec-websocket-protocol", f"realtime, openai-insecure-api-key.{secret}"),)
+        else:
+            headers = (("openai-beta", "realtime=v1"),) if dialect == "beta" else ()
+        return await self.engine.sessions.connect(
+            self.actor,
+            session.id,
+            ProxiedRequest(
+                method="GET",
+                path=connect.path,
+                query=urlencode({"model": route.name}),
+                headers=headers,
+            ),
+        )
+
+    async def _secret(self, session: Session, path: str, dialect: Dialect) -> str:
+        """A secret that opens the session's one socket. It never leaves this process."""
+        body = b"{}" if dialect == "beta" else b'{"session":{"type":"realtime"}}'
+        reply = await self.engine.sessions.forward(
+            self.actor,
+            session.id,
+            ProxiedRequest(
+                method="POST",
+                path=path,
+                headers=(("content-type", "application/json"),),
+                body=body,
+            ),
+        )
+        raw = bytearray()
+        try:
+            async for chunk in reply.chunks():
+                raw.extend(chunk)
+                if len(raw) > SECRET_LIMIT:
+                    raise BackendError("Realtime runner's answer is too long")
+        finally:
+            await reply.aclose()
+        if reply.status_code == 503:
+            raise BackendUnavailable("Realtime runner is busy")
+        if not 200 <= reply.status_code < 300:
+            raise BackendError("Realtime runner refused the session")
+        try:
+            answer = json.loads(raw)
+            secret = answer["client_secret"]["value"] if dialect == "beta" else answer["value"]
+        except (ValueError, KeyError, TypeError):
+            secret = None
+        # It goes into a header, as one subprotocol among others.
+        if not isinstance(secret, str) or not secret.isascii() or not secret.isprintable():
+            raise BackendError("Realtime runner gave no usable secret")
+        if not secret or set(secret) & set(' ,;"'):
+            raise BackendError("Realtime runner gave no usable secret")
+        return secret
+
+    async def _close(self, session: Session) -> None:
+        """An open session keeps paying, so a cancelled caller doesn't stop this."""
+        with anyio.CancelScope(shield=True):
+            await self.engine.sessions.close(self.actor, session.id)
+
+
+class LivepeerRealtimeSession:
+    def __init__(
+        self, backend: LivepeerRealtimeBackend, session: Session, socket: SessionSocket
+    ) -> None:
+        self._backend, self._session, self._socket = backend, session, socket
+
+    @property
+    def job_id(self) -> str:
+        return str(self._session.job_id)
+
+    @property
+    def close_code(self) -> int | None:
+        return self._socket.close_code
+
+    @property
+    def lost(self) -> bool:
+        return self._socket.ending in LOST
+
+    async def receive(self) -> Frame | None:
+        return await self._socket.receive()
+
+    async def send(self, frame: Frame) -> None:
+        await self._socket.send(frame)
+
+    async def aclose(self) -> None:
+        with anyio.CancelScope(shield=True):
+            try:
+                await self._socket.close()
+            finally:
+                await self._backend._close(self._session)

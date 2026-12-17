@@ -37,6 +37,14 @@ to independent operators, and they shouldn't be asked to keep customers' convers
 doesn't log or keep what it reads. Approve only orchestrators you trust with your customers' messages
 (`GATEWAY_APPROVED_ORCHESTRATORS`).
 
+### Realtime sessions
+
+[Realtime](realtime.md) frames pass unchanged both ways, with one exception and no flag for the whole gateway: an event
+that gives the runner an MCP tool is held back, and the client gets an `error` event that says so.
+
+**Why:** an MCP tool often carries the customer's credential, and an independent operator's runner would use it. A
+route's `allow_mcp` lets them through.
+
 ## What is refused
 
 These get HTTP 400 before anything is paid, whatever the flags say:

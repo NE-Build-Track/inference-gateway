@@ -12,7 +12,7 @@ from functools import partial
 from typing import Any
 from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
@@ -32,6 +32,7 @@ from inference_gateway.adapters.model_catalog import (
 )
 from inference_gateway.adapters.native_http import NativeHTTPResponse
 from inference_gateway.adapters.native_request import envelope
+from inference_gateway.adapters.realtime_socket import SessionSlots, serve_realtime
 from inference_gateway.adapters.reports import attach_reports
 from inference_gateway.adapters.responses import (
     Protocol,
@@ -45,11 +46,13 @@ from inference_gateway.adapters.schemas import AnthropicRequest, OpenAIRequest
 from inference_gateway.adapters.translate import anthropic_request, openai_request
 from inference_gateway.backends.accounting import FakeAccounting, UnavailableAccounting
 from inference_gateway.backends.livepeer import LivepeerBackend
+from inference_gateway.catalog import CatalogError
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
 from inference_gateway.core.accounting import AccountingSource
 from inference_gateway.core.backend import Backend, BackendError
 from inference_gateway.core.models import Event
 from inference_gateway.core.native import NativeBackend
+from inference_gateway.core.realtime import RealtimeBackend
 from inference_gateway.core.service import GenerationService
 from inference_gateway.runtime import (
     EngineFactory,
@@ -58,7 +61,7 @@ from inference_gateway.runtime import (
     load_livepeer_settings,
     load_settings,
 )
-from inference_gateway.testing import FakeBackend
+from inference_gateway.testing import FakeBackend, FakeRealtimeBackend
 
 UNAVAILABLE_ON_ENDPOINT = "Model is not available on this endpoint"
 # Anthropic's model list pages; this one is always complete, so a cursor would be meaningless.
@@ -123,7 +126,12 @@ def failure(
         504: "timeout_error",
     }
     return JSONResponse(
-        error_payload(protocol, message, kinds[status], code),
+        error_payload(
+            protocol,
+            message,
+            "rate_limit_error" if code == "rate_limit_exceeded" else kinds[status],
+            code,
+        ),
         status_code=status,
         headers={
             "x-request-id": request_id,
@@ -166,6 +174,7 @@ def create_app(
     engine_factory: EngineFactory | None = None,
     accounting_source: AccountingSource | None = None,
     native_backend: NativeBackend | None = None,
+    realtime_backend: RealtimeBackend | None = None,
 ) -> FastAPI:
     """Borrow injected backends; own configured Builder Core through ASGI lifespan."""
     config = settings if settings is not None else load_settings()
@@ -174,6 +183,10 @@ def create_app(
     # Request-path writes wait on the disk, so they run on one thread instead of the event loop.
     writer = LedgerWriter() if ledger else None
     native = native_backend
+    realtime = realtime_backend or (
+        FakeRealtimeBackend() if backend is None and not owns_engine else None
+    )
+    slots = SessionSlots(config.realtime_sessions_per_user, config.realtime_max_sessions)
     selected_backend = backend if backend is not None else FakeBackend()
 
     def compose(selected: Backend) -> GenerationService:
@@ -201,8 +214,16 @@ def create_app(
 
     @asynccontextmanager
     async def resources(app: FastAPI) -> AsyncIterator[None]:
-        nonlocal service, ready, source, catalog, native, routes
+        nonlocal service, ready, source, catalog, native, realtime, routes
         if ledger:
+            ledger.use_prices(config.catalog_prices)
+            priced = {(p["model"], p["unit"]) for p in ledger.prices() if p["active"]}
+            for route in config.catalog_routes:
+                if (route.name, "minute" if route.mode == "realtime" else "token") not in priced:
+                    raise CatalogError(
+                        f"GATEWAY_CATALOG_FILE gives model {route.name!r} no price, and customers "
+                        "are billed (GATEWAY_ACCOUNTING_DB)"
+                    )
             ledger.recover()
 
         @asynccontextmanager
@@ -230,6 +251,7 @@ def create_app(
             ) as live:
                 service = compose(live)
                 native = live.native_backend
+                realtime = live.realtime_backend
                 source = accounting_source or live.accounting
                 ready = live.ready
                 catalog = live.validated_models
@@ -239,6 +261,7 @@ def create_app(
                         yield
                 finally:
                     native = None
+                    realtime = None
                     service = None
                     ready = service_ready
                     catalog = tuple
@@ -515,8 +538,12 @@ def create_app(
                 names.update(catalog())
             if native:
                 names.update(native.models_for(endpoints))
+        sessions = set(realtime.models()) if realtime and family == "openai" else set()
         if ledger:
-            names &= {p["model"] for p in ledger.prices() if p["active"]}
+            active = [p for p in ledger.prices() if p["active"]]
+            names &= {p["model"] for p in active if p["unit"] == "token"}
+            sessions &= {p["model"] for p in active if p["unit"] == "minute"}
+        names |= sessions
         return JSONResponse(
             render(
                 family,
@@ -537,6 +564,35 @@ def create_app(
     @app.post("/v1/messages", response_model=None)
     async def messages(request: Request) -> Response:
         return await generate(request, "anthropic")
+
+    @app.websocket("/v1/realtime")
+    async def realtime_session(socket: WebSocket) -> None:
+        request_id = "req_" + uuid4().hex
+
+        def refuse(message: str, status: int, code: str | None = None) -> JSONResponse:
+            return failure("openai", message, status, request_id, code)
+
+        key = socket.headers.get("authorization", "").removeprefix("Bearer ")
+        principal = ledger.authenticate(key) if ledger else None
+        if (ledger and principal is None) or (
+            config.api_key is not None
+            and not hmac.compare_digest(key.encode(), config.api_key.encode())
+        ):
+            await socket.send_denial_response(refuse("Invalid API key", 401))
+        elif principal and not principal.permits("inference"):
+            await socket.send_denial_response(refuse("Insufficient inference permission", 403))
+        else:
+            await serve_realtime(
+                socket,
+                realtime,
+                slots,
+                principal,
+                request_id=request_id,
+                ledger=ledger,
+                writer=writer,
+                ledger_backend=config.backend,
+                failure=refuse,
+            )
 
     @app.post("/v1/systemone", response_model=None)
     async def systemone(request: Request) -> Response:

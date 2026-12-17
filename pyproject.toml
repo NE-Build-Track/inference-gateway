@@ -12,6 +12,8 @@ dependencies = [
     "anyio>=4,<5",
     # Builder Core v0.3.0rc3 from PyPI: the tag at releases/m4 c180610 (14 December 2026).
     "livepeer-builder==0.3.0rc3",
+    # Uvicorn serves /v1/realtime with it.
+    "websockets>=14,<17",
 ]
 
 [project.urls]

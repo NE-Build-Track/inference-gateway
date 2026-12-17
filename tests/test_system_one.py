@@ -740,7 +740,7 @@ async def test_validated_route_accepts_a_runner_declaring_its_upstream_endpoint(
 
 async def test_fake_backend_lists_for_translating_sdks_only():
     app = create_app(settings=Settings())
-    assert await list_openai(app) == ["fake-model"]
+    assert await list_openai(app) == ["fake-model", "fake-realtime"]
     assert await list_anthropic(app) == ["fake-model"]
     assert await list_system_one(app) == []
 

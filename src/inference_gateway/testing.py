@@ -7,8 +7,9 @@ import json
 import wave
 from collections.abc import AsyncGenerator, Mapping
 from dataclasses import replace
-from typing import Literal
+from typing import Any, Literal
 
+from inference_gateway.core.backend import BackendUnavailable
 from inference_gateway.core.models import (
     JSON,
     BlockEnd,
@@ -28,6 +29,7 @@ from inference_gateway.core.models import (
     ToolCall,
     ToolResult,
 )
+from inference_gateway.core.realtime import Dialect, Frame, RealtimeRequest
 from inference_gateway.core.structured import schema_example, validate_value
 
 # One transparent pixel, not generated image content.
@@ -235,3 +237,183 @@ class FakeBackend:
             yield BlockEnd(index)
             index += 1
         yield finish
+
+
+class FakeRealtimeBackend:
+    """Speaks enough of OpenAI's Realtime protocol, in both dialects, for an SDK to hold a session.
+
+    A text turn is answered with `Echo: ...`, as speech and transcript. Text that names an offered
+    tool calls it, and its output is echoed. Audio with sound in it is a turn once silence follows.
+    """
+
+    def __init__(
+        self,
+        model: str = "fake-realtime",
+        *,
+        dialects: frozenset[Dialect] = frozenset({"current", "beta"}),
+        max_seconds: int = 3600,
+        allow_mcp: bool = False,
+        capacity: int = 16,
+    ) -> None:
+        self.model, self._dialects = model, dialects
+        self._max_seconds, self._allow_mcp, self.capacity = max_seconds, allow_mcp, capacity
+        self.sessions: list[FakeRealtimeSession] = []
+
+    @property
+    def open_sessions(self) -> int:
+        return sum(not s.closed for s in self.sessions)
+
+    def accepts(self, model: str) -> bool:
+        return model == self.model
+
+    def dialects(self, model: str) -> frozenset[Dialect]:
+        return self._dialects
+
+    def max_seconds(self, model: str) -> int:
+        return self._max_seconds
+
+    def allows_mcp(self, model: str) -> bool:
+        return self._allow_mcp
+
+    def models(self) -> tuple[str, ...]:
+        return (self.model,) if self.open_sessions < self.capacity else ()
+
+    async def open(self, request: RealtimeRequest) -> "FakeRealtimeSession":
+        if self.open_sessions >= self.capacity:
+            raise BackendUnavailable("busy")
+        session = FakeRealtimeSession(request)
+        self.sessions.append(session)
+        return session
+
+
+class FakeRealtimeSession:
+    def __init__(self, request: RealtimeRequest) -> None:
+        self.request, self.job_id = request, "fake-" + request.request_id
+        self.received: list[Frame] = []
+        self.closed, self.lost = False, False
+        self.close_code: int | None = None
+        self.reading = asyncio.Event()  # Cleared by a test: the runner stops reading.
+        self.reading.set()
+        self._out: asyncio.Queue[Frame | None] = asyncio.Queue()
+        self._tools: list[dict[str, Any]] = []
+        self._said: str | None = None
+        self._result: str | None = None
+        self._speaking = False
+        self._count = 0
+        self._emit("session.created", session=self._session())
+
+    # -- the runner's side, for tests
+
+    def hang_up(self, code: int = 1000, *, lost: bool = False) -> None:
+        self.close_code, self.lost = code, lost
+        self._out.put_nowait(None)
+
+    def push(self, frame: Frame) -> None:
+        self._out.put_nowait(frame)
+
+    # -- RealtimeSession
+
+    async def receive(self) -> Frame | None:
+        return await self._out.get()
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+    async def send(self, frame: Frame) -> None:
+        await self.reading.wait()
+        self.received.append(frame)
+        try:
+            event = json.loads(frame)
+            kind = event["type"]
+        except (ValueError, KeyError, TypeError):
+            return self._error("not an event")
+        if kind == "session.update":
+            self._tools = event.get("session", {}).get("tools", self._tools)
+            self._emit("session.updated", session=self._session())
+        elif kind == "conversation.item.create":
+            self._item(event["item"])
+        elif kind == "response.create":
+            self._respond()
+        elif kind == "input_audio_buffer.append":
+            self._hear(any(base64.b64decode(event["audio"])))
+        elif kind not in {"response.cancel", "input_audio_buffer.clear"}:
+            self._error(f"unsupported event type {kind}")
+        return None
+
+    # -- the conversation
+
+    @property
+    def _beta(self) -> bool:
+        return self.request.dialect == "beta"
+
+    def _id(self, prefix: str) -> str:
+        self._count += 1
+        return f"{prefix}_{self._count}"
+
+    def _emit(self, kind: str, **fields: Any) -> None:
+        self._out.put_nowait(json.dumps({"type": kind, "event_id": self._id("event"), **fields}))
+
+    def _error(self, message: str) -> None:
+        error = {"type": "invalid_request_error", "code": "invalid_value", "message": message}
+        self._emit("error", error=error)
+
+    def _session(self) -> dict[str, Any]:
+        session = {"id": "sess_fake", "object": "realtime.session", "model": self.request.model}
+        return session if self._beta else {**session, "type": "realtime"}
+
+    def _item(self, item: dict[str, Any]) -> None:
+        if item["type"] == "function_call_output":
+            self._result = item["output"]
+        else:
+            self._said = "".join(part.get("text", "") for part in item["content"])
+        stored = {**item, "id": item.get("id") or self._id("item"), "object": "realtime.item"}
+        names = (
+            ("conversation.item.created",)
+            if self._beta
+            else ("conversation.item.added", "conversation.item.done")
+        )
+        for name in names:
+            self._emit(name, item=stored, previous_item_id=None)
+
+    def _hear(self, sound: bool) -> None:
+        if sound and not self._speaking:
+            self._speaking = True
+            self._emit("input_audio_buffer.speech_started", audio_start_ms=0, item_id="item_heard")
+        elif not sound and self._speaking:
+            self._speaking = False
+            self._emit("input_audio_buffer.speech_stopped", audio_end_ms=1, item_id="item_heard")
+            self._emit("input_audio_buffer.committed", item_id="item_heard", previous_item_id=None)
+            self._said = "speech"
+            self._emit(
+                "conversation.item.input_audio_transcription.completed",
+                item_id="item_heard",
+                content_index=0,
+                transcript=self._said,
+            )
+            self._respond()
+
+    def _respond(self) -> None:
+        answer, item = self._id("resp"), self._id("item")
+        self._emit("response.created", response={"id": answer, "object": "realtime.response"})
+        where = {"response_id": answer, "item_id": item, "output_index": 0}
+        said, result, self._result = self._said or "", self._result, None
+        tool = next((t["name"] for t in self._tools if t.get("name", "\0") in said), None)
+        if tool is not None and result is None:
+            arguments = json.dumps({"city": "Boston"})
+            self._emit(
+                "response.function_call_arguments.done",
+                **where,
+                call_id="call_fake",
+                name=tool,
+                arguments=arguments,
+            )
+        else:
+            audio = "response.audio" if self._beta else "response.output_audio"
+            text = f"Echo: {said if result is None else result}"
+            part = {**where, "content_index": 0}
+            self._emit(audio + "_transcript.delta", **part, delta=text)
+            self._emit(audio + ".delta", **part, delta=base64.b64encode(bytes(4800)).decode())
+            self._emit(audio + ".done", **part)
+        usage = {"input_tokens": len(said), "output_tokens": 5, "total_tokens": len(said) + 5}
+        done = {"id": answer, "object": "realtime.response", "status": "completed", "output": []}
+        self._emit("response.done", response={**done, "usage": usage})

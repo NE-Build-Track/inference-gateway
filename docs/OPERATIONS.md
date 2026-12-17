@@ -4,9 +4,10 @@ Run `uv sync --locked`, then `uv run python -m inference_gateway`. The process b
 loopback by default. Set `--host` and `--port` explicitly when another listener is needed.
 Use a different port per worktree. Stop with Ctrl-C; requests and generator resources
 are closed by the server's shutdown and cancellation paths. On SIGTERM, open responses get 30 seconds
-to finish; the rest are cancelled, and the engine then records how their jobs ended. That can take up to
-85 seconds, so Compose waits 90 (`stop_grace_period`) before it kills the container. Killed sooner, a
-paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=90`.
+to finish; the rest are cancelled, and the engine then records how their jobs ended. Realtime sessions are
+closed at once and charged for their time. All of it can take up to
+95 seconds, so Compose waits 120 (`stop_grace_period`) before it kills the container. Killed sooner, a
+paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=120`.
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
@@ -15,6 +16,9 @@ paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DE
 | `GATEWAY_ALLOW_UNAUTHENTICATED` | `false` | `true` lets `GATEWAY_BACKEND=livepeer` start with neither setting above |
 | `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat; see [how the gateway changes SDK requests](product-specs/sdk-alterations.md) |
 | `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` whatever the client asks; see the same page |
+| `GATEWAY_CATALOG_FILE` | Unset | The models to sell, with their runner apps and prices; see [the catalog](product-specs/catalog.md) |
+| `GATEWAY_REALTIME_SESSIONS_PER_USER` | `1` | [Realtime sessions](product-specs/realtime.md) one customer may hold at once |
+| `GATEWAY_REALTIME_MAX_SESSIONS` | `16` | Realtime sessions the gateway holds at once |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Positive finite generation deadline |
 | CLI `--host` | `127.0.0.1` | Listen address |
 | CLI `--port` | `8000` | Listen port |
@@ -110,7 +114,8 @@ Before upgrading:
   settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
   see [moving a deployment](../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation).
 - **Databases.** The engine migrates its database at startup. Back up the engine and accounting
-  databases first. The accounting schema is unchanged.
+  databases first. The accounting database moves to schema 5, for prices by the minute. Earlier gateways
+  refuse it, so going back means restoring the backup.
 - **Discovery.** Compose runs livepeer/node's `livepeer-discovery`, a fourth image.
 - **Authentication.** `GATEWAY_BACKEND=livepeer` with neither `GATEWAY_ACCOUNTING_DB` nor
   `GATEWAY_API_KEY` no longer starts.
@@ -120,6 +125,9 @@ Before upgrading:
 - **Compose.** An empty `GATEWAY_ACCOUNTING_DB` or `LPB_DISCOVERY_URL` in `.env` now means empty. It
   used to mean the default; delete the line to get the default. In `.env`, move any comment that
   follows an empty value to its own line, because Compose reads it as the value.
+
+New, and needing nothing from you: a [catalog file](product-specs/catalog.md) can hold models and prices together, and
+[realtime sessions](product-specs/realtime.md) work once a realtime model is configured.
 
 What clients and reports show:
 
@@ -252,6 +260,17 @@ uv run python scripts/test-live-sdks.py --run --url http://127.0.0.1:8000 --key-
 
 Each model needs a route and, in registry mode, a retail price whose version name no other price uses.
 [The 17 December run](../live-runner/tests/sdk-live-2026-12-17.md) cost less than a cent.
+
+For a realtime model, with a recording of someone speaking:
+
+```sh
+uv run python scripts/test-live-realtime.py --run --url http://127.0.0.1:8000 --key-file /private/gateway-key \
+  --model voice-agent --audio speech.wav --hears country
+```
+
+Each realtime session logs one `realtime_session_finished`, with its seconds and close code and nothing that was said.
+Uvicorn also logs `ASGI callable returned without completing handshake` for each session that was refused. It's harmless:
+the client got its answer.
 
 ## Models and Responses rollout
 

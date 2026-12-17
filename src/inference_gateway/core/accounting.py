@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from inference_gateway.core.models import Finished
 
@@ -44,14 +44,37 @@ class Principal:
         return scope in self.scopes or "admin" in self.scopes
 
 
+Unit = Literal["token", "minute"]
+
+
 @dataclass(frozen=True)
 class Price:
+    """A model's retail rate: by tokens, or with `per_minute` by the time a session is open."""
+
     version: str
     model: str
     currency: str
     input_per_million: Decimal
     output_per_million: Decimal
     cached_input_per_million: Decimal | None = None
+    per_minute: Decimal | None = None
+
+    @classmethod
+    def by_minute(cls, version: str, model: str, currency: str, rate: Decimal) -> "Price":
+        return cls(version, model, currency, Decimal(0), Decimal(0), None, rate)
+
+    @property
+    def unit(self) -> Unit:
+        return "token" if self.per_minute is None else "minute"
+
+    def charge_time(self, seconds: int) -> Decimal:
+        if self.per_minute is None or seconds < 0:
+            raise ValueError("A session needs a minute price and a duration")
+        with localcontext() as context:
+            context.prec = 50
+            return (Decimal(seconds) * self.per_minute / 60).quantize(
+                QUANTUM, rounding=ROUND_HALF_EVEN
+            )
 
     def __post_init__(self) -> None:
         if (
@@ -66,11 +89,14 @@ class Price:
             self.input_per_million,
             self.output_per_million,
             self.cached_input_per_million or self.input_per_million,
+            self.per_minute or Decimal(0),
         ):
             if not rate.is_finite() or rate < 0 or rate > Decimal("1000000000"):
                 raise ValueError("Invalid retail rate")
 
     def charge(self, usage: Finished) -> Decimal:
+        if self.per_minute is not None:
+            raise ValueError("A minute price doesn't charge tokens")
         if (
             usage.input_tokens < 0
             or usage.output_tokens < 0

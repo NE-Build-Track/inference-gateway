@@ -5,6 +5,8 @@ and tests together when behavior changes. Verification status is in [Quality](QU
 
 - [Architecture](../ARCHITECTURE.md): module boundaries and dependency direction.
 - [How the gateway changes SDK requests](product-specs/sdk-alterations.md): every alteration, its reason and its flag.
+- [The catalog file](product-specs/catalog.md): models, runner apps and prices in one place.
+- [Realtime sessions](product-specs/realtime.md): live voice over `/v1/realtime`, limits and per-minute charges.
 - [Compatibility](product-specs/compatibility.md): translated requests, output, and exclusions.
 - [Backend guide](design-docs/backends.md): implement and inject a backend.
 - [Decisions](design-docs/decisions.md): assumptions, tradeoffs, and revisit triggers.

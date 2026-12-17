@@ -43,6 +43,7 @@ from inference_gateway.core.backend import (
 )
 from inference_gateway.core.models import Event, Finished, Generate
 from inference_gateway.core.native import NativeBackend
+from inference_gateway.core.realtime import RealtimeBackend
 
 
 class LivepeerBackend:
@@ -54,8 +55,10 @@ class LivepeerBackend:
         job_recorder: Callable[[str, str], None] | None = None,
         *,
         native_backend: NativeBackend | None = None,
+        realtime_backend: RealtimeBackend | None = None,
     ) -> None:
         self.native_backend = native_backend
+        self.realtime_backend = realtime_backend
         self._usage_recorder = usage_recorder
         self._job_recorder = job_recorder
         streaming = engine.jobs.streaming
@@ -91,6 +94,7 @@ class LivepeerBackend:
             sorted(
                 set(self.validated_models())
                 | set(self.native_backend.models() if self.native_backend else ())
+                | set(self.realtime_backend.models() if self.realtime_backend else ())
             )
         )
 

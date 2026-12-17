@@ -1,0 +1,113 @@
+"""The models a gateway sells: each one's runner app, how it is reached, and its price, in one file.
+
+`GATEWAY_CATALOG_FILE` names it, and it is read once, at startup. It holds no secrets, so errors may
+name what is wrong in it.
+"""
+
+import json
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from inference_gateway.config import ModelRoute
+from inference_gateway.core.accounting import Price
+
+
+class CatalogError(ValueError):
+    pass
+
+
+class CatalogPrice(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+    version: str = Field(min_length=1)
+    currency: str = Field(default="usd", pattern=r"^[A-Za-z]{3}$")
+    input_per_million: Decimal | None = Field(default=None, ge=0)
+    cached_input_per_million: Decimal | None = Field(default=None, ge=0)
+    output_per_million: Decimal | None = Field(default=None, ge=0)
+    per_minute: Decimal | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def one_unit(self) -> "CatalogPrice":
+        tokens = (self.input_per_million, self.output_per_million)
+        if self.per_minute is None:
+            if None in tokens:
+                raise ValueError("give input_per_million and output_per_million, or per_minute")
+        elif (*tokens, self.cached_input_per_million) != (None, None, None):
+            raise ValueError("per_minute replaces the token rates")
+        return self
+
+    def of(self, model: str) -> Price:
+        if self.per_minute is not None:
+            return Price.by_minute(self.version, model, self.currency.lower(), self.per_minute)
+        assert self.input_per_million is not None and self.output_per_million is not None
+        return Price(
+            self.version,
+            model,
+            self.currency.lower(),
+            self.input_per_million,
+            self.output_per_million,
+            self.cached_input_per_million,
+        )
+
+
+@dataclass(frozen=True)
+class Catalog:
+    routes: tuple[ModelRoute, ...]
+    prices: tuple[Price, ...]
+
+
+def load_catalog(path: str) -> Catalog:
+    try:
+        document = json.loads(Path(path).read_text("utf-8"), object_pairs_hook=_members)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise CatalogError(f"GATEWAY_CATALOG_FILE {path} can't be read as JSON: {exc}") from None
+    models = document.get("models") if isinstance(document, dict) else None
+    if not isinstance(models, list) or not models or document.keys() != {"models"}:
+        raise CatalogError(f'{path} must be {{"models": [...]}} with at least one model')
+    routes: list[ModelRoute] = []
+    prices: dict[str, Price] = {}
+    versions: dict[str, str] = {}
+    for position, entry in enumerate(models, 1):
+        name = entry.get("name") if isinstance(entry, dict) else None
+        where = f"{path}: model {name!r}" if isinstance(name, str) else f"{path}: model {position}"
+        if not isinstance(entry, dict):
+            raise CatalogError(f"{where} must be an object")
+        try:
+            route = ModelRoute.model_validate({k: v for k, v in entry.items() if k != "price"})
+            price = (
+                CatalogPrice.model_validate(entry["price"]).of(route.name)
+                if entry.get("price") is not None
+                else None
+            )
+        except ValidationError as exc:
+            raise CatalogError(f"{where}: {_problems(exc)}") from None
+        except ValueError as exc:
+            raise CatalogError(f"{where}: {exc}") from None
+        if price is not None:
+            if (price.unit == "minute") != (route.mode == "realtime"):
+                raise CatalogError(
+                    f"{where}: a realtime model is priced per_minute, and any other by tokens"
+                )
+            # Two apps may serve one model, at one price.
+            if prices.setdefault(route.name, price) != price:
+                raise CatalogError(f"{where} has two prices")
+            if versions.setdefault(price.version, route.name) != route.name:
+                raise CatalogError(f"{where}: price version {price.version!r} is used twice")
+        routes.append(route)
+    return Catalog(tuple(routes), tuple(prices.values()))
+
+
+def _members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("a setting is given twice")
+    return value
+
+
+def _problems(exc: ValidationError) -> str:
+    return "; ".join(
+        f"{'.'.join(str(part) for part in e['loc']) or 'it'}: {e['msg']}" for e in exc.errors()
+    )
