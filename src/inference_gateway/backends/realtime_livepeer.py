@@ -20,13 +20,13 @@ from livepeer_builder.api import SessionSocket
 
 from inference_gateway.backends.discovery import from_approved, origin
 from inference_gateway.backends.recovery import job_error
-from inference_gateway.config import LivepeerSettings, ModelRoute, RealtimeOptions
+from inference_gateway.config import GRACE_SECONDS, LivepeerSettings, ModelRoute, RealtimeOptions
 from inference_gateway.core.backend import BackendConflict, BackendError, BackendUnavailable
 from inference_gateway.core.realtime import Dialect, Frame, RealtimeRequest
 
-# The engine's own limit sits behind the gateway's, for a gateway that lost track of a session.
-GRACE_SECONDS = 30
 IDLE_SECONDS = 30
+# The runner is paid from its reservation, so one that then goes silent is given up.
+SETUP_SECONDS = 10
 SECRET_LIMIT = 256 * 1024
 # The session ended for a reason that neither side asked for.
 LOST = frozenset({"funding_stopped", "interrupted", "released", "open_failed"})
@@ -99,10 +99,11 @@ class LivepeerRealtimeBackend:
         except EngineError:
             raise BackendUnavailable("Realtime session could not start") from None
         try:
-            socket = await self._connect(session, route, options, request.dialect)
+            with anyio.fail_after(SETUP_SECONDS):
+                socket = await self._connect(session, route, options, request.dialect)
         except BaseException as exc:
             await self._close(session)
-            if isinstance(exc, EngineError):
+            if isinstance(exc, EngineError | TimeoutError):
                 raise BackendError("Realtime runner could not be reached") from None
             raise
         return LivepeerRealtimeSession(self, session, socket)

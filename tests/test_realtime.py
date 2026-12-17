@@ -212,11 +212,15 @@ async def test_a_large_frame_passes():
 
 
 @pytest.mark.parametrize("holder", ["session", "response"])
-async def test_mcp_tools_are_held_back_unless_the_route_allows_them(holder):
+@pytest.mark.parametrize("spelling", ["plain", "escaped", "binary"])
+async def test_mcp_tools_are_held_back_unless_the_route_allows_them(holder, spelling):
     kind = {"session": "session.update", "response": "response.create"}[holder]
     tool = {"type": "mcp", "server_url": "https://mcp.example", "authorization": "customer-secret"}
     event = json.dumps({"type": kind, "event_id": "mine", holder: {"tools": [tool]}})
-    harmless = json.dumps({"type": "response.cancel", "note": "mcp"})
+    if spelling == "escaped":
+        event = event.replace("mcp", "\\u006dcp")
+    event = event.encode() if spelling == "binary" else event
+    harmless = json.dumps({"type": "response.cancel", "note": "mcp \u00e9"})
     for allowed in (False, True):
         backend = FakeRealtimeBackend(allow_mcp=allowed)
         async with serve(gateway(backend)) as (host, _):
@@ -338,7 +342,42 @@ async def test_the_longest_time_ends_a_session(tmp_path):
             await asyncio.wait_for(client.wait_closed(), 5)
             assert (client.close_code, client.close_reason) == (1008, "session_expired")
         (row,) = await settled(book)
-    assert row["outcome"] == "succeeded" and row["seconds"] == 2 and backend.sessions[0].closed
+    assert row["outcome"] == "succeeded" and row["seconds"] == 1 and backend.sessions[0].closed
+
+
+async def test_a_runner_that_stops_reading_ends_the_session(tmp_path, monkeypatch):
+    monkeypatch.setattr("inference_gateway.adapters.realtime_socket.SEND_SECONDS", 0.3)
+    for leaves in (False, True):
+        (folder := tmp_path / str(leaves)).mkdir()
+        book, backend = Book(folder), FakeRealtimeBackend()
+        async with serve(gateway(backend, book)) as (host, _):
+            async with connect(host, key=book.alice) as client:
+                await client.recv()
+                backend.sessions[0].reading.clear()
+                await client.send('{"type": "response.cancel"}')
+                if not leaves:
+                    await asyncio.wait_for(client.wait_closed(), 5)
+                    assert (client.close_code, client.close_reason) == (1011, "session_lost")
+            (row,) = await settled(book)
+            assert row["seconds"] == 1 and backend.sessions[0].closed
+            assert row["outcome"] in ({"failed", "disconnected"} if leaves else {"failed"})
+            async with connect(host, key=book.alice) as client:  # The slot is free again.
+                await client.recv()
+
+
+@pytest.mark.parametrize("count", [10**20, 1_000_000_001])
+async def test_a_senseless_token_count_does_not_lose_the_charge(tmp_path, count):
+    book, backend = Book(tmp_path), FakeRealtimeBackend()
+    async with serve(gateway(backend, book)) as (host, _):
+        async with connect(host, key=book.alice) as client:
+            await client.recv()
+            for tokens in (7, count):
+                usage = {"input_tokens": tokens, "output_tokens": 1}
+                done = {"type": "response.done", "response": {"usage": usage}}
+                backend.sessions[0].push(json.dumps(done))
+                await client.recv()
+        (row,) = await settled(book)
+    assert (row["billing_status"], row["seconds"], row["input_tokens"]) == ("charged", 1, 7)
 
 
 async def test_a_client_that_vanishes_is_charged_and_frees_the_runner(tmp_path):
@@ -478,6 +517,22 @@ async def test_a_failed_setup_leaves_no_session_open(status, body, error):
     answers(engine, (status, body))
     with pytest.raises(error):
         await backend.open(RealtimeRequest("req_1", "voice", "current"))
+    assert engine.sessions._sessions and not still_open(engine)
+
+
+@pytest.mark.parametrize("silent", ["forward", "connect"])
+async def test_a_runner_that_goes_silent_in_setup_is_given_up(monkeypatch, silent):
+    monkeypatch.setattr("inference_gateway.backends.realtime_livepeer.SETUP_SECONDS", 0.1)
+    engine, backend = livepeer(SECRET)
+    answers(engine, (200, {"value": "ek_1"}))
+
+    async def never(*_):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(engine.sessions, silent, never)
+    with pytest.raises(BackendError, match="could not be reached"):
+        async with asyncio.timeout(5):
+            await backend.open(RealtimeRequest("req_1", "voice", "current"))
     assert engine.sessions._sessions and not still_open(engine)
 
 

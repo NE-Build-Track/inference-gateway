@@ -34,6 +34,11 @@ from inference_gateway.core.realtime import (
 )
 
 PROTOCOL = "realtime"
+# A runner that takes no frame for this long has stopped reading. Waiting longer would hide that the
+# client has left.
+SEND_SECONDS = 10
+# No session has this many tokens, and the ledger can't store much larger numbers.
+TOKEN_LIMIT = 1_000_000_000
 EXPIRED, LOST = (1008, "session_expired"), (1011, "session_lost")
 MCP_REFUSED = "This gateway doesn't pass MCP tools to runners. Use function tools instead."
 # Codes an endpoint may put in a close frame (RFC 6455 7.4); 3000 and above are applications' own.
@@ -122,7 +127,7 @@ async def serve_realtime(
                     )
                 except ValueError:
                     raise Refused("Model has no configured retail price", 400) from None
-            call = _Call(socket, request_id, backend.max_seconds(request.model))
+            call = _Call(socket, backend.max_seconds(request.model))
             outcome = "failed"
             try:
                 session = await backend.open(request)
@@ -214,8 +219,8 @@ def _denial(
 class _Call:
     """One accepted socket and its runner, until either ends it or its time is up."""
 
-    def __init__(self, socket: WebSocket, request_id: str, limit: int) -> None:
-        self.socket, self.request_id, self.limit = socket, request_id, limit
+    def __init__(self, socket: WebSocket, limit: int) -> None:
+        self.socket, self.limit = socket, limit
         self.code: int | None = None
         self.seconds: int | None = None
         self.usage: Finished | None = None
@@ -224,7 +229,8 @@ class _Call:
     def stop(self) -> None:
         """Ends the charged time, once: before anything slow is closed."""
         if self._since is not None and self.seconds is None:
-            self.seconds = max(1, math.ceil(time.monotonic() - self._since))
+            # The timer fires just after the limit, and that isn't the client's to pay for.
+            self.seconds = min(self.limit, max(1, math.ceil(time.monotonic() - self._since)))
 
     async def run(self, session: RealtimeSession, allow_mcp: bool) -> str:
         self._since = time.monotonic()
@@ -237,8 +243,10 @@ class _Call:
             self.stop()
             if client in done:
                 self.code = client.result()
-                return "succeeded" if self.code in {1000, 1001} else "disconnected"
-            if runner in done:
+                if self.code is not None:
+                    return "succeeded" if self.code in {1000, 1001} else "disconnected"
+                ending = LOST
+            elif runner in done:
                 runner.result()
                 theirs = session.close_code
                 ending = (
@@ -261,18 +269,25 @@ class _Call:
                 task.cancel()
             await asyncio.gather(client, runner, return_exceptions=True)
 
-    async def _from_client(self, session: RealtimeSession, allow_mcp: bool) -> int:
-        """Relays until the client leaves, and answers with its close code."""
+    async def _from_client(self, session: RealtimeSession, allow_mcp: bool) -> int | None:
+        """Relays until the client leaves, and answers with its close code.
+
+        None means that the runner stopped reading.
+        """
         while True:
             message = await self.socket.receive()
             if message["type"] == "websocket.disconnect":
                 return int(message.get("code") or 1005)
             text = message.get("text")
             frame: Frame = text if text is not None else message["bytes"]
-            if not allow_mcp and isinstance(frame, str) and (event := _with_mcp(frame)):
+            if not allow_mcp and (event := _with_mcp(frame)):
                 await self.socket.send_text(_mcp_error(event))
                 continue
-            await session.send(frame)
+            try:
+                async with asyncio.timeout(SEND_SECONDS):
+                    await session.send(frame)
+            except TimeoutError:
+                return None
 
     async def _from_runner(self, session: RealtimeSession) -> None:
         while (frame := await session.receive()) is not None:
@@ -300,7 +315,9 @@ class _Call:
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             return
         counts = (read, written, cached)
-        if event.get("type") != "response.done" or any(type(n) is not int or n < 0 for n in counts):
+        if event.get("type") != "response.done" or any(
+            type(n) is not int or not 0 <= n <= TOKEN_LIMIT for n in counts
+        ):
             return
         last = self.usage or Finished("stop", 0, 0, 0)
         self.usage = Finished(
@@ -311,9 +328,15 @@ class _Call:
         )
 
 
-def _with_mcp(frame: str) -> dict[str, Any] | None:
+def _with_mcp(frame: Frame) -> dict[str, Any] | None:
     """The client's event when it gives the runner an MCP tool, and otherwise None."""
-    if "mcp" not in frame:
+    # Most frames are audio, so only one that can hold the word is parsed. JSON may spell it with
+    # escapes (\u006d is an m), which base64 never contains.
+    if isinstance(frame, str):
+        possible = "mcp" in frame or "\\u" in frame
+    else:
+        possible = b"mcp" in frame or b"\\u" in frame
+    if not possible:
         return None
     try:
         event = json.loads(frame)

@@ -41,7 +41,7 @@ The runner is reserved before the socket opens, so a failure is an HTTP status w
 | 401, 403 | A bad key, or one without `inference` |
 | 429 `rate_limit_exceeded` | The customer has as many sessions open as they may |
 | 429 `insufficient_quota` | The gateway's own allowance is spent |
-| 502 | The runner refused or failed |
+| 502 | The runner refused or failed, or went silent for 10 seconds while the session was set up |
 | 503 with `Retry-After` | Every runner is busy or away, or the gateway is at its limit |
 
 ## How a session ends
@@ -50,7 +50,7 @@ The runner is reserved before the socket opens, so a failure is an HTTP status w
 | --- | --- |
 | The runner's own, or 1000 | The runner hung up |
 | 1008 `session_expired` | The longest time is up |
-| 1011 `session_lost` | The runner, or the network's payment for it, went away |
+| 1011 `session_lost` | The runner, or the network's payment for it, went away, or the runner took no message for 10 seconds |
 | 1012 | The gateway is stopping |
 
 ## What it costs
@@ -62,7 +62,7 @@ runner is held for them. The price is the one in force when the session starts.
 - A session that expired, was lost or met a stop is charged for the time it was open.
 - **A session cut off by a crash of the gateway is free**, because its end was never recorded. The network's cost is
   still in the wholesale report.
-- Tokens are recorded when the runner reports them, and don't change the charge.
+- Tokens are recorded when the runner reports them, and don't change the charge. A count above a billion is ignored.
 
 `GET /v1/gateway/usage` reports `session_seconds`.
 
@@ -77,7 +77,7 @@ no code, as long as it connects in one of these two styles:
 | `connect.path` | The runner's WebSocket path | `/v1/realtime` |
 | `connect.dialects` | For `direct`: what the runner speaks, of `current` and `beta`. It is told by the `OpenAI-Beta` header | `["current"]` |
 | `connect.secret_paths` | For `client_secret`: where to ask, for each dialect it speaks | |
-| `max_session_seconds` | The longest session; 3600 is OpenAI's own limit | 3600 |
+| `max_session_seconds` | The longest session; 3600 is OpenAI's own limit, and 86370 the most. Builder Core's `LPB_SESSION_MAX_DURATION_S` must be at least 30 more, or the gateway doesn't start | 3600 |
 | `keepalive_path` | A path the engine may ask while nothing is open through it | None |
 | `allow_mcp` | Pass MCP tools on | `false` |
 

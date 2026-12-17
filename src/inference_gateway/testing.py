@@ -292,6 +292,8 @@ class FakeRealtimeSession:
         self.received: list[Frame] = []
         self.closed, self.lost = False, False
         self.close_code: int | None = None
+        self.reading = asyncio.Event()  # Cleared by a test: the runner stops reading.
+        self.reading.set()
         self._out: asyncio.Queue[Frame | None] = asyncio.Queue()
         self._tools: list[dict[str, Any]] = []
         self._said: str | None = None
@@ -318,6 +320,7 @@ class FakeRealtimeSession:
         self.closed = True
 
     async def send(self, frame: Frame) -> None:
+        await self.reading.wait()
         self.received.append(frame)
         try:
             event = json.loads(frame)

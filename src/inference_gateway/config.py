@@ -81,10 +81,15 @@ class RealtimeConnect(BaseModel):
         return frozenset(self.secret_paths if self.style == "client_secret" else self.dialects)
 
 
+# Builder Core's own limit on a session sits this far behind the gateway's, for a gateway that lost
+# track of one. Core allows a day unless told otherwise.
+GRACE_SECONDS = 30
+
+
 class RealtimeOptions(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     connect: RealtimeConnect = RealtimeConnect()
-    max_session_seconds: int = Field(default=3600, gt=0, le=86400)
+    max_session_seconds: int = Field(default=3600, gt=0, le=86400 - GRACE_SECONDS)
     keepalive_path: RunnerPath | None = None
     # An MCP tool gives the runner an address and often the customer's credential for it.
     allow_mcp: bool = False

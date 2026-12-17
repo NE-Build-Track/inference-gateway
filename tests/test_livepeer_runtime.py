@@ -16,7 +16,7 @@ from runner_helpers import CHAT, runner_metadata
 
 from inference_gateway.app import Settings, create_app
 from inference_gateway.backends.discovery import FilteredDiscovery
-from inference_gateway.config import LivepeerSettings, ModelRoute
+from inference_gateway.config import LivepeerSettings, ModelRoute, RealtimeOptions
 from inference_gateway.runtime import (
     allot_actor,
     build_engine,
@@ -520,3 +520,33 @@ def test_the_authentication_opt_out_takes_only_true_or_false():
     with pytest.raises(ValueError, match=OPT_OUT) as refused:
         load_settings({"GATEWAY_BACKEND": "livepeer", OPT_OUT: "private-typo"})
     assert "private-typo" not in str(refused.value)
+
+
+async def test_an_engine_limit_below_a_realtime_route_stops_the_start(monkeypatch, tmp_path):
+    """Otherwise every session fails later, as if its runners were busy."""
+    created = []
+
+    async def create(settings, **kwargs):
+        created.append(settings.session_max_duration_s)
+        return FakeEngine(streaming=True)
+
+    async def allotted(built, settings):
+        return None
+
+    monkeypatch.setattr(BuilderEngine, "create", create)
+    monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
+    route = ModelRoute(name="m", app="chat", mode="realtime")
+    options = LivepeerSettings(routes=(route,), allotment_usd=Decimal(5))
+    engine_env(monkeypatch, tmp_path, LPB_SESSION_MAX_DURATION_S="3629")
+    with pytest.raises(ValueError, match="LPB_SESSION_MAX_DURATION_S must be at least 3630"):
+        await build_engine(options)
+    assert created == []
+    engine_env(monkeypatch, tmp_path, LPB_SESSION_MAX_DURATION_S="3630")
+    await build_engine(options)
+    assert created == [3630]
+
+
+def test_the_longest_realtime_session_fits_the_engines_day():
+    assert RealtimeOptions(max_session_seconds=86370).max_session_seconds == 86370
+    with pytest.raises(ValueError, match="86370"):
+        RealtimeOptions(max_session_seconds=86371)

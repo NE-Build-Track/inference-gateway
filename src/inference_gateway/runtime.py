@@ -35,7 +35,13 @@ from inference_gateway.backends.native_livepeer import LivepeerNativeBackend
 from inference_gateway.backends.native_selection import NativeEligibility, NativeSelection
 from inference_gateway.backends.realtime_livepeer import LivepeerRealtimeBackend
 from inference_gateway.catalog import Catalog, load_catalog
-from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
+from inference_gateway.config import (
+    GRACE_SECONDS,
+    LivepeerSettings,
+    ModelRoute,
+    RealtimeOptions,
+    Settings,
+)
 from inference_gateway.core.models import Finished
 
 ALLOW_UNAUTHENTICATED = "GATEWAY_ALLOW_UNAUTHENTICATED"
@@ -236,7 +242,14 @@ async def build_engine(settings: LivepeerSettings) -> ActorApi:
             "LPB_ROLE=work), and a durable engine database"
         ) from None
 
-    if any(route.mode == "realtime" for route in settings.routes):
+    realtime = [r.realtime or RealtimeOptions() for r in settings.routes if r.mode == "realtime"]
+    if realtime:
+        needed = max(options.max_session_seconds for options in realtime) + GRACE_SECONDS
+        if engine_settings.session_max_duration_s < needed:
+            raise ValueError(
+                f"LPB_SESSION_MAX_DURATION_S must be at least {needed}: the longest "
+                f"max_session_seconds of a realtime route, and {GRACE_SECONDS} more"
+            )
         # Every session is this one actor's, and Core allows an actor two unless told otherwise.
         most = settings.realtime_max_sessions
         engine_settings = engine_settings.model_copy(
