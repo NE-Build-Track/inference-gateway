@@ -6,6 +6,11 @@ answer a failed job from the engine's own `recovery` in place of the gateway's l
 kinds. The move crosses the engine's removal of the shared allocation (its D82), its domain-language
 renames (D83) and its failure classification (D71).
 
+Update, 17 December 2026: the pin has moved on to the M4 final release, `livepeer-builder==0.3.0`
+(tag `v0.3.0` at `55cbce8`, 17 December), published to PyPI after the candidate ran against a
+clearinghouse and Batteries. `make check` passes on the new lockfile; nothing else in this plan
+changes.
+
 ## Acceptance
 
 Allocation:
