@@ -197,6 +197,10 @@ role ran against a payment clearinghouse on Railway: the first start allotted, a
 `applied`. With Batteries, the first start that allots and paid jobs on both route modes passed on 17 December.
 The migration of a deployment that holds a shared allocation is unverified. See the [plan](exec-plans/active/engine-recovery-repin.md).
 
+On 17 December Builder Core published its M4 final release, `v0.3.0` (tag at `55cbce8`), and the
+gateway repinned to it from the `0.3.0rc3` candidate. `make check` passes on the new lockfile;
+no paid run has happened on the final yet.
+
 On 17 December the gateway stopped using the live runner standard and went back to
 `inference_contract: 1` metadata ([decision](design-docs/decisions.md#the-live-runner-standard-removed)).
 `make check` passes with a test on the Qwen runner's own discovery record of that day: it is eligible

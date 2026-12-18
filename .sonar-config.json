@@ -1,0 +1,7 @@
+{
+  "project": {
+    "projectKey": "NE-Build-Track_inference-gateway",
+    "path": ".",
+    "serverUrl": "https://sonar.eliteencoder.net/sonarqube"
+  }
+}

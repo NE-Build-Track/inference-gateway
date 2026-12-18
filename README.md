@@ -82,7 +82,7 @@ The [native contract](docs/product-specs/native-inference.md) describes configur
 limits. The [live-runner bundle](live-runner/README.md) supplies candidate manifests,
 pinned images and readiness checks. The [Qwen3.8 acceptance report](live-runner/tests/qwen38-followup-2026-10-27.md)
 records GPU tests on all three engines and four paid calls with reconciled wholesale costs.
-Chain finality and production admission remain pending. Builder Core is pinned to `v0.3.0rc3` from
+Chain finality and production admission remain pending. Builder Core is pinned to `v0.3.0` from
 PyPI, which brings the Python SDK; Node and Clearinghouse Batteries come from `livepeer/`.
 
 ## Quick start
@@ -263,7 +263,7 @@ should follow [SECURITY.md](SECURITY.md). The project is licensed under [MIT](LI
 Related repository upgrades must preserve native transport. The
 [28 October compatibility review](docs/references/repository-compatibility-2026-10-28.md)
 found that native transport had to move into Core after M3 moved the paid call there. Core PR
-#55 did that and merged as `2134e29`. The gateway pins Builder Core `v0.3.0rc3` from PyPI (`releases/m4` at `c180610`, 14 December 2026), which includes it; Core takes the Python SDK from PyPI
+#55 did that and merged as `2134e29`. The gateway pins Builder Core `v0.3.0` from PyPI (tag `v0.3.0` at `55cbce8`, 17 December 2026), which includes it; Core takes the Python SDK from PyPI
 (`livepeer-gateway`), and deployment images build
 Node at `a4b68ed` and Clearinghouse Batteries at `d47d1ff`, both pinned in Compose. Discovery is livepeer/node `f45d83f`'s
 `livepeer-discovery` (Core D63). The
