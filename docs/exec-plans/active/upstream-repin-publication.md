@@ -1,6 +1,6 @@
 # Upstream repin and image publication
 
-Status, 17 December 2026: the repin is done and has moved on, to Builder Core `v0.3.0rc3` from PyPI. What remains is
+Status, 17 December 2026: the repin is done and has moved on, to Builder Core `v0.3.0` from PyPI. What remains is
 publishing the next release. `main` is ahead of `v0.3.0` and incompatible with its images
 ([upgrading](../../OPERATIONS.md#unreleased-changes-since-v030)). The unticked items below are the open work; the rest is
 the record of October's repin, with that month's versions.
