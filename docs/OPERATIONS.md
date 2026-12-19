@@ -120,7 +120,12 @@ Before upgrading:
   settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
   see [moving a deployment](../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation).
 - **Databases.** The engine migrates its database at startup. Back up the engine and accounting
-  databases first. The accounting database moves to schema 5, for prices by the minute. Earlier gateways
+  databases first. Builder Core `v0.4.0` moves the engine's to revision 0027: stop every older gateway
+  process before the new one starts, and once retention has purged anything the engine refuses to go back,
+  so going back means restoring the backup.
+- **Costs.** The engine reads a job's cost 5 seconds after the job ends, again 5 and 30 minutes later while
+  it is open, and every hour. It read every 30 seconds. After an outage of the payment provider a cost can stay
+  `pending` for 5 minutes. The accounting database moves to schema 5, for prices by the minute. Earlier gateways
   refuse it, so going back means restoring the backup.
 - **Discovery.** Compose runs livepeer/node's `livepeer-discovery`, a fourth image. Copy your own list from
   `config/orchestrators.txt`, which is no longer read, to `Nodes` in `config/discovery.toml`. A private address also

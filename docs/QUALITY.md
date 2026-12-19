@@ -201,6 +201,9 @@ On 17 December Builder Core published its M4 final release, `v0.3.0` (tag at `55
 gateway repinned to it from the `0.3.0rc3` candidate. `make check` passes on the new lockfile;
 no paid run has happened on the final yet.
 
+On 19 December the gateway repinned to Builder Core `v0.4.0` (tag at `898d4c6`), costs by payment id. One test
+fixture changed; `make check` passes. No paid run has happened on it.
+
 On 17 December the gateway stopped using the live runner standard and went back to
 `inference_contract: 1` metadata ([decision](design-docs/decisions.md#the-live-runner-standard-removed)).
 `make check` passes with a test on the Qwen runner's own discovery record of that day: it is eligible

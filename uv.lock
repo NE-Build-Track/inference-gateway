@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -823,7 +823,7 @@ dev = [
 requires-dist = [
     { name = "anyio", specifier = ">=4,<5" },
     { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "livepeer-builder", specifier = "==0.3.0" },
+    { name = "livepeer-builder", specifier = "==0.4.0" },
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "uvicorn", specifier = ">=0.30,<1" },
     { name = "websockets", specifier = ">=14,<17" },
@@ -1051,7 +1051,7 @@ wheels = [
 
 [[package]]
 name = "livepeer-builder"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1065,9 +1065,9 @@ dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "yarl" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/88/41/a15c97b42a1f0c41199d8cf09df7ac9a9cf9ad8fe6775cf5412de326b81a/livepeer_builder-0.3.0.tar.gz", hash = "sha256:69130e7d93cd9f1f9988e3770010e9a90349d256e8301eead3a7d9b30518c853", size = 2055600, upload-time = "2026-12-17T23:33:31.239Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6e/9f/eeb131c4aa5014836c3edf07879537728a3cd435d2361f91df6bf0285e62/livepeer_builder-0.4.0.tar.gz", hash = "sha256:84a840790d170ba93d01ea061cfb1052e059299695f5750f68d8b45ea944dbc1", size = 2118562, upload-time = "2026-12-19T07:31:31.595Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/34/1e/b0b098c487427efeb709882d6a8498d48047d224f02ecd51427bf074f729/livepeer_builder-0.3.0-py3-none-any.whl", hash = "sha256:a4599c765acc58d060db5d903b107db4f38a59aa9695d1492deaf5cb48b5ac28", size = 561155, upload-time = "2026-12-17T23:33:29.637Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/52/e2b090e2d2889a16ebc8715f7a324d532ff254ecf2575ad0acbd41cb62e9/livepeer_builder-0.4.0-py3-none-any.whl", hash = "sha256:48acdffa2f852da38e5c1e0c3c8f2ae77b44058cf625bd23da80c207e5f110ef", size = 589429, upload-time = "2026-12-19T07:31:29.899Z" },
 ]
 
 [[package]]
