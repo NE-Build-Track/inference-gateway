@@ -190,7 +190,7 @@ Tests use the official SDKs, Builder Core's `FakeEngine`, and its real engine wi
 transport. They cover translation, byte fragmentation, interleaved tools, failure mapping,
 engine-owned failover, usage, lifecycle, and real-socket disconnects with durable job records.
 No funded signer or paid inference request is needed. See [deployment](../../deploy/README.md)
-for the copied configuration, trust pins, and existing-stack network overlay.
+for the Compose configuration and trust pins.
 
 HTTP errors include `x-should-retry: false`, which the tested OpenAI and Anthropic SDKs
 honor and the [TypeSafe SDK does not](../product-specs/system-one.md#configure-the-typesafe-sdk). This prevents their default status-code retries from repeating a paid request.
