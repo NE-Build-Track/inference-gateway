@@ -11,6 +11,10 @@ Update, 17 December 2026: the pin has moved on to the M4 final release, `livepee
 clearinghouse and Batteries. `make check` passes on the new lockfile; nothing else in this plan
 changes.
 
+Update, 19 December 2026: the pin has moved on to `livepeer-builder==0.4.0` (tag `v0.4.0` at `898d4c6`),
+costs by payment id. One test fixture changed: a paid `RunnerCallError` carries `payments` where it carried
+`manifest_ids`. No gateway code changed. `make check` passes; no paid run has happened on it.
+
 ## Acceptance
 
 Allocation:

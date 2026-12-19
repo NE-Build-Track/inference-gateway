@@ -108,7 +108,7 @@ names its model serves validated routes but no native one, and a record in any o
 
 ## Dependency and release status
 
-The gateway pins Builder Core `v0.3.0` from PyPI (tag `v0.3.0` at `55cbce8`, 17 December 2026), which includes `2134e29`, the merge of
+The gateway pins Builder Core `v0.4.0` from PyPI (tag `v0.4.0` at `898d4c6`, 19 December 2026), which includes `2134e29`, the merge of
 [NE-Build-Track PR #55](https://github.com/NE-Build-Track/livepeer-builder-core/pull/55).
 Core takes the SDK from PyPI as `livepeer-gateway`, recorded in `uv.lock`; the earlier SDK fork
 pin (`cd6ed5e`, NE PR #6) is gone. Deployment images build Node and Clearinghouse Batteries from pinned

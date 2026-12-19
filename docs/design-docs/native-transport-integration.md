@@ -26,7 +26,7 @@ still goes through Builder Core; no separate HTTP client bypasses payment/sessio
 
 ## Dependency review chain
 
-The gateway pins Builder Core `v0.3.0` from PyPI, tag `v0.3.0` at `55cbce8` (17 December 2026), which includes `2134e29`, the merge of
+The gateway pins Builder Core `v0.4.0` from PyPI, tag `v0.4.0` at `898d4c6` (19 December 2026), which includes `2134e29`, the merge of
 [Builder Core PR #55](https://github.com/NE-Build-Track/livepeer-builder-core/pull/55) into
 `releases/m3` (28 October). Core sends the paid runner request itself (its D53), so native
 transport lives in Core: bounded raw bodies, content type, validated headers, operation identity,
