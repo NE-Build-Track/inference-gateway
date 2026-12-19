@@ -25,7 +25,7 @@ each interface uses the configured backend and model route.
 | --- | --- | --- | --- | --- |
 | OpenAI (`openai` 3.52.0) | `http://host/v1` | `POST /v1/chat/completions`, `POST /v1/responses` | `Authorization: Bearer` | Paid, on vLLM |
 | OpenAI Realtime (`openai` 3.52.0, and its beta client) | `http://host/v1` | `GET /v1/realtime`, a WebSocket | `Authorization: Bearer` | Paid, on one runner |
-| Anthropic (`anthropic` 0.125.0) | `http://host` | `POST /v1/messages` (requires `anthropic-version`) | `x-api-key` | Paid, on vLLM |
+| Anthropic (`anthropic` 0.125.0) | `http://host` | `POST /v1/messages` (translated routes require `anthropic-version: 2023-06-01`) | `x-api-key` | Paid, on vLLM |
 | TypeSafe System One (`typesafe-sdk` 0.7.5) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Paid, on SGLang |
 
 The versions are the ones the test suite runs against, recorded in `uv.lock`. Each API supports a
