@@ -25,6 +25,7 @@ from livepeer_builder.testing import (
     Reply,
     ScriptedStreamTransport,
     make_engine,
+    paid,
     runner,
 )
 from runner_helpers import CHAT, allot, runner_metadata
@@ -278,7 +279,7 @@ REAL = [
         "final",
         [
             RunnerCallError(
-                "refused", SECRET, payment_sent=True, manifest_ids=("m-1",), status_code=503
+                "refused", SECRET, payment_sent=True, payments=paid("m-1"), status_code=503
             ),
             RunnerCallError("refused", SECRET, payment_sent=False, status_code=503),
         ],
