@@ -86,13 +86,13 @@ version 4. v0.2.2 and earlier refuse a version 4 database, so back up the databa
 [ledger plan](exec-plans/completed/ledger-event-loop.md#rollback).
 
 v0.3.0 reads only the live runner standard's metadata (runner contract v1) and routes by capability.
-The next release doesn't; see below. v0.3.0's own settings are in its tag's documentation.
+v0.4.0 doesn't; see below. v0.3.0's own settings are in its tag's documentation.
 
-## Unreleased changes since v0.3.0
+## Upgrading from v0.3.0 to v0.4.0
 
-`main` is ahead of the `v0.3.0` tag, though the package still says 0.3.0. Don't mix the two: the
-published v0.3.0 images need the shared-allocation settings that these files no longer have, and their
-discovery runs from the gateway image. Use v0.3.0 images only with the files at that tag.
+The package is `0.4.0`, on Builder Core `v0.4.0`. Its tag and images are not published yet. Don't mix it
+with v0.3.0: the published v0.3.0 images need the shared-allocation settings that these files no longer
+have, and their discovery runs from the gateway image. Use v0.3.0 images only with the files at that tag.
 
 Before upgrading:
 

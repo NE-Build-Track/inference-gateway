@@ -227,9 +227,9 @@ scripts/build-images.sh gateway              # inference-gateway:local
 IMAGE_TAG=my-build scripts/build-images.sh   # All four images under one tag
 ```
 
-The script builds locally and never publishes. `main` is ahead of v0.3.0 and needs other settings, so
-don't tag a build of it `v0.3.0` or run the published v0.3.0 images with its files; see
-[upgrading](docs/OPERATIONS.md#unreleased-changes-since-v030).
+The script builds locally and never publishes. `main` is version 0.4.0 and needs other settings than
+v0.3.0, so don't tag a build of it `v0.3.0` or run the published v0.3.0 images with its files; see
+[upgrading](docs/OPERATIONS.md#upgrading-from-v030-to-v040).
 
 Two independent Compose deployments live under [deploy/livepeer](deploy/livepeer/README.md):
 

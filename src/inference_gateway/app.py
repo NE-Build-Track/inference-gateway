@@ -281,7 +281,7 @@ def create_app(
                     # Apply every queued write before another server may own the database.
                     await asyncio.to_thread(writer.close)
 
-    app = FastAPI(title="Agent-compatible endpoint gateway", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="Agent-compatible endpoint gateway", version="0.4.0", lifespan=lifespan)
 
     if ledger:
         attach_reports(app, ledger)
