@@ -266,6 +266,6 @@ found that native transport had to move into Core after M3 moved the paid call t
 #55 did that and merged as `2134e29`. The gateway pins Builder Core `v0.4.0` from PyPI (tag `v0.4.0` at `898d4c6`, 19 December 2026), which includes it; Core takes the Python SDK from PyPI
 (`livepeer-gateway`), and the payment stack runs Builder Core `v0.4.0`'s dev-stack pins, set in Compose:
 Clearinghouse Batteries at `3ce0471`, and the signer and discovery from livepeer/node `7fafb26` (v1.0.13). Discovery
-is that commit's `livepeer-discovery` (Core D63). The local orchestrator project builds Node at `a4b68ed`. The
+is that commit's `livepeer-discovery` (Core D63). The local orchestrator project builds the same Node commit. The
 [29 October repin evidence](live-runner/tests/m3-upstream-2026-10-29.md) records the tested
 combination. Use the locked dependencies (`uv sync --locked`).
