@@ -56,7 +56,7 @@ process per database and keep the database volume across restarts.
 | Gateway setting | Default | Meaning |
 | --- | --- | --- |
 | `GATEWAY_BACKEND` | `fake` locally; `livepeer` in Compose | Explicit backend selection; no silent fallback |
-| `GATEWAY_TENANT_ID` | `default` | The engine tenant: the id of the grant that pays for the gateway. A deployment must set it |
+| `GATEWAY_TENANT_ID` | Unset; `default` in the in-process fakes | Required: the engine tenant, the id of the grant that pays for the gateway. Unset, the Livepeer backend refuses to start |
 | `GATEWAY_ACTOR_ID` | `shared-application` | The one server-controlled engine actor every job runs as; gateway users are attributed in its own ledger |
 | `GATEWAY_ALLOTMENT_USD` | Unset | Required: what the gateway allots to the actor from the grant when it has no allocation |
 | `GATEWAY_MODEL_NAME` | `qwen3.8-27b` | Model name clients send, and the runner metadata's `model_name` |

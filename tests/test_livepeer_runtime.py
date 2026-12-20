@@ -149,7 +149,8 @@ def test_bad_livepeer_configuration_is_sanitized(values):
     assert "private-secret" not in str(exc.value)
 
 
-ALLOTTED = LivepeerSettings(allotment_usd=Decimal(5))
+# A deployment names its grant; `default` is the grant the in-process fakes hold.
+ALLOTTED = LivepeerSettings(tenant_id="default", allotment_usd=Decimal(5))
 
 
 def engine_env(monkeypatch, tmp_path, **changes):
@@ -337,6 +338,44 @@ async def test_allotment_needs_an_amount():
             await allot_actor(engine, LivepeerSettings())
 
 
+@pytest.mark.parametrize("tenant", [None, "", "  "], ids=["unset", "empty", "blank"])
+async def test_the_live_engine_refuses_an_unset_tenant_before_it_opens_anything(
+    monkeypatch, tmp_path, tenant
+):
+    """A copied .env leaves GATEWAY_TENANT_ID empty until first-run.sh writes the grant's id. The
+    fakes' tenant `default` would then reach a real grant manager, so the start is refused."""
+    engine_env(monkeypatch, tmp_path)
+    values = {"GATEWAY_ALLOTMENT_USD": "5"}
+    if tenant is not None:
+        values["GATEWAY_TENANT_ID"] = tenant
+    options = load_livepeer_settings(Settings(), values)
+
+    async def unexpected_create(*args, **kwargs):
+        pytest.fail("an unset tenant must not open the engine")
+
+    monkeypatch.setattr(BuilderEngine, "create", unexpected_create)
+    with pytest.raises(ValueError, match="GATEWAY_TENANT_ID") as exc:
+        await build_engine(options)
+    assert "first-run.sh" in str(exc.value)
+
+    # A named tenant starts, the fakes' own id included: naming it is the operator's choice.
+    engine = FakeEngine(streaming=True)
+    allotted_from = []
+
+    async def create(settings, **kwargs):
+        return engine
+
+    async def allotted(built, settings):
+        allotted_from.append(settings.tenant_id)
+
+    monkeypatch.setattr(BuilderEngine, "create", create)
+    monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
+    for grant in ["grant_42", "default"]:
+        named = load_livepeer_settings(Settings(), {**values, "GATEWAY_TENANT_ID": grant})
+        assert await build_engine(named) is engine
+    assert allotted_from == ["grant_42", "default"]
+
+
 @pytest.mark.parametrize("tenant", ["default", "missing-grant"])
 async def test_build_engine_allots_before_it_hands_the_engine_over(monkeypatch, tmp_path, tenant):
     engine_env(monkeypatch, tmp_path)
@@ -414,7 +453,9 @@ async def test_discovery_configuration_is_required_before_engine_creation(
 ):
     engine_env(monkeypatch, tmp_path, LPB_DISCOVERY_URL=None)
     options = LivepeerSettings(
-        routes=(ModelRoute(name="m", app="chat", mode=mode),), allotment_usd=Decimal(5)
+        routes=(ModelRoute(name="m", app="chat", mode=mode),),
+        tenant_id="default",
+        allotment_usd=Decimal(5),
     )
     created = []
     engine = FakeEngine(streaming=True)
@@ -457,7 +498,7 @@ async def test_the_one_actor_may_hold_every_realtime_session(
     monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
     route = ModelRoute(name="m", app="chat", mode=mode)
     await build_engine(
-        LivepeerSettings(routes=(route,), allotment_usd=Decimal(5), realtime_max_sessions=20)
+        ALLOTTED.model_copy(update={"routes": (route,), "realtime_max_sessions": 20})
     )
     assert created == [(64, per_actor)]
 
@@ -536,7 +577,7 @@ async def test_an_engine_limit_below_a_realtime_route_stops_the_start(monkeypatc
     monkeypatch.setattr(BuilderEngine, "create", create)
     monkeypatch.setattr("inference_gateway.runtime.allot_actor", allotted)
     route = ModelRoute(name="m", app="chat", mode="realtime")
-    options = LivepeerSettings(routes=(route,), allotment_usd=Decimal(5))
+    options = ALLOTTED.model_copy(update={"routes": (route,)})
     engine_env(monkeypatch, tmp_path, LPB_SESSION_MAX_DURATION_S="3629")
     with pytest.raises(ValueError, match="LPB_SESSION_MAX_DURATION_S must be at least 3630"):
         await build_engine(options)

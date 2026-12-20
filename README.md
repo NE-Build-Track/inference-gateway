@@ -190,7 +190,7 @@ forward the client's message, with [two documented changes](docs/product-specs/s
 | `GATEWAY_ACCOUNTING_DB` | Enables registry authentication and durable retail accounting |
 | `GATEWAY_API_KEY` | Optional legacy shared key; cannot be combined with registry mode |
 | `GATEWAY_ALLOW_UNAUTHENTICATED` | `true` lets `livepeer` start with neither of the two above; local use only |
-| `GATEWAY_TENANT_ID` | Id of the grant that pays for Livepeer jobs; a deployment must set it |
+| `GATEWAY_TENANT_ID` | Required for Livepeer, which refuses to start without it: the id of the grant that pays for its jobs |
 | `GATEWAY_ALLOTMENT_USD` | Required for Livepeer: what the gateway's engine actor is allotted from that grant |
 | `GATEWAY_CATALOG_FILE` | [One file](docs/product-specs/catalog.md) with every model, its runner app and its price; replaces `GATEWAY_MODEL_ROUTES` |
 | `GATEWAY_REALTIME_SESSIONS_PER_USER`, `GATEWAY_REALTIME_MAX_SESSIONS` | [Realtime sessions](docs/product-specs/realtime.md) open at once, for one customer (1) and in all (16) |

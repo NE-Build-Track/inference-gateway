@@ -127,6 +127,7 @@ async def test_gateway_reads_node_discovery_and_admits_by_declared_endpoint(
     settings = LivepeerSettings(
         routes=(ModelRoute(name="vision-model", app="chat", mode="native"),),
         approved_orchestrators=(base,) if allowlisted else (),
+        tenant_id="default",
         allotment_usd=Decimal(5),
     )
     engine = await build_engine(settings)

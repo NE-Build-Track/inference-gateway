@@ -116,8 +116,8 @@ Before upgrading:
     `input_media` needs `"mode":"validated"` too, or the gateway doesn't start.
   - A reasoning model now reasons unless the client turns that off. Translated routes turned it off.
   - The gateway [changes two fields](product-specs/sdk-alterations.md) of some requests. Tell your clients.
-- **Payment.** Set `GATEWAY_TENANT_ID` and `GATEWAY_ALLOTMENT_USD`, and remove the `LPB_SHARED_*`
-  settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
+- **Payment.** Set `GATEWAY_TENANT_ID` and `GATEWAY_ALLOTMENT_USD`: the gateway refuses to start without either.
+  Remove the `LPB_SHARED_*` settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
   see [moving a deployment](../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation).
 - **Databases.** The engine migrates its database at startup. Back up the engine and accounting
   databases first. Builder Core `v0.4.0` moves the engine's to revision 0027: stop every older gateway
