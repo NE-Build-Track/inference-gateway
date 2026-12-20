@@ -2,7 +2,7 @@
 
 Writes deploy/livepeer/gateway/secrets/: Batteries credentials (operator, a least-privilege engine credential, the
 grant desk, the signer webhook, Kafka users) and the signer's webhook and Kafka files. Then copy the
-payer keystore in (deploy/README.md):
+payer keystore in (deploy/livepeer/README.md):
 
     cp /path/to/key.json      deploy/livepeer/gateway/secrets/keystore.json
     cp /path/to/key.password  deploy/livepeer/gateway/secrets/keystore-password

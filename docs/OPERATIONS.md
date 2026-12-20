@@ -86,13 +86,13 @@ version 4. v0.2.2 and earlier refuse a version 4 database, so back up the databa
 [ledger plan](exec-plans/completed/ledger-event-loop.md#rollback).
 
 v0.3.0 reads only the live runner standard's metadata (runner contract v1) and routes by capability.
-The next release doesn't; see below. v0.3.0's own settings are in its tag's documentation.
+v0.4.0 doesn't; see below. v0.3.0's own settings are in its tag's documentation.
 
-## Unreleased changes since v0.3.0
+## Upgrading from v0.3.0 to v0.4.0
 
-`main` is ahead of the `v0.3.0` tag, though the package still says 0.3.0. Don't mix the two: the
-published v0.3.0 images need the shared-allocation settings that these files no longer have, and their
-discovery runs from the gateway image. Use v0.3.0 images only with the files at that tag.
+The package is `0.4.0`, on Builder Core `v0.4.0`. Its tag and images are not published yet. Don't mix it
+with v0.3.0: the published v0.3.0 images need the shared-allocation settings that these files no longer
+have, and their discovery runs from the gateway image. Use v0.3.0 images only with the files at that tag.
 
 Before upgrading:
 
@@ -122,11 +122,12 @@ Before upgrading:
 - **Databases.** The engine migrates its database at startup. Back up the engine and accounting
   databases first. Builder Core `v0.4.0` moves the engine's to revision 0027: stop every older gateway
   process before the new one starts, and once retention has purged anything the engine refuses to go back,
-  so going back means restoring the backup.
+  so going back means restoring the backup. The accounting database moves to schema 5, for prices by the
+  minute. Earlier gateways refuse it, so going back means restoring the backup.
 - **Costs.** The engine reads a job's cost 5 seconds after the job ends, again 5 and 30 minutes later while
-  it is open, and every hour. It read every 30 seconds. After an outage of the payment provider a cost can stay
-  `pending` for 5 minutes. The accounting database moves to schema 5, for prices by the minute. Earlier gateways
-  refuse it, so going back means restoring the backup.
+  it is open, and every hour. It read every 30 seconds. A read that fails counts as one, so if the payment
+  provider is down at those times a cost stays `pending` until the hourly read. `LPB_COST_SYNC_INTERVAL_S=30`,
+  the old default, still reads every 30 seconds: remove it if you set it.
 - **Discovery.** Compose runs livepeer/node's `livepeer-discovery`, a fourth image. Copy your own list from
   `config/orchestrators.txt`, which is no longer read, to `Nodes` in `config/discovery.toml`. A private address also
   needs a `Grants` entry.

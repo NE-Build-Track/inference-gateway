@@ -11,7 +11,7 @@ AMOUNT_USD="${1:?Usage: deploy/livepeer/gateway/first-run.sh GRANT_USD [GATEWAY_
 ALLOTMENT_USD="${2:-$AMOUNT_USD}"
 ENV_FILE=.env
 [ -f "$ENV_FILE" ] || { echo "copy .env.example to .env first" >&2; exit 1; }
-# A value, not the example's trailing comment: the untouched line is "GATEWAY_TENANT_ID=   # ...".
+# A value: the untouched example line is "GATEWAY_TENANT_ID=", and a comment is no value.
 if grep -qE '^GATEWAY_TENANT_ID=[^[:space:]#]' "$ENV_FILE"; then
   echo "GATEWAY_TENANT_ID is already set in $ENV_FILE; refusing to create another grant" >&2
   exit 1
@@ -37,4 +37,4 @@ pathlib.Path(path).write_text(text)
 PY
 chmod 600 "$ENV_FILE"
 echo "wrote GATEWAY_TENANT_ID=$GRANT_ID and GATEWAY_ALLOTMENT_USD=$ALLOTMENT_USD to $ENV_FILE"
-echo "now: docker compose up -d discovery gateway"
+echo "now: docker compose -f deploy/livepeer/gateway/compose.yaml up -d discovery gateway"

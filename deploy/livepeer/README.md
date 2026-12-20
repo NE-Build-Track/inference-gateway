@@ -19,8 +19,8 @@ scripts/build-images.sh
 ```
 
 Set `IMAGE_TAG` to name a build, for example `IMAGE_TAG=my-build scripts/build-images.sh`. Don't use
-`v0.3.0`: these files are ahead of that release, and its published images need settings they no longer
-have ([upgrading](../../docs/OPERATIONS.md#unreleased-changes-since-v030)). The script
+`v0.3.0`: these files are 0.4.0's, and v0.3.0's published images need settings they no longer
+have ([upgrading](../../docs/OPERATIONS.md#upgrading-from-v030-to-v040)). The script
 builds locally and never publishes. Node, discovery and Clearinghouse images come from the commits
 pinned in Compose, so a new tag on them does not imply a source change. Rebuilding them installs current
 `apt` packages and produces different bytes, so when only the gateway changed, build it alone and

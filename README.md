@@ -25,7 +25,7 @@ each interface uses the configured backend and model route.
 | --- | --- | --- | --- | --- |
 | OpenAI (`openai` 3.52.0) | `http://host/v1` | `POST /v1/chat/completions`, `POST /v1/responses` | `Authorization: Bearer` | Paid, on vLLM |
 | OpenAI Realtime (`openai` 3.52.0, and its beta client) | `http://host/v1` | `GET /v1/realtime`, a WebSocket | `Authorization: Bearer` | Paid, on one runner |
-| Anthropic (`anthropic` 0.125.0) | `http://host` | `POST /v1/messages` (requires `anthropic-version`) | `x-api-key` | Paid, on vLLM |
+| Anthropic (`anthropic` 0.125.0) | `http://host` | `POST /v1/messages` (translated routes require `anthropic-version: 2023-06-01`) | `x-api-key` | Paid, on vLLM |
 | TypeSafe System One (`typesafe-sdk` 0.7.5) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Paid, on SGLang |
 
 The versions are the ones the test suite runs against, recorded in `uv.lock`. Each API supports a
@@ -227,9 +227,9 @@ scripts/build-images.sh gateway              # inference-gateway:local
 IMAGE_TAG=my-build scripts/build-images.sh   # All four images under one tag
 ```
 
-The script builds locally and never publishes. `main` is ahead of v0.3.0 and needs other settings, so
-don't tag a build of it `v0.3.0` or run the published v0.3.0 images with its files; see
-[upgrading](docs/OPERATIONS.md#unreleased-changes-since-v030).
+The script builds locally and never publishes. `main` is version 0.4.0 and needs other settings than
+v0.3.0, so don't tag a build of it `v0.3.0` or run the published v0.3.0 images with its files; see
+[upgrading](docs/OPERATIONS.md#upgrading-from-v030-to-v040).
 
 Two independent Compose deployments live under [deploy/livepeer](deploy/livepeer/README.md):
 
