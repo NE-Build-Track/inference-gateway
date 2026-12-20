@@ -3,12 +3,12 @@ name: inference-gateway
 services:
   clearinghouse:
     profiles: [payment-stack]
-    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-clearinghouse:${IMAGE_TAG:-d47d1ff}
+    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-clearinghouse:${IMAGE_TAG:-3ce0471}
     build:
-      context: https://github.com/livepeer/clearinghouse-batteries.git#d47d1ff32b1fe373b6bd19de4402ea652de89af3
+      context: https://github.com/livepeer/clearinghouse-batteries.git#3ce0471c638571129558f1a4a645a395c32093d2
       dockerfile: examples/compose/Dockerfile
       args:
-        COMMIT: d47d1ff32b1fe373b6bd19de4402ea652de89af3
+        COMMIT: 3ce0471c638571129558f1a4a645a395c32093d2
     command: [serve, --config-file, /etc/clearinghouse.toml]
     volumes:
       - paid-state:/data
@@ -22,12 +22,12 @@ services:
 
   signer:
     profiles: [payment-stack]
-    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-node:${IMAGE_TAG:-a4b68ed}
+    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-node:${IMAGE_TAG:-7fafb26}
     build:
-      context: https://github.com/livepeer/node.git#a4b68ed1e6095d22cec5c16a0467ddc00afb7efc
+      context: https://github.com/livepeer/node.git#7fafb26d98e8d767645896ca5b585e8b33e89ee7
       dockerfile: docker/Dockerfile
       args:
-        COMMIT: a4b68ed1e6095d22cec5c16a0467ddc00afb7efc
+        COMMIT: 7fafb26d98e8d767645896ca5b585e8b33e89ee7
     user: "0:0"  # dev only: lets the container read bind-mounted secrets regardless of host uid
     network_mode: service:clearinghouse  # Kafka and the webhook listen on this namespace's loopback
     entrypoint: ["/usr/local/bin/livepeer-signer"]
@@ -46,12 +46,12 @@ services:
   # engine's discovery reader is tested against, not the signer's. No healthcheck: its /readyz is on a
   # loopback metrics port, says only that the process listens, and the image has no HTTP client.
   discovery:
-    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-discovery:${IMAGE_TAG:-f45d83f}
+    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-discovery:${IMAGE_TAG:-7fafb26}
     build:
-      context: https://github.com/livepeer/node.git#f45d83fd68f73d195dffe8b45f6cac296d023c49
+      context: https://github.com/livepeer/node.git#7fafb26d98e8d767645896ca5b585e8b33e89ee7
       dockerfile: docker/Dockerfile
       args:
-        COMMIT: f45d83fd68f73d195dffe8b45f6cac296d023c49
+        COMMIT: 7fafb26d98e8d767645896ca5b585e8b33e89ee7
     entrypoint: ["/usr/local/bin/livepeer-discovery"]
     command: [--config, /etc/livepeer/discovery.toml]
     environment:

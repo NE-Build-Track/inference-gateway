@@ -29,8 +29,8 @@ retag the images already tested with `docker tag`.
 To use published images instead of building, check out the files at that release's tag, then set `IMAGE_REGISTRY` and `IMAGE_TAG` in `.env`,
 then `docker compose -f deploy/livepeer/gateway/compose.yaml pull` and start services with
 `up --no-build`. Image names match the registry repositories: `inference-gateway`,
-`inference-node` (signer and orchestrator, livepeer/node `a4b68ed`), `inference-discovery`
-(livepeer/node `f45d83f`'s `livepeer-discovery`) and `inference-clearinghouse`. A single release
+`inference-node` (signer and orchestrator, livepeer/node `7fafb26`),
+`inference-discovery` (`7fafb26`'s `livepeer-discovery`) and `inference-clearinghouse` (Batteries `3ce0471`). A single release
 tag covers all four; `--build` would overwrite that tag with a local build.
 
 Edit `.env` with your routing and payment settings. `GATEWAY_ACCOUNTING_DB=/data/gateway.db`

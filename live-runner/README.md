@@ -98,8 +98,9 @@ acceptance and explicit promotion, which is what admits them to native routes.
 
 No automatic production promotion is provided. Readiness is
 not endpoint certification. This bundle's node is pinned in the [image lock](images.lock.json) and
-moves when the next node image is published. The Compose deployments build their signer and orchestrator from `livepeer/node` at
-`a4b68ed`, and discovery at `f45d83f`. The first is the candidate recorded in the [29 October repin](tests/m3-upstream-2026-10-29.md).
+moves when the next node image is published. The gateway's Compose deployment builds its signer and discovery from `livepeer/node` at
+`7fafb26` (v1.0.13), and so does the orchestrator deployment; before 20 December 2026 they were at `a4b68ed`, the candidate recorded in the
+[29 October repin](tests/m3-upstream-2026-10-29.md).
 Chain finality and production admission remain pending.
 
 ## Initial supported configuration

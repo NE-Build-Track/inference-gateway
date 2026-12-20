@@ -38,7 +38,7 @@ def main() -> None:
         "\n".join(
             [
                 'DataDir = "/data"',
-                'Listen = "0.0.0.0:8935"',
+                'Listen = "unsafe@0.0.0.0:8935"',  # node v1.0.13 binds all interfaces only with unsafe@
                 'MetricsListen = "127.0.0.1:8936"',
                 "ServiceURL = " + json.dumps(url),
                 'RunnerServiceURL = "http://orchestrator:8935"',
