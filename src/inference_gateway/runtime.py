@@ -55,6 +55,10 @@ EngineFactory = Callable[[LivepeerSettings], Awaitable[ActorApi]]
 # The in-process tenant admin that divides the grant; never the actor that runs jobs.
 ALLOTTER_ID = "gateway-allotter"
 ALLOTMENT_REQUIRED = "Livepeer requires GATEWAY_ALLOTMENT_USD for the gateway actor's allocation"
+TENANT_REQUIRED = (
+    "Livepeer requires GATEWAY_TENANT_ID, the id of the grant that pays for the gateway; "
+    "deploy/livepeer/gateway/first-run.sh writes it with GATEWAY_ALLOTMENT_USD"
+)
 
 
 def _flag(values: Mapping[str, str], name: str, *, default: bool) -> bool:
@@ -202,6 +206,10 @@ async def build_engine(settings: LivepeerSettings) -> ActorApi:
             )
     if settings.allotment_usd is None:
         raise ValueError(ALLOTMENT_REQUIRED)
+    # The tenant `default` serves the in-process fakes. The live engine allots from the grant this
+    # id names, so an unset tenant is refused before anything is opened.
+    if "tenant_id" not in settings.model_fields_set:
+        raise ValueError(TENANT_REQUIRED)
     try:
         engine_settings = EngineSettings.from_env()
         if (
