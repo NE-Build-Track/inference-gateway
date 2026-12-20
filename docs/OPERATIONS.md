@@ -131,6 +131,11 @@ Before upgrading:
 - **Discovery.** Compose runs livepeer/node's `livepeer-discovery`, a fourth image. Copy your own list from
   `config/orchestrators.txt`, which is no longer read, to `Nodes` in `config/discovery.toml`. A private address also
   needs a `Grants` entry.
+- **Payment stack.** Compose builds Batteries `3ce0471` and the signer and discovery from livepeer/node
+  `7fafb26` (v1.0.13), Builder Core `v0.4.0`'s dev-stack pins; they were `d47d1ff`, `a4b68ed` and `f45d83f`.
+  Both refuse to listen on all interfaces without the `unsafe@` prefix: `config/clearinghouse.toml` and
+  `config/signer.toml` have it, and `UnsafeHTTPBind` is gone. Copy both into your own copies of those files,
+  then rebuild the images. Batteries keeps its ledger and the signer its outbox.
 - **Authentication.** `GATEWAY_BACKEND=livepeer` with neither `GATEWAY_ACCOUNTING_DB` nor
   `GATEWAY_API_KEY` no longer starts.
 - **Railway.** The image listens on 8080 and now defaults `GATEWAY_ACCOUNTING_DB` to
