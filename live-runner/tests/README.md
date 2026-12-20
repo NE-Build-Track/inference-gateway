@@ -36,6 +36,8 @@ The [Clef backend comparison](clef-backends-2026-11-02.md) runs decisions and im
 on four backends, offchain, and records what each backend does with audio and video.
 The [SDK run of 17 December](sdk-live-2026-12-17.md) passes the OpenAI, Anthropic and TypeSafe SDKs through paid
 pass-through and translated routes, and the [realtime run](realtime-live-2026-12-17.md) holds paid voice sessions.
+The [run of 20 December](sdk-live-2026-12-20.md) deploys the gateway from its README and passes every paid suite,
+with the accounting test in full on Gemma.
 
 
 ## Opt-in image acceptance
