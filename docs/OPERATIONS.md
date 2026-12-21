@@ -137,6 +137,12 @@ Before upgrading:
   Both refuse to listen on all interfaces without the `unsafe@` prefix: `config/clearinghouse.toml` and
   `config/signer.toml` have it, and `UnsafeHTTPBind` is gone. Copy both into your own copies of those files,
   then rebuild the images. Batteries keeps its ledger and the signer its outbox.
+- **Local orchestrator.** The node grants a private runner only by IP, so a configuration rendered
+  before 20 December, with `RunnerGrants = ["vllm"]`, stops it starting. Compose now gives vLLM a fixed
+  address, and the renderer grants it. Copy `RUNNER_SUBNET` and `RUNNER_ADDRESS` from
+  `.env.example` into the orchestrator's `.env`, or leave them out for the defaults, and render again
+  ([local orchestrator](../deploy/livepeer/README.md#local-vllm-orchestrator)). Rendered live-runner
+  bundles need the same: render them again.
 - **Authentication.** `GATEWAY_BACKEND=livepeer` with neither `GATEWAY_ACCOUNTING_DB` nor
   `GATEWAY_API_KEY` no longer starts.
 - **Railway.** The image listens on 8080 and now defaults `GATEWAY_ACCOUNTING_DB` to
