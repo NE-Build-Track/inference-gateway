@@ -44,8 +44,8 @@ def main() -> None:
     # Docker gives the subnet's first address to its gateway.
     if not subnet.network_address + 1 < address < subnet.broadcast_address:
         parser.error("RUNNER_ADDRESS must be in RUNNER_SUBNET, above its first address")
-    # The node grants a private destination by IP[:port] or CIDR, never by hostname: it resolves
-    # vllm at each connection and checks the address it gets against these.
+    # The node grants a private destination by IP[:port] or CIDR, never by hostname:
+    # it resolves vllm at each connection and checks the address it gets against these.
     grant = json.dumps([f"{address}:8000"])
     config = (
         "\n".join(
