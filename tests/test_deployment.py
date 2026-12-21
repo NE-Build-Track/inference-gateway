@@ -1,5 +1,6 @@
 """Validate generated deployment contracts without a GPU or paid network calls."""
 
+import ipaddress
 import re
 import subprocess
 import sys
@@ -38,9 +39,72 @@ def test_orchestrator_config_rendering(tmp_path, mode):
     assert config["ServiceURL"] == "https://inference.example"
     assert config["RunnerConfig"] == "/etc/livepeer/runners.toml"
     assert runners["Runners"][0]["RunnerURL"] == "http://vllm:8000"
+    # The node resolves vllm and checks its address; a grant naming the hostname stops it starting.
+    assert config["RunnerGrants"] == config["HealthGrants"] == ["172.16.235.10:8000"]
     # A TOML number: the node reads Price as a json.Number.
     assert runners["Runners"][0]["PriceInfo"]["Price"] == 1.25
     assert ("Network" in config) == (mode == "onchain")
+
+
+ORCHESTRATOR = ROOT / "deploy/livepeer/orchestrator"
+
+
+def render_offchain(tmp_path, env_text):
+    env = tmp_path / ".env"
+    env.write_text(env_text)
+    return subprocess.run(
+        [
+            sys.executable,
+            str(ORCHESTRATOR / "render-config.py"),
+            "--env-file",
+            str(env),
+            "--output",
+            str(tmp_path / "generated"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+
+@pytest.mark.parametrize("source", ["defaults", "example"])
+def test_grants_name_the_address_compose_gives_vllm(tmp_path, source):
+    """Node v1.0.13 grants a private runner by IP only, so Compose and the renderer must agree."""
+    compose = (ORCHESTRATOR / "compose.yaml").read_text()
+    [address] = re.findall(r"^ +ipv4_address: \$\{RUNNER_ADDRESS:-([^}]+)\}$", compose, re.M)
+    [subnet] = re.findall(r"^ +- subnet: \$\{RUNNER_SUBNET:-([^}]+)\}$", compose, re.M)
+    example = (ORCHESTRATOR / ".env.example").read_text()
+    assert f"\nRUNNER_ADDRESS={address}\n" in example and f"\nRUNNER_SUBNET={subnet}\n" in example
+    assert ipaddress.IPv4Address(address) in ipaddress.IPv4Network(subnet)
+    result = render_offchain(tmp_path, example if source == "example" else "")
+    assert result.returncode == 0, result.stderr
+    config = tomllib.loads((tmp_path / "generated/orchestrator.toml").read_text())
+    assert config["RunnerGrants"] == config["HealthGrants"] == [f"{address}:8000"]
+
+
+def test_grants_follow_a_configured_address(tmp_path):
+    result = render_offchain(tmp_path, "RUNNER_SUBNET=10.20.0.0/16\nRUNNER_ADDRESS=10.20.3.4\n")
+    assert result.returncode == 0, result.stderr
+    config = tomllib.loads((tmp_path / "generated/orchestrator.toml").read_text())
+    assert config["RunnerGrants"] == config["HealthGrants"] == ["10.20.3.4:8000"]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "RUNNER_ADDRESS=vllm\n",  # the node refuses a hostname grant
+        "RUNNER_ADDRESS=172.16.236.10\n",  # outside the default subnet
+        "RUNNER_ADDRESS=172.16.235.1\n",  # Docker's gateway
+        "RUNNER_ADDRESS=172.16.235.0\n",
+        "RUNNER_ADDRESS=172.16.235.255\n",
+        "RUNNER_SUBNET=172.16.235.1/24\n",  # host bits set
+        "RUNNER_SUBNET=fd00::/64\nRUNNER_ADDRESS=fd00::10\n",
+    ],
+)
+def test_unusable_runner_addresses_are_rejected(tmp_path, extra):
+    result = render_offchain(tmp_path, extra)
+    assert result.returncode != 0
+    assert "RUNNER_" in result.stderr
+    assert not (tmp_path / "generated/orchestrator.toml").exists()
 
 
 @pytest.mark.parametrize(
