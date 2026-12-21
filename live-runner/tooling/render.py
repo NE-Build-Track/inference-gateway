@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -15,9 +16,22 @@ from inference_gateway.adapters.runner_metadata import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+# Outside Docker's default pools (172.17-31 and 192.168), and apart from the vLLM orchestrator's.
+SUBNET = ipaddress.IPv4Network("172.16.236.0/24")
 
 
-def render(deployment: Deployment, output: Path) -> dict:
+def bundle_subnet(text: str) -> ipaddress.IPv4Network:
+    """The Compose network's subnet; runtime and readiness take its 11th and 12th addresses."""
+    try:
+        subnet = ipaddress.IPv4Network(text)
+    except ValueError:
+        subnet = None
+    if subnet is None or subnet.prefixlen > 28:
+        raise argparse.ArgumentTypeError(f"{text!r} is not an IPv4 subnet of /28 or larger")
+    return subnet
+
+
+def render(deployment: Deployment, output: Path, subnet: ipaddress.IPv4Network = SUBNET) -> dict:
     lock = json.loads((ROOT / "images.lock.json").read_text())
     images = lock["images"]
     if any(not re.fullmatch(DIGEST, image) for image in images.values()):
@@ -35,6 +49,9 @@ def render(deployment: Deployment, output: Path) -> dict:
     name = deployment.runtime.name
     model = deployment.model
     port = 11434 if name == "ollama" else 8000
+    # The node grants a private destination by IP[:port] or CIDR, never by hostname: it resolves
+    # runtime and readiness at each connection and checks the address, so both have fixed ones.
+    runtime_address, readiness_address = str(subnet[10]), str(subnet[11])
     command = []
     if name != "ollama":
         command = [
@@ -68,6 +85,7 @@ def render(deployment: Deployment, output: Path) -> dict:
     runtime = {
         "image": images[name],
         "platform": "linux/amd64",
+        "networks": {"default": {"ipv4_address": runtime_address}},
         "shm_size": "2gb",
         "volumes": [
             "model-cache:/root/.ollama"
@@ -105,6 +123,7 @@ def render(deployment: Deployment, output: Path) -> dict:
                     "./readiness.json:/app/readiness.json:ro",
                 ],
                 "depends_on": ["runtime"],
+                "networks": {"default": {"ipv4_address": readiness_address}},
                 "read_only": True,
                 "environment": {"PYTHONDONTWRITEBYTECODE": "1"},
             },
@@ -121,6 +140,7 @@ def render(deployment: Deployment, output: Path) -> dict:
                 "depends_on": ["readiness"],
             },
         },
+        "networks": {"default": {"ipam": {"config": [{"subnet": str(subnet)}]}}},
         "volumes": {"model-cache": {}, "node-data": {}},
     }
     encoded = metadata(deployment, revision, images[name])
@@ -166,11 +186,13 @@ def render(deployment: Deployment, output: Path) -> dict:
     (output / "runners.toml").write_text(
         "[[Runners]]\n" + "\n".join(f"{k} = {json.dumps(v)}" for k, v in runner.items()) + "\n"
     )
+    # The locked node reads Listen as IP:port; node v1.0.13 wants "unsafe@0.0.0.0:8935" instead.
     (output / "orchestrator.toml").write_text(
         'Listen = "0.0.0.0:8935"\nMetricsListen = "127.0.0.1:8936"\n'
         + f"ServiceURL = {json.dumps(deployment.public_url)}\n"
         + 'RunnerConfig = "/etc/livepeer/runners.toml"\nNetwork = "offchain"\n'
-        + 'RunnerGrants = ["runtime"]\nHealthGrants = ["readiness:8080"]\n'
+        + f"RunnerGrants = {json.dumps([f'{runtime_address}:{port}'])}\n"
+        + f"HealthGrants = {json.dumps([f'{readiness_address}:8080'])}\n"
     )
     return json.loads(encoded)
 
@@ -179,10 +201,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--subnet",
+        type=bundle_subnet,
+        default=SUBNET,
+        help=f"the Compose network's IPv4 subnet, /28 or larger (default {SUBNET})",
+    )
     args = parser.parse_args()
     output = inside_working_directory(args.output)
     deployment = Deployment.model_validate_json(args.manifest.read_text())
-    render(deployment, output)
+    render(deployment, output, args.subnet)
     print(f"Rendered candidate into {output}; idle registration, acceptance pending")
 
 
