@@ -46,6 +46,10 @@ services:
     volumes:
       - model-cache:/root/.cache/huggingface
     shm_size: 2gb
+    networks:
+      default:
+        # The node grants its runner by IP, so render-config.py names this address too.
+        ipv4_address: ${RUNNER_ADDRESS:-172.16.235.10}
     deploy:
       resources:
         reservations:
@@ -61,6 +65,12 @@ services:
       retries: 60
     restart: unless-stopped
     logging: *logging
+networks:
+  default:
+    ipam:
+      config:
+        # Outside Docker's default pools (172.17-31 and 192.168), so no automatic network takes it.
+        - subnet: ${RUNNER_SUBNET:-172.16.235.0/24}
 volumes:
   orchestrator-data:
   model-cache:

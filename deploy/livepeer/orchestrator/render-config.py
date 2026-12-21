@@ -1,6 +1,7 @@
 """Render explicit offchain/onchain node configuration; never fund or start services."""
 
 import argparse
+import ipaddress
 import json
 import os
 from decimal import Decimal, InvalidOperation
@@ -34,6 +35,18 @@ def main() -> None:
     unit = values.get("RUNNER_PRICE_UNIT", "hour")
     if capacity < 1 or not price.is_finite() or price < 0 or unit not in {"hour", "fixed"}:
         parser.error("Invalid runner capacity or wholesale price")
+    # Compose gives vllm this fixed address; empty means the default there too.
+    try:
+        subnet = ipaddress.IPv4Network(values.get("RUNNER_SUBNET") or "172.16.235.0/24")
+        address = ipaddress.IPv4Address(values.get("RUNNER_ADDRESS") or "172.16.235.10")
+    except ValueError:
+        parser.error("RUNNER_SUBNET must be an IPv4 subnet and RUNNER_ADDRESS an IPv4 address")
+    # Docker gives the subnet's first address to its gateway.
+    if not subnet.network_address + 1 < address < subnet.broadcast_address:
+        parser.error("RUNNER_ADDRESS must be in RUNNER_SUBNET, above its first address")
+    # The node grants a private destination by IP[:port] or CIDR, never by hostname:
+    # it resolves vllm at each connection and checks the address it gets against these.
+    grant = json.dumps([f"{address}:8000"])
     config = (
         "\n".join(
             [
@@ -43,8 +56,8 @@ def main() -> None:
                 "ServiceURL = " + json.dumps(url),
                 'RunnerServiceURL = "http://orchestrator:8935"',
                 'RunnerConfig = "/etc/livepeer/runners.toml"',
-                'RunnerGrants = ["vllm"]',
-                'HealthGrants = ["vllm:8000"]',
+                "RunnerGrants = " + grant,
+                "HealthGrants = " + grant,
             ]
         )
         + "\n"

@@ -4,7 +4,10 @@ import importlib.util
 import json
 import re
 import tomllib
+from argparse import ArgumentTypeError
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from pydantic import ValidationError
@@ -27,7 +30,8 @@ def module(name):
     return loaded
 
 
-render = module("render").render
+rendering = module("render")
+render, bundle_subnet = rendering.render, rendering.bundle_subnet
 check_ready = module("readiness").check
 
 
@@ -53,6 +57,19 @@ def test_bundle_identity_config_and_health_are_aligned(tmp_path, family):
     assert runner["App"] == deployment.app and runner["Status"] == "idle"
     assert runner["HealthURL"] == "http://readiness:8080/healthz"
     assert node["Network"] == "offchain"
+    # The node grants by IP only: it resolves each hostname and checks the address it gets.
+    fixed = {
+        name: service["networks"]["default"]["ipv4_address"]
+        for name, service in compose["services"].items()
+        if "networks" in service
+    }
+    assert set(fixed) == {"runtime", "readiness"}
+    runtime_port = urlsplit(runner["RunnerURL"]).port
+    assert urlsplit(runner["RunnerURL"]).hostname == "runtime"
+    assert node["RunnerGrants"] == [f"{fixed['runtime']}:{runtime_port}"]
+    assert node["HealthGrants"] == [f"{fixed['readiness']}:8080"]
+    [ipam] = compose["networks"]["default"]["ipam"]["config"]
+    assert all(IPv4Address(a) in IPv4Network(ipam["subnet"]) for a in fixed.values())
     assert len(runner["Metadata"].encode()) <= 1024
     assert advertised["runtime"]["image"] == runtime["image"]
     assert "ports" not in runtime  # Runtime admin APIs are private to the compose network.
@@ -296,3 +313,23 @@ def test_the_cli_refuses_an_output_outside_the_working_directory(tmp_path, monke
     monkeypatch.setattr("sys.argv", ["render.py", "manifest.json", "--output", "bundle"])
     module("render").main()
     assert (work / "bundle" / "compose.json").exists()
+
+
+def test_the_cli_places_runtime_and_readiness_in_the_chosen_subnet(tmp_path, monkeypatch):
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest()))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "sys.argv", ["render.py", "manifest.json", "--output", "bundle", "--subnet", "10.9.8.0/28"]
+    )
+    rendering.main()
+    compose = json.loads((tmp_path / "bundle/compose.json").read_text())
+    node = tomllib.loads((tmp_path / "bundle/orchestrator.toml").read_text())
+    assert compose["networks"]["default"]["ipam"]["config"] == [{"subnet": "10.9.8.0/28"}]
+    assert node["RunnerGrants"] == ["10.9.8.10:8000"]
+    assert node["HealthGrants"] == ["10.9.8.11:8080"]
+
+
+@pytest.mark.parametrize("text", ["10.9.8.0/29", "10.9.8.1/24", "runtime", "fd00::/64"])
+def test_a_subnet_without_room_for_both_addresses_is_refused(text):
+    with pytest.raises(ArgumentTypeError, match="/28 or larger"):
+        bundle_subnet(text)

@@ -61,9 +61,11 @@ docker compose -f live-runner/generated/vllm/compose.json up -d
 ```
 
 Runtime and readiness ports are private to the Compose network. The offchain node binds
-host loopback port 8935. Change the renderer/contract deliberately if another binding is
-needed; do not expose runtime management APIs through a wildcard public proxy. The
-`public_url` must describe the node origin clients can actually reach.
+host loopback port 8935. The node grants destinations only by address, so the network has a fixed
+subnet, `172.16.236.0/24`; if another network on the host uses it, render again with
+`--subnet`, `/28` or larger ([node integration](orchestrator/README.md)). Change the
+renderer/contract deliberately if another binding is needed; do not expose runtime management
+APIs through a wildcard public proxy. The `public_url` must describe the node origin clients can actually reach.
 
 The bundle is initially Linux amd64 with one NVIDIA GPU. Ollama CPU-only configurations,
 other accelerators, multiple nodes and shared-capacity multi-model layouts need separate

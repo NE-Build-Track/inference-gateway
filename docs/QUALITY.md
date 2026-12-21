@@ -204,6 +204,14 @@ no paid run has happened on the final yet.
 On 19 December the gateway repinned to Builder Core `v0.4.0` (tag at `898d4c6`), costs by payment id. One test
 fixture changed; `make check` passes. No paid run has happened on it.
 
+On 20 December the local orchestrator project started on node v1.0.13 (`7fafb26`) for the first time,
+offchain, with a CPU stand-in for vLLM at its fixed address. Before, the node refused the rendered
+`RunnerGrants = ["vllm"]`. The node marked the runner healthy, listed it in `/discovery`, and passed a
+chat request to the stand-in. With the runner URL still naming `vllm` and a grant naming another
+address, the node never called the stand-in, so it checks the address it resolves. A rendered vLLM
+live-runner bundle passed the same way on a node built from its lock's `dfcf033`. GPU inference and
+the on-chain orchestrator remain unexercised.
+
 On 17 December the gateway stopped using the live runner standard and went back to
 `inference_contract: 1` metadata ([decision](design-docs/decisions.md#the-live-runner-standard-removed)).
 `make check` passes with a test on the Qwen runner's own discovery record of that day: it is eligible

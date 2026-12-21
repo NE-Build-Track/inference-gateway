@@ -135,6 +135,16 @@ docker compose -f deploy/livepeer/orchestrator/compose.yaml up -d --build
 
 The node statically registers the local vLLM HTTP server, checks its health and advertises
 `RUNNER_APP`. The vLLM image and the model are pinned, so change `MODEL_REVISION` with `MODEL_ID`.
+
+The node reaches a private address only through a grant, and a grant names an IP address, a subnet
+or IP:port, never a hostname: node v1.0.13 refuses to start on `RunnerGrants = ["vllm"]`. So Compose
+gives vLLM a fixed address, `RUNNER_ADDRESS` (`172.16.235.10`) on the project network's subnet
+`RUNNER_SUBNET` (`172.16.235.0/24`), and the renderer grants that address and port 8000 in
+`RunnerGrants` and `HealthGrants`. `runners.toml` still names `vllm`: the node resolves it at each
+connection and checks the address it gets against the grant. The default subnet lies outside the
+ranges Docker assigns on its own; if another network on the host already uses it, `up` fails with an
+overlapping-pool error. Then set both values in `.env`, the address above the subnet's first, which
+Docker keeps for itself, and render again.
 vLLM is not exposed directly on the host. The orchestrator listens on host
 loopback by default. Configure `ORCHESTRATOR_BIND` and `ORCHESTRATOR_SERVICE_URL` for remote
 access, with a TLS reverse proxy for public deployment. The advertised address must be
