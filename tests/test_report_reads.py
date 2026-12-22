@@ -6,13 +6,13 @@ import hashlib
 import json
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from decimal import Decimal
 
 import httpx
 import pytest
 
-from inference_gateway.adapters.ledger import SCHEMA, SQLiteLedger
+from inference_gateway.adapters.ledger import SCHEMA_VERSION, SQLiteLedger
 from inference_gateway.app import create_app
 from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Price
@@ -102,27 +102,42 @@ async def pages(c, path, params):
         page = body["next_page"]
 
 
-def test_version_3_ledger_gains_report_indexes_and_keeps_its_data(tmp_path):
+def test_a_new_ledger_has_the_whole_schema_and_opens_again_with_its_data(tmp_path):
     path = str(tmp_path / "retail.db")
-    with sqlite3.connect(path) as db:
-        db.executescript(SCHEMA)
-        db.executescript(
-            "ALTER TABLE requests ADD COLUMN wholesale_usage TEXT NOT NULL DEFAULT '{}';"
-            "ALTER TABLE requests ADD COLUMN wholesale_usage_source TEXT;"
-            "ALTER TABLE prices ADD COLUMN cached_rate TEXT;"
-            "ALTER TABLE requests ADD COLUMN cached_input_tokens INTEGER;"
-            "INSERT INTO users(id,name) VALUES ('user_alice','Alice'); PRAGMA user_version=3;"
-        )
-    ledger, uid = SQLiteLedger(path), "user_alice"
-    SQLiteLedger(path)
-    with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+    uid = SQLiteLedger(path).create_user("Alice")
+    assert [u["id"] for u in SQLiteLedger(path).users()] == [uid]
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
-        assert {"entry_lookup", "report_window"} <= names
-        db.execute("PRAGMA user_version=6")
-    assert [u["id"] for u in ledger.users()] == [uid]
-    with pytest.raises(ValueError, match="Unsupported accounting schema version"):
+    assert {"entry_lookup", "report_window"} <= names
+
+
+@pytest.mark.parametrize("version", [1, 4, 6])
+def test_a_ledger_another_release_made_is_refused_and_left_as_it_is(tmp_path, version):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE users(id TEXT PRIMARY KEY)")
+        db.execute("INSERT INTO users VALUES ('user_alice')")
+        db.execute(f"PRAGMA user_version={version}")
+    with pytest.raises(ValueError, match=f"schema version {version}: another release made this"):
         SQLiteLedger(path)
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == version
+        assert db.execute("SELECT id FROM users").fetchall() == [("user_alice",)]
+        tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+    assert tables == ["users"]
+
+
+@pytest.mark.parametrize(
+    "column",
+    ["model", "currency", "input_rate", "output_rate", "cached_rate", "unit", "per_minute"],
+)
+def test_no_part_of_a_price_version_can_be_changed(book, column):
+    ledger, _ = book
+    with closing(sqlite3.connect(ledger.path)) as db, db:
+        with pytest.raises(sqlite3.IntegrityError, match="Price versions are immutable"):
+            db.execute(f"UPDATE prices SET {column}='9'")
+        db.execute("UPDATE prices SET active=0")
 
 
 def test_report_reads_search_indexes_instead_of_scanning(book, monkeypatch):
