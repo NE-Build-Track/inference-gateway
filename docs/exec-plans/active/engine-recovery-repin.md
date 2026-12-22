@@ -15,6 +15,10 @@ Update, 19 December 2026: the pin has moved on to `livepeer-builder==0.4.0` (tag
 costs by payment id. One test fixture changed: a paid `RunnerCallError` carries `payments` where it carried
 `manifest_ids`. No gateway code changed. `make check` passes; no paid run has happened on it.
 
+Update, 22 December 2026: the pin has moved on to `v0.4.3`'s candidate, Builder Core `1b26324`, whose database
+starts empty at migration `0100` (Core D90). The accounting database starts empty too. Moving a deployment from the
+shared allocation is out of this plan: there is no way up from an earlier database.
+
 ## Acceptance
 
 Allocation:

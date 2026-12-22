@@ -81,16 +81,12 @@ command checks it again, so run it for each affected request after an outage. Se
 
 See [accounting](design-docs/accounting.md) for exact monetary semantics and the CLI runbook.
 
-On its first start, v0.2.3 builds two report indexes in the accounting database and records schema
-version 4. v0.2.2 and earlier refuse a version 4 database, so back up the database before upgrading. To roll back, follow the
-[ledger plan](exec-plans/completed/ledger-event-loop.md#rollback).
-
 v0.3.0 reads only the live runner standard's metadata (runner contract v1) and routes by capability.
 v0.4.0 doesn't; see below. v0.3.0's own settings are in its tag's documentation.
 
 ## Upgrading from v0.3.0 to v0.4.0
 
-The package is `0.4.0`, on Builder Core `v0.4.0`. Its tag and images are not published yet. Don't mix it
+The package is `0.4.0`, on Builder Core `v0.4.3`. Its tag and images are not published yet. Don't mix it
 with v0.3.0: the published v0.3.0 images need the shared-allocation settings that these files no longer
 have, and their discovery runs from the gateway image. Use v0.3.0 images only with the files at that tag.
 
@@ -118,12 +114,10 @@ Before upgrading:
   - The gateway [changes two fields](product-specs/sdk-alterations.md) of some requests. Tell your clients.
 - **Payment.** Set `GATEWAY_TENANT_ID` and `GATEWAY_ALLOTMENT_USD`: the gateway refuses to start without either.
   Remove the `LPB_SHARED_*` settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
-  see [moving a deployment](../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation).
-- **Databases.** The engine migrates its database at startup. Back up the engine and accounting
-  databases first. Builder Core `v0.4.0` moves the engine's to revision 0027: stop every older gateway
-  process before the new one starts, and once retention has purged anything the engine refuses to go back,
-  so going back means restoring the backup. The accounting database moves to schema 5, for prices by the
-  minute. Earlier gateways refuse it, so going back means restoring the backup.
+  see [the payment stack](../deploy/livepeer/README.md).
+- **Databases.** Both start empty: use a new volume for the gateway and a new one for Batteries. The
+  engine's schema is one first migration, `0100`, and the accounting database's is schema 5. Each refuses a
+  database another release made and leaves it as it is. Users, keys and prices are entered again.
 - **Costs.** The engine reads a job's cost 5 seconds after the job ends, again 5 and 30 minutes later while
   it is open, and every hour. It read every 30 seconds. A read that fails counts as one, so if the payment
   provider is down at those times a cost stays `pending` until the hourly read. `LPB_COST_SYNC_INTERVAL_S=30`,
@@ -132,11 +126,11 @@ Before upgrading:
   `config/orchestrators.txt`, which is no longer read, to `Nodes` in `config/discovery.toml`. A private address also
   needs a `Grants` entry.
 - **Payment stack.** Compose builds Batteries `3ce0471` and the signer and discovery from livepeer/node
-  `7fafb26` (v1.0.13), Builder Core `v0.4.0`'s dev-stack pins, and the local orchestrator the same node; they were
+  `7fafb26` (v1.0.13), Builder Core `v0.4.3`'s dev-stack pins, and the local orchestrator the same node; they were
   `d47d1ff`, `a4b68ed` and `f45d83f`.
   Both refuse to listen on all interfaces without the `unsafe@` prefix: `config/clearinghouse.toml` and
   `config/signer.toml` have it, and `UnsafeHTTPBind` is gone. Copy both into your own copies of those files,
-  then rebuild the images. Batteries keeps its ledger and the signer its outbox.
+  then rebuild the images.
 - **Local orchestrator.** The node grants a private runner only by IP, so a configuration rendered
   before 20 December, with `RunnerGrants = ["vllm"]`, stops it starting. Compose now gives vLLM a fixed
   address, and the renderer grants it. Copy `RUNNER_SUBNET` and `RUNNER_ADDRESS` from
@@ -167,7 +161,7 @@ What clients and reports show:
   charged for the tokens the runner reported. The request still fails.
 - A native chat stream that reports usage on every chunk is charged its last total, not its first, and
   no longer breaks. `/v1/messages?beta=true` is accepted on native routes.
-- Report amounts are plain decimals, never `0E-9`. Stored rows keep their value.
+- Report amounts are plain decimals, never `0E-9`.
 
 ## Running on Railway
 
