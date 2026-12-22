@@ -55,7 +55,7 @@ The two Anthropic-shaped reports are here too, at `/v1/organizations/usage_repor
 ## Builder Core's API
 
 With the Livepeer backend, the port also serves the API of the embedded [Builder Core](../design-docs/livepeer.md)
-under `/builder`: its jobs, runners, network costs, sessions, keys, tenants, allocations and wallet. For example,
+under `/builder`: its jobs, runners, network costs, sessions, keys and allocations. For example,
 `GET /builder/v1/costs/summary`. Its own documentation describes each endpoint.
 
 It has its own keys, separate from the gateway's: each API refuses the other's. Create the first one while the gateway
@@ -64,6 +64,22 @@ runs. The command prints it once, and works only until an admin key exists:
 ```sh
 docker compose exec gateway lpb bootstrap-admin
 ```
+
+**That key's lists are empty**, because Builder Core lists only the jobs, costs and sessions of the key's own tenant, and
+this key belongs to the tenant `default`. Use it once, to make a key for the tenant and actor that pay for the gateway's
+jobs. They are `GATEWAY_TENANT_ID` and `GATEWAY_ACTOR_ID` in the gateway's settings:
+
+```sh
+curl http://127.0.0.1:8001/builder/v1/keys -H "Authorization: Bearer $FIRST_KEY" -H "Content-Type: application/json" \
+  -d '{"kind": "tenant_admin", "tenant_id": "TENANT_ID", "actor_id": "shared-application", "label": "admin-ui", "operation_ref": "admin-ui-1"}'
+```
+
+The answer's `token` is the key for the admin UI. It also reads the allowance that is left, at `/builder/v1/allowance`.
+For a key that can't change anything, use the kind `auditor`.
+
+**Tenants, grants and the wallet need more.** Builder Core serves those routes only when `LPB_BATTERIES_GRANTS_TOKEN` is
+set, and the token must be allowed to manage grants and, for the wallet, to read the escrow. The Compose stack sets no
+such token, and the `grant-desk` credential it creates isn't allowed enough. Until then they answer 404.
 
 A request's `job_id` from `/admin/requests` is the ID to use in `/builder/v1/jobs/{job_id}`.
 

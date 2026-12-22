@@ -160,7 +160,9 @@ port stays SDK-only. Customers need a page to pay on, which is a separate projec
 - [x] Serve the private port from the same process, and stop it before the engine.
 - [x] Serve Builder Core's app on it.
 - [x] Update the accounting, catalog, compatibility and operations documents, and the Compose files.
-- [ ] Run the paid checks.
+- [x] Run the paid checks on a pass-through and a translated route
+      ([22 December](../../../live-runner/tests/prepaid-live-2026-12-22.md)).
+- [ ] Run the paid check on a realtime route. No orchestrator offered a voice runner that day.
 
 ## Checked so far
 

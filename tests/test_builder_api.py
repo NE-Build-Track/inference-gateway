@@ -9,14 +9,21 @@ from decimal import Decimal
 import httpx
 from livepeer_builder import EngineSupply
 from livepeer_builder.http.app import create_app as whole_builder_app
-from livepeer_builder.testing import ScriptedStreamTransport, StreamScript, make_engine, runner
-from runner_helpers import allot, runner_metadata
+from livepeer_builder.testing import (
+    FakeAllocationManager,
+    ScriptedStreamTransport,
+    StreamScript,
+    make_engine,
+    runner,
+)
+from runner_helpers import runner_metadata
 
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.app import create_app
 from inference_gateway.backends.builder_api import OPEN, builder_api
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
 from inference_gateway.core.accounting import Price
+from inference_gateway.runtime import allot_actor
 
 ANSWER = b'{"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":3}}'
 CLOSED = {
@@ -61,9 +68,13 @@ async def test_the_private_port_serves_the_running_engine(tmp_path):
         capacity_available=1,
     )
     script = StreamScript([ANSWER], content_type="application/json")
-    supply = EngineSupply(transport=ScriptedStreamTransport(opens=[script]))
+    grants = FakeAllocationManager()
+    grants.add_grant("acme")  # Not `default`, the first key's tenant: a live grant never is.
+    supply = EngineSupply(
+        transport=ScriptedStreamTransport(opens=[script]), allocation_manager=grants
+    )
     async with make_engine(runners=[chat], supply=supply, database_url=url) as engine:
-        await allot(engine)
+        await allot_actor(engine, LivepeerSettings(tenant_id="acme", allotment_usd=Decimal(5)))
 
         async def factory(_):
             return engine
@@ -71,7 +82,10 @@ async def test_the_private_port_serves_the_running_engine(tmp_path):
         app = create_app(
             settings=Settings(backend="livepeer", accounting_db=ledger.path, admin_port=0),
             engine_factory=factory,
-            livepeer_settings=LivepeerSettings(routes=(ModelRoute(name="m", app="chat"),)),
+            livepeer_settings=LivepeerSettings(
+                tenant_id="acme",
+                routes=(ModelRoute(name="m", app="chat"),),
+            ),
         )
         async with app.router.lifespan_context(app):
             key = await first_builder_key(url)
@@ -111,6 +125,15 @@ async def test_the_private_port_serves_the_running_engine(tmp_path):
                 job_id = (await private.get(request, headers=sent)).json()["job_id"]
                 job = await private.get("/builder/v1/jobs/" + job_id)
                 assert job.status_code == 200 and job.json()["id"] == job_id
+                # The first key lists only its own tenant, so it issues one for the gateway's.
+                assert (await private.get("/builder/v1/jobs")).json() == []
+                wanted = {"kind": "tenant_admin", "tenant_id": "acme", "operation_ref": "ui-1"}
+                wanted["actor_id"] = "shared-application"
+                issued = (await private.post("/builder/v1/keys", json=wanted)).json()
+                private.headers["Authorization"] = "Bearer " + issued["token"]
+                jobs = (await private.get("/builder/v1/jobs")).json()
+                assert [j["id"] for j in jobs] == [job_id]
+                assert (await private.get("/builder/v1/allowance")).status_code == 200
 
 
 async def first_builder_key(url):
