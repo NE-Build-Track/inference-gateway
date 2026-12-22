@@ -8,7 +8,6 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from inference_gateway.adapters.ledger import SQLiteLedger
-from inference_gateway.catalog import CatalogError, load_catalog
 from inference_gateway.core.accounting import DEFAULT_HOLD, Price
 
 
@@ -47,6 +46,7 @@ def main() -> None:
     keys.add_parser("rotate").add_argument("key_id")
     prices = areas.add_parser("prices").add_subparsers(dest="action", required=True)
     prices.add_parser("list")
+    prices.add_parser("retire", help="Stop selling a model at this price").add_argument("version")
     price = prices.add_parser("set")
     for field in ["model", "version"]:
         price.add_argument("--" + field, required=True)
@@ -71,13 +71,6 @@ def main() -> None:
         others = (*tokens, args.cached_input_per_million, args.hold)
         if args.per_minute is not None and others != (None,) * 4:
             parser.error("--per-minute replaces the token rates")
-        if path := os.getenv("GATEWAY_CATALOG_FILE"):
-            try:
-                priced = {p.model for p in load_catalog(path).prices}
-            except CatalogError as exc:
-                parser.error(str(exc))
-            if args.model in priced:
-                parser.error(f"{path} prices this model: change it there, with a new version")
     try:
         ledger = SQLiteLedger(args.db)
         result: Any = {"ok": True}
@@ -118,6 +111,8 @@ def main() -> None:
         elif args.area == "prices":
             if args.action == "list":
                 result = ledger.prices()
+            elif args.action == "retire":
+                ledger.retire_price(args.version)
             else:
                 ledger.set_price(
                     Price.by_minute(

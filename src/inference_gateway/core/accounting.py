@@ -26,6 +26,13 @@ BALANCE_CODE = "credit_balance_exhausted"
 BALANCE_MESSAGE = "Your prepaid balance is too low for this request. Add credit to continue."
 
 
+NOT_FOR_SALE = "Model has no configured retail price"
+
+
+class NoPrice(ValueError):
+    """The model is not for sale: it has no active price of the kind the endpoint charges by."""
+
+
 class BalanceTooLow(Exception):
     """A prepaid balance can't pay for the request, and nothing ran. Clients see the message."""
 

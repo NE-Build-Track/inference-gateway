@@ -27,6 +27,7 @@ from inference_gateway.core.accounting import (
     SETTLED_STATUSES,
     BalanceTooLow,
     Billing,
+    NoPrice,
     Observation,
     Price,
     Principal,
@@ -100,10 +101,10 @@ REPORT_ROW_LIMIT = 10000
 
 
 class ReusedPriceVersion(ValueError):
-    """A price version is one price for good: a new rate needs a new version."""
+    """A price version is one price for good, so a new price needs a new version."""
 
     def __init__(self, model: str, version: str) -> None:
-        super().__init__(f"price version {version!r} of {model!r} was already used for other rates")
+        super().__init__(f"price version {version!r} of {model!r} was already used")
 
 
 def _price(row: sqlite3.Row) -> Price:
@@ -407,26 +408,38 @@ class SQLiteLedger:
             db.execute("BEGIN IMMEDIATE")
             self._activate(db, price)
 
-    def use_prices(self, prices: Iterable[Price]) -> None:
-        """Makes each the model's active price: stored if its version is new, and otherwise exactly
-        what that version already says. All of them, or none."""
+    def seed_prices(self, prices: Iterable[Price]) -> tuple[str, ...]:
+        """Gives a first price to each model that never had one. All of them, or none.
+
+        A model that has had a price keeps what the database says, even that it isn't for sale. The
+        models whose price here differs from the active one are returned.
+        """
+        differ = []
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             for price in prices:
-                held = db.execute(
-                    "SELECT * FROM prices WHERE version=?", (price.version,)
-                ).fetchone()
-                if held is not None and _price(held) != replace(
-                    price, currency=price.currency.lower()
-                ):
-                    raise ReusedPriceVersion(price.model, price.version)
-                self._activate(db, price, stored=held is not None)
+                held = [
+                    (_price(row), row["active"])
+                    for row in db.execute("SELECT * FROM prices WHERE model=?", (price.model,))
+                ]
+                if not held:
+                    if db.execute(
+                        "SELECT 1 FROM prices WHERE version=?", (price.version,)
+                    ).fetchone():
+                        raise ReusedPriceVersion(price.model, price.version)
+                    self._activate(db, price)
+                elif (replace(price, currency=price.currency.lower()), 1) not in held:
+                    differ.append(price.model)
+        return tuple(differ)
 
-    def _activate(self, db: sqlite3.Connection, price: Price, *, stored: bool = False) -> None:
+    def retire_price(self, version: str) -> None:
+        """Stops new requests at this price. Its model isn't for sale until another is set."""
+        with self.connection() as db:
+            if not db.execute("UPDATE prices SET active=0 WHERE version=?", (version,)).rowcount:
+                raise ValueError("Unknown price version")
+
+    def _activate(self, db: sqlite3.Connection, price: Price) -> None:
         db.execute("UPDATE prices SET active=0 WHERE model=?", (price.model,))
-        if stored:
-            db.execute("UPDATE prices SET active=1 WHERE version=?", (price.version,))
-            return
 
         def text(rate: Decimal | None) -> str | None:
             return None if rate is None else str(rate)
@@ -467,7 +480,7 @@ class SQLiteLedger:
                 (model, unit),
             ).fetchone()
             if not price:
-                raise ValueError("No retail price configured for model")
+                raise NoPrice("No retail price configured for model")
             user = db.execute(
                 "SELECT billing,currency,balance FROM users WHERE id=?", (principal.user_id,)
             ).fetchone()

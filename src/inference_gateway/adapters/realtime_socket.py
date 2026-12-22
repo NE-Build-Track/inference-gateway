@@ -26,7 +26,9 @@ from inference_gateway.adapters.ledger_writer import LedgerWriter
 from inference_gateway.core.accounting import (
     BALANCE_CODE,
     BALANCE_MESSAGE,
+    NOT_FOR_SALE,
     BalanceTooLow,
+    NoPrice,
     Principal,
 )
 from inference_gateway.core.backend import BackendError, BackendUnavailable
@@ -143,8 +145,8 @@ async def serve_realtime(
                     )
                 except BalanceTooLow as exc:
                     raise Refused(str(exc), 429, code=BALANCE_CODE) from None
-                except ValueError:
-                    raise Refused("Model has no configured retail price", 400) from None
+                except NoPrice:
+                    raise Refused(NOT_FOR_SALE, 400) from None
 
             async def funded(seconds: int) -> bool:
                 assert ledger and writer

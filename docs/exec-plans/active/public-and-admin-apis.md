@@ -155,7 +155,7 @@ port stays SDK-only. Customers need a page to pay on, which is a separate projec
       that nothing ran. The log names the cause.
 - [x] Add balances, top-ups and holds to the ledger, with a migration, and to the command line.
 - [x] Check the balance on validated, native and realtime routes.
-- [ ] Make the database the source of prices.
+- [x] Make the database the source of prices.
 - [ ] Add the admin API and its audit log, then move the seven reports.
 - [ ] Serve the private port from the same process, including Builder Core's app. Stop it before the engine.
 - [ ] Update the accounting, catalog, compatibility and operations documents, and the Compose files.

@@ -32,17 +32,20 @@ A `validated` model also takes the [translation settings](extended-generation.md
 
 Write rates as strings, so that no digit is lost.
 
-**To change a price**, change the rate, give it a new `version` and restart. The gateway keeps every version in the
-accounting database, and a request keeps the price it started with. Using a version again with another rate stops
-the gateway from starting. Going back to an earlier version with its own rate works.
+**The file sets only a model's first price.** After that the accounting database decides, so change a price with
+`gateway prices set` and a new `version`. A restart keeps the database's price. If the file says something else, the
+log line `catalog_price_ignored` names the model. The database keeps every version, and a request keeps the price it
+started with.
+
+To stop selling a model, use `gateway prices retire VERSION`. A restart doesn't bring its price back.
 
 ## Rules
 
-- With customer billing on (`GATEWAY_ACCOUNTING_DB`), every model needs a price, here or from `gateway prices set`.
-  Without one the gateway doesn't start. With billing off, prices aren't used.
+- With customer billing on (`GATEWAY_ACCOUNTING_DB`), a model without a price isn't for sale: it isn't listed, requests
+  for it get a 400, and `model_not_for_sale` in the log names it at startup. With billing off, prices aren't used.
 - The file replaces `GATEWAY_MODEL_ROUTES`: setting both is an error. `GATEWAY_MODEL_NAME` and `GATEWAY_CHAT_APP` are
   ignored.
-- `gateway prices set` refuses a model that the file prices.
+- A new model can't use a price version that another model has used. The gateway doesn't start.
 - Any mistake stops the gateway from starting. The message names the model and the setting, except for a repeated
   model and app pair or one model with two modes, which give a general configuration error.
 - It holds no secrets, so it can be kept in version control. Keys and payment settings stay in the environment.

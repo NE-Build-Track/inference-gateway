@@ -191,7 +191,7 @@ def test_users_from_before_balances_stay_unlimited(tmp_path):
     assert ledger.balance(ledger.create_user("New"))["billing"] == "prepaid"
     # The stored price is the one a catalog without `hold` gives, so an upgrade still starts.
     price = CatalogPrice(version="v1", input_per_million=1, output_per_million=2).of("fake-model")
-    ledger.use_prices([price])
+    assert ledger.seed_prices([price]) == ()
     assert "hold" in BALANCES
 
 

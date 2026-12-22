@@ -54,8 +54,9 @@ financial arithmetic. Anthropic cost amounts are decimal strings in USD cents.
 A [realtime session](../product-specs/realtime.md#what-it-costs) is charged by time instead: `seconds * per_minute / 60`,
 rounded the same way. A price is by tokens or by the minute, never both, and serves only its own kind of model.
 
-Prices come from the [catalog file](../product-specs/catalog.md) at startup, or from `gateway prices set`. Either way a
-version is one price for good.
+The database holds the prices. The [catalog file](../product-specs/catalog.md) gives a model its first price, and
+`gateway prices set` or the admin API changes it. `gateway prices retire VERSION` stops selling a model: it isn't
+listed, and new requests for it get a 400. A version is one price for good.
 
 Verified usage is billable even if the client disconnects. Usage is persisted before the
 Livepeer adapter awaits completion/reporting, so cancellation during those awaits does

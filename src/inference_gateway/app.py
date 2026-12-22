@@ -46,9 +46,14 @@ from inference_gateway.adapters.schemas import AnthropicRequest, OpenAIRequest
 from inference_gateway.adapters.translate import anthropic_request, openai_request
 from inference_gateway.backends.accounting import FakeAccounting, UnavailableAccounting
 from inference_gateway.backends.livepeer import LivepeerBackend
-from inference_gateway.catalog import CatalogError
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
-from inference_gateway.core.accounting import BALANCE_CODE, AccountingSource, BalanceTooLow
+from inference_gateway.core.accounting import (
+    BALANCE_CODE,
+    NOT_FOR_SALE,
+    AccountingSource,
+    BalanceTooLow,
+    NoPrice,
+)
 from inference_gateway.core.backend import Backend, BackendError
 from inference_gateway.core.models import Event
 from inference_gateway.core.native import NativeBackend
@@ -226,14 +231,14 @@ def create_app(
     async def resources(app: FastAPI) -> AsyncIterator[None]:
         nonlocal service, ready, source, catalog, native, realtime, routes
         if ledger:
-            ledger.use_prices(config.catalog_prices)
+            for model in ledger.seed_prices(config.catalog_prices):
+                logger.warning(
+                    json.dumps({"event": "catalog_price_ignored", "model": model})
+                )  # The database decides once a model has had a price.
             priced = {(p["model"], p["unit"]) for p in ledger.prices() if p["active"]}
             for route in config.catalog_routes:
                 if (route.name, "minute" if route.mode == "realtime" else "token") not in priced:
-                    raise CatalogError(
-                        f"GATEWAY_CATALOG_FILE gives model {route.name!r} no price, and customers "
-                        "are billed (GATEWAY_ACCOUNTING_DB)"
-                    )
+                    logger.warning(json.dumps({"event": "model_not_for_sale", "model": route.name}))
             ledger.recover()
 
         @asynccontextmanager
@@ -398,6 +403,8 @@ def create_app(
                 command, streaming = anthropic_request(anthropic_body), anthropic_body.stream
         except BalanceTooLow as exc:
             return broke(protocol, exc, request_id, native_only)
+        except NoPrice:
+            return failure(protocol, NOT_FOR_SALE, 400, request_id)
         except RefusedRequest as refused:
             return failure(protocol, str(refused), 400, request_id)
         except (ValueError, ValidationError, KeyError, TypeError, RecursionError):
@@ -413,8 +420,8 @@ def create_app(
                 await begin(command.model, protocol)
             except BalanceTooLow as exc:
                 return broke(protocol, exc, request_id)
-            except ValueError:
-                return failure(protocol, "Model has no configured retail price", 400, request_id)
+            except NoPrice:
+                return failure(protocol, NOT_FOR_SALE, 400, request_id)
         identity = ResponseIdentity(
             ("resp_" if responses_api else "chatcmpl_" if protocol == "openai" else "msg_")
             + uuid4().hex,

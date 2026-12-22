@@ -125,6 +125,8 @@ Before upgrading:
 - **Balances.** Existing users stay `unlimited` and notice nothing. New users are `prepaid`, so a script that creates
   users must also [add credit](design-docs/accounting.md#prepaid-balances), or pass `--unlimited`. The accounting
   database moves to schema version 6, which earlier gateways refuse, so the only way back is a backup.
+- **Prices.** The catalog file now sets only a model's first price. Change later prices with `gateway prices set`:
+  editing the file no longer does, and logs `catalog_price_ignored`.
 - **Databases.** The engine migrates its database at startup. Back up the engine and accounting
   databases first. Builder Core `v0.4.0` moves the engine's to revision 0027: stop every older gateway
   process before the new one starts, and once retention has purged anything the engine refuses to go back,

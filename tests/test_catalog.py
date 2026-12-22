@@ -136,39 +136,44 @@ def active(ledger):
     return {p["model"]: p["version"] for p in ledger.prices() if p["active"]}
 
 
-async def test_a_start_stores_prices_once_and_a_new_version_replaces_one(tmp_path):
+async def test_the_file_gives_a_first_price_and_the_database_decides_after(tmp_path, caplog):
     ledger = await start(tmp_path, CHAT, VOICE)
     await start(tmp_path, CHAT, VOICE)
     assert active(ledger) == {"qwen": "qwen-1", "voice": "voice-1"} and len(ledger.prices()) == 2
-    dearer = changed(VOICE, price={"version": "voice-2", "per_minute": "0.10"})
-    await start(tmp_path, CHAT, dearer)
-    assert active(ledger)["voice"] == "voice-2"
-    await start(tmp_path, CHAT, VOICE)  # An old version can be used again.
-    assert active(ledger)["voice"] == "voice-1" and len(ledger.prices()) == 3
+    assert "catalog_price_ignored" not in caplog.text
+    ledger.set_price(Price.by_minute("voice-2", "voice", "usd", Decimal("0.10")))
+    await start(tmp_path, CHAT, VOICE)
+    assert active(ledger) == {"qwen": "qwen-1", "voice": "voice-2"} and len(ledger.prices()) == 3
+    assert '"event": "catalog_price_ignored", "model": "voice"' in caplog.text
+    ledger.retire_price("qwen-1")
+    await start(tmp_path, CHAT, VOICE)  # A restart doesn't put a retired model back on sale.
+    assert active(ledger) == {"voice": "voice-2"}
+    assert '"event": "model_not_for_sale", "model": "qwen"' in caplog.text
+    with pytest.raises(ValueError):
+        ledger.retire_price("missing")
 
 
 async def test_a_version_never_changes_its_price(tmp_path):
-    ledger = await start(tmp_path, CHAT, VOICE)
-    cheaper = changed(VOICE, price={"version": "voice-1", "per_minute": "0.01"})
-    newer = changed(CHAT, price={**CHAT["price"], "version": "qwen-2"})
-    with pytest.raises(ValueError, match="'voice-1' of 'voice' was already used"):
-        await start(tmp_path, newer, cheaper)
-    assert active(ledger) == {"qwen": "qwen-1", "voice": "voice-1"}  # Not even the other model's.
+    ledger = await start(tmp_path, CHAT)
+    taken = changed(VOICE, price={"version": "qwen-1", "per_minute": "0.01"})
+    first = changed(CHAT, name="new", app="new", price={**CHAT["price"], "version": "new-1"})
+    with pytest.raises(ValueError, match="'qwen-1' of 'voice' was already used"):
+        await start(tmp_path, first, taken)
+    assert active(ledger) == {"qwen": "qwen-1"}  # Not even the other model's.
     with sqlite3.connect(ledger.path) as db, pytest.raises(sqlite3.IntegrityError):
-        db.execute("UPDATE prices SET per_minute='0.01' WHERE version='voice-1'")
+        db.execute("UPDATE prices SET input_rate='0.01' WHERE version='qwen-1'")
 
 
-async def test_with_billing_on_every_model_needs_a_price_of_its_own_kind(tmp_path):
+async def test_a_model_without_a_price_of_its_own_kind_is_reported_not_fatal(tmp_path, caplog):
     unpriced = {k: v for k, v in VOICE.items() if k != "price"}
-    with pytest.raises(CatalogError, match="gives model 'voice' no price"):
-        await start(tmp_path, CHAT, unpriced)
-    ledger = SQLiteLedger(str(tmp_path / "gateway.db"))
+    ledger = await start(tmp_path, CHAT, unpriced)
     ledger.set_price(Price("cli-1", "voice", "usd", Decimal(1), Decimal(1)))
-    with pytest.raises(CatalogError, match="'voice'"):
-        await start(tmp_path, CHAT, unpriced)
-    ledger.set_price(Price.by_minute("cli-2", "voice", "usd", Decimal(1)))
     await start(tmp_path, CHAT, unpriced)
-    load_catalog(write(tmp_path, unpriced))  # Without billing nothing asks for one.
+    assert caplog.text.count('"event": "model_not_for_sale", "model": "voice"') == 2
+    ledger.set_price(Price.by_minute("cli-2", "voice", "usd", Decimal(1)))
+    caplog.clear()
+    await start(tmp_path, CHAT, unpriced)
+    assert "model_not_for_sale" not in caplog.text
 
 
 def cli(tmp_path, *arguments, **env):
@@ -181,7 +186,7 @@ def cli(tmp_path, *arguments, **env):
     )
 
 
-def test_the_cli_sets_minute_prices_but_not_the_files(tmp_path):
+def test_the_cli_sets_and_retires_prices(tmp_path):
     common = ("prices", "set", "--model", "voice", "--version", "v1")
     assert cli(tmp_path, *common, "--per-minute", "0.08").returncode == 0
     (price,) = json.loads(cli(tmp_path, "prices", "list").stdout)
@@ -189,9 +194,9 @@ def test_the_cli_sets_minute_prices_but_not_the_files(tmp_path):
     assert "or --per-minute" in cli(tmp_path, *common).stderr
     both = cli(tmp_path, *common, "--per-minute", "1", "--input-per-million", "1")
     assert "replaces" in both.stderr
-    path = write(tmp_path, VOICE)
-    refused = cli(tmp_path, *common, "--per-minute", "1", GATEWAY_CATALOG_FILE=path)
-    assert refused.returncode == 2 and "prices this model" in refused.stderr
+    assert cli(tmp_path, "prices", "retire", "v1").returncode == 0
+    (price,) = json.loads(cli(tmp_path, "prices", "list").stdout)
+    assert price["active"] == 0
 
 
 def test_a_minute_price_charges_time_and_never_tokens():
