@@ -183,7 +183,11 @@ def test_users_from_before_balances_stay_unlimited(tmp_path):
     with sqlite3.connect(path) as db:
         db.executescript(SCHEMA)
         db.execute("INSERT INTO users(id,name) VALUES ('usr_old','Old')")
-        db.execute("INSERT INTO prices VALUES ('v1','fake-model','usd','1','2',1)")
+        db.execute(
+            "INSERT INTO prices(version,model,currency,input_rate,output_rate) "
+            "VALUES ('v1','fake-model','usd','1','2')"
+        )
+        db.execute("PRAGMA user_version=5")
     ledger = SQLiteLedger(path)
     key = ledger.create_key("usr_old", "k", frozenset({"inference"}))[1]
     ledger.begin("r", ledger.authenticate(key), "fake-model", "fake", "openai")

@@ -195,7 +195,7 @@ with the engine's real allotment, failover and failure classification over its t
 Batteries and the runner transport. On 15 and 16 December the `work`
 role ran against a payment clearinghouse on Railway: the first start allotted, and one paid job reached
 `applied`. With Batteries, the first start that allots and paid jobs on both route modes passed on 17 December.
-The migration of a deployment that holds a shared allocation is unverified. See the [plan](exec-plans/active/engine-recovery-repin.md).
+See the [plan](exec-plans/active/engine-recovery-repin.md).
 
 On 17 December Builder Core published its M4 final release, `v0.3.0` (tag at `55cbce8`), and the
 gateway repinned to it from the `0.3.0rc3` candidate. `make check` passes on the new lockfile;
@@ -203,6 +203,10 @@ no paid run has happened on the final yet.
 
 On 19 December the gateway repinned to Builder Core `v0.4.0` (tag at `898d4c6`), costs by payment id. One test
 fixture changed; `make check` passes. No paid run has happened on it.
+
+On 22 December the gateway moved to the candidate for Builder Core `v0.4.3` (`1b26324`), and every database starts
+empty. `make check` passes, and [every paid suite](../live-runner/tests/one-schema-2026-12-22.md) gave the results of
+20 December.
 
 On 20 December the local orchestrator project started on node v1.0.13 (`7fafb26`) for the first time,
 offchain, with a CPU stand-in for vLLM at its fixed address. Before, the node refused the rendered

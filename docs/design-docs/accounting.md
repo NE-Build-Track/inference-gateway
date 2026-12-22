@@ -5,7 +5,7 @@ The gateway supports multiple users and API keys in one process. Set
 accounting. Compose defaults to `/data/gateway.db`. The CLI and HTTP server use the same
 file. The CLI is the administrative boundary; no public key-creation endpoint exists.
 
-## Identity and migration
+## Identity
 
 A user can own several keys. Each key has a stable ID, name, SHA-256 hash, permissions,
 creation time, optional expiry, and revocation flag. Secrets contain 256 random bits and
@@ -24,8 +24,7 @@ Historical records retain their original user and key IDs.
 
 Registry mode rejects anonymous requests and cannot be combined with `GATEWAY_API_KEY`.
 When `GATEWAY_ACCOUNTING_DB` is absent, the original shared-key/anonymous development
-mode remains available, without reporting endpoints. Existing anonymous history is not
-retroactively assigned to users. Existing Builder Core jobs and payment state are retained.
+mode remains available, without reporting endpoints.
 The one upstream payment allocation, held by the gateway's single engine actor, is independent of gateway user identities.
 
 ## Retail is independent of wholesale
@@ -129,7 +128,8 @@ still isn't charged.
 
 Request records separate generation outcome, measured usage, retail billing and wholesale
 status. They do not store prompts, generated content, tool arguments or raw backend errors.
-The gateway database uses WAL, foreign keys, migrations and short transactions. One process
+The gateway database uses WAL, foreign keys and short transactions. It starts empty at
+schema 5 and takes each later step, as a database made at schema 5 does. Any other is refused and left as it is. One process
 holds a file lock for its lifetime; a second server fails instead of recovering active work.
 CLI operations remain available while the server runs.
 

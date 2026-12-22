@@ -6,13 +6,13 @@ import hashlib
 import json
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from decimal import Decimal
 
 import httpx
 import pytest
 
-from inference_gateway.adapters.ledger import SCHEMA, SQLiteLedger
+from inference_gateway.adapters.ledger import SCHEMA, SCHEMA_VERSION, SQLiteLedger
 from inference_gateway.app import create_app
 from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Price
@@ -102,27 +102,79 @@ async def pages(c, path, params):
         page = body["next_page"]
 
 
-def test_version_3_ledger_gains_report_indexes_and_keeps_its_data(tmp_path):
+def test_a_new_ledger_has_the_whole_schema_and_opens_again_with_its_data(tmp_path):
     path = str(tmp_path / "retail.db")
-    with sqlite3.connect(path) as db:
-        db.executescript(SCHEMA)
-        db.executescript(
-            "ALTER TABLE requests ADD COLUMN wholesale_usage TEXT NOT NULL DEFAULT '{}';"
-            "ALTER TABLE requests ADD COLUMN wholesale_usage_source TEXT;"
-            "ALTER TABLE prices ADD COLUMN cached_rate TEXT;"
-            "ALTER TABLE requests ADD COLUMN cached_input_tokens INTEGER;"
-            "INSERT INTO users(id,name) VALUES ('user_alice','Alice'); PRAGMA user_version=3;"
-        )
-    ledger, uid = SQLiteLedger(path), "user_alice"
-    SQLiteLedger(path)
-    with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+    uid = SQLiteLedger(path).create_user("Alice")
+    assert [u["id"] for u in SQLiteLedger(path).users()] == [uid]
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
-        assert {"entry_lookup", "report_window"} <= names
-        db.execute("PRAGMA user_version=7")
-    assert [u["id"] for u in ledger.users()] == [uid]
-    with pytest.raises(ValueError, match="Unsupported accounting schema version"):
+    assert {"entry_lookup", "report_window"} <= names
+
+
+def test_a_version_5_ledger_takes_the_later_steps_and_keeps_its_data(tmp_path):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript(SCHEMA)
+        db.executescript("""
+            INSERT INTO users(id,name) VALUES ('usr_alice','Alice');
+            INSERT INTO api_keys(id,user_id,name,digest,scopes,created)
+              VALUES ('key_1','usr_alice','laptop','digest','["inference"]',1);
+            INSERT INTO prices(version,model,currency,input_rate,output_rate)
+              VALUES ('v1','m','usd','1','2');
+            INSERT INTO requests(id,user_id,key_id,model,backend,protocol,created,updated,
+              price_version,outcome,billing_status,input_tokens,output_tokens)
+              VALUES ('req_1','usr_alice','key_1','m','b','openai',1,2,
+              'v1','succeeded','charged',3,4);
+            INSERT INTO entries VALUES ('charge_req_1','req_1','charge','0.000011','usd','usage',2);
+            PRAGMA user_version=5;""")
+    ledger = SQLiteLedger(path)
+    SQLiteLedger(path)  # Opening it again takes no step twice.
+    # A user from before balances owes nothing and is never refused.
+    assert ledger.balance("usr_alice") == {
+        "billing": "unlimited",
+        "currency": "usd",
+        "balance": "0",
+        "held": "0",
+        "available": "0",
+    }
+    ledger.credit("usr_alice", Decimal("5"), "top-up", "op-1")
+    assert Decimal(ledger.balance("usr_alice")["balance"]) == 5
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert db.execute("SELECT amount FROM entries").fetchall() == [("0.000011",)]
+        row = db.execute("SELECT outcome,input_tokens,prepaid,hold FROM requests").fetchone()
+    assert row == ("succeeded", 3, 0, None)
+
+
+@pytest.mark.parametrize("version", [1, 4, SCHEMA_VERSION + 1])
+def test_a_ledger_another_release_made_is_refused_and_left_as_it_is(tmp_path, version):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE users(id TEXT PRIMARY KEY)")
+        db.execute("INSERT INTO users VALUES ('user_alice')")
+        db.execute(f"PRAGMA user_version={version}")
+    with pytest.raises(ValueError, match=f"schema version {version}: another release made this"):
         SQLiteLedger(path)
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == version
+        assert db.execute("SELECT id FROM users").fetchall() == [("user_alice",)]
+        tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+    assert tables == ["users"]
+
+
+@pytest.mark.parametrize(
+    "column",
+    ["model", "currency", "input_rate", "output_rate", "cached_rate", "unit", "per_minute", "hold"],
+)
+def test_no_part_of_a_price_version_can_be_changed(book, column):
+    ledger, _ = book
+    with closing(sqlite3.connect(ledger.path)) as db, db:
+        with pytest.raises(sqlite3.IntegrityError, match="Price versions are immutable"):
+            db.execute(f"UPDATE prices SET {column}='9'")
+        db.execute("UPDATE prices SET active=0")
 
 
 def test_report_reads_search_indexes_instead_of_scanning(book, monkeypatch):
