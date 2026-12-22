@@ -220,22 +220,3 @@ it a restored engine database can't be used to pay. The gateway is single-proces
 database with another instance. Only the orchestrator deployment requires a GPU. Compose
 validation does not establish GPU inference or on-chain readiness; those require operator
 hardware/credentials and a separate acceptance run.
-
-## Moving a deployment from the shared allocation
-
-Before Builder Core `releases/m4` of December 2026, `first-run.sh` created one allocation and its key
-and wrote them to `.env` as `LPB_SHARED_PAYMENT_KEY` and `LPB_SHARED_ALLOCATION_ID`. Builder Core no
-longer reads either (its D82), and the gateway doesn't start until its actor can be allotted. These
-steps have not been run against a deployment.
-
-1. In `.env`, remove `LPB_ALLOCATION_MODE`, `LPB_SHARED_PAYMENT_KEY`, `LPB_SHARED_ALLOCATION_ID` and
-   `GATEWAY_APPLICATION_ID`.
-2. Set `GATEWAY_TENANT_ID` to the grant's id. The earlier script recorded it as `GATEWAY_GRANT_ID`.
-3. Set `GATEWAY_ALLOTMENT_USD`. The earlier script gave the whole grant to the shared allocation, so
-   the grant holds nothing unallocated until that allocation is revoked at Batteries, which returns
-   its unspent funds to the grant, or the grant is topped up.
-4. Start the gateway. It allots a new allocation for its actor. Keep the engine database volume:
-   it holds the new payment key, encrypted with `LPB_SECRET_KEY`.
-
-Attempts paid before the move still name the shared allocation in the engine's records.
-

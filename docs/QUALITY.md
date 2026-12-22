@@ -195,7 +195,7 @@ with the engine's real allotment, failover and failure classification over its t
 Batteries and the runner transport. On 15 and 16 December the `work`
 role ran against a payment clearinghouse on Railway: the first start allotted, and one paid job reached
 `applied`. With Batteries, the first start that allots and paid jobs on both route modes passed on 17 December.
-The migration of a deployment that holds a shared allocation is unverified. See the [plan](exec-plans/active/engine-recovery-repin.md).
+See the [plan](exec-plans/active/engine-recovery-repin.md).
 
 On 17 December Builder Core published its M4 final release, `v0.3.0` (tag at `55cbce8`), and the
 gateway repinned to it from the `0.3.0rc3` candidate. `make check` passes on the new lockfile;
