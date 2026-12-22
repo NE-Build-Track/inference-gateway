@@ -558,7 +558,8 @@ class SQLiteLedger:
         backend: str,
         protocol: str,
         unit: Unit = "token",
-    ) -> None:
+    ) -> bool:
+        """Admits a request, or raises. True: it holds part of a prepaid balance."""
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             price = db.execute(
@@ -571,14 +572,17 @@ class SQLiteLedger:
                 "SELECT billing,currency,balance FROM users WHERE id=?", (principal.user_id,)
             ).fetchone()
             prepaid, hold = user["billing"] == "prepaid", Decimal(0)
-            if prepaid and (hold := _price(price).set_aside()):
+            if prepaid and not _price(price).free:
                 # One transaction checks and holds, so simultaneous requests can't share money.
                 if price["currency"] != user["currency"]:
                     raise BalanceTooLow(
                         f"This model is priced in {price['currency']}, "
                         f"and your balance is in {user['currency']}."
                     )
-                if Decimal(user["balance"]) - self._held(db, principal.user_id) < hold:
+                hold = _price(price).set_aside()
+                available = Decimal(user["balance"]) - self._held(db, principal.user_id)
+                # A price may hold nothing, but it still needs a balance to charge.
+                if available <= 0 or available < hold:
                     raise BalanceTooLow
             now = time.time()
             db.execute(
@@ -599,6 +603,7 @@ class SQLiteLedger:
                     plain(hold) if hold else None,
                 ),
             )
+            return bool(hold)
 
     def record_usage(self, request_id: str, usage: Finished) -> None:
         with self.connection() as db:
