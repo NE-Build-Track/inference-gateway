@@ -19,6 +19,7 @@ from livepeer_builder import (
     OperationExists,
     ProviderUnavailable,
 )
+from starlette.types import ASGIApp
 
 from inference_gateway.backends.discovery import (
     declared_endpoints,
@@ -60,6 +61,8 @@ class LivepeerBackend:
     ) -> None:
         self.native_backend = native_backend
         self.realtime_backend = realtime_backend
+        # Builds Builder Core's own API over this engine, for the private port.
+        self.operator_api: Callable[[], ASGIApp] | None = None
         self._usage_recorder = usage_recorder
         self._job_recorder = job_recorder
         streaming = engine.jobs.streaming

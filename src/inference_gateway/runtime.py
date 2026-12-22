@@ -5,6 +5,7 @@ import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from functools import partial
 from typing import Literal, cast
 
 import anyio
@@ -22,8 +23,10 @@ from livepeer_builder import (
     JobStreamApi,
     Money,
 )
+from livepeer_builder.api import EngineApi
 
 from inference_gateway.adapters.alterations import Alterations
+from inference_gateway.backends.builder_api import builder_api
 from inference_gateway.backends.discovery import (
     FilteredDiscovery,
     ModelSelection,
@@ -318,6 +321,8 @@ async def livepeer_backend(
             realtime_backend=LivepeerRealtimeBackend(engine, settings),
         )
         await engine.start()
+        # `build_engine` makes a whole engine; the backend needs only an actor's part of it.
+        backend.operator_api = partial(builder_api, cast(EngineApi, engine))
         yield backend
     finally:
         with anyio.CancelScope(shield=True):

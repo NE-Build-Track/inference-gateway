@@ -52,6 +52,35 @@ The two Anthropic-shaped reports are here too, at `/v1/organizations/usage_repor
 - **Errors** are `{"error": {"type", "message"}}`: 400 for a bad request, 404 for something that doesn't exist, 409
   for an ID already used. A message never repeats the value that was sent.
 
+## Builder Core's API
+
+With the Livepeer backend, the port also serves the API of the embedded [Builder Core](../design-docs/livepeer.md)
+under `/builder`: its jobs, runners, network costs, sessions, keys, tenants, allocations and wallet. For example,
+`GET /builder/v1/costs/summary`. Its own documentation describes each endpoint.
+
+It has its own keys, separate from the gateway's: each API refuses the other's. Create the first one while the gateway
+runs. The command prints it once, and works only until an admin key exists:
+
+```sh
+docker compose exec gateway lpb bootstrap-admin
+```
+
+A request's `job_id` from `/admin/requests` is the ID to use in `/builder/v1/jobs/{job_id}`.
+
+These stay closed, and answer 404 or 405:
+
+| Closed | Why |
+| --- | --- |
+| Starting a job or session, and calling a session's app | It would spend money that no customer is charged for |
+| `POST /v1/jobs/{job_id}/usage` | The gateway reports usage itself |
+| `GET /v1/jobs/{job_id}/result` | It returns what a model answered |
+| Health, schema and documentation pages | They answer without a key |
+
+Take care with the allocation of the gateway's own actor, which `GATEWAY_ACTOR_ID` names (`shared-application` by
+default). Every customer's request is paid from it, so disabling or revoking it stops them all.
+
+These calls aren't in the gateway's change log. Builder Core writes its own log lines for them.
+
 ## The change log
 
 Every change made through this API or the `gateway` command is recorded in the same transaction as the change. A

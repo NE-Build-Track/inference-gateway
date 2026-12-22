@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp
 
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.reports import PRIVATE_REPORTS, attach_reports
@@ -70,7 +71,9 @@ def _error(status: int, message: str) -> JSONResponse:
     )
 
 
-def create_admin_app(ledger: SQLiteLedger) -> FastAPI:
+def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> FastAPI:
+    """`builder` is the engine's own API. It checks its own keys, not the gateway's."""
+
     def operator(request: Request, response: Response) -> Principal:
         key = request.headers.get("x-api-key") or request.headers.get(
             "authorization", ""
@@ -233,6 +236,8 @@ def create_admin_app(ledger: SQLiteLedger) -> FastAPI:
         return {"data": ledger.changes(limit, before)}
 
     attach_reports(app, ledger, PRIVATE_REPORTS)
+    if builder is not None:
+        app.mount("/builder", builder)
     return app
 
 

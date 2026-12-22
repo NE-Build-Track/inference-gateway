@@ -38,9 +38,9 @@ an admin UI. It also adds prepaid balances, and lists the SDK endpoints to add n
 - The public app never mounts or imports the admin routes. A private path on the public port is a 404.
 - The admin UI's server holds both keys. They never reach a browser.
 - `/builder` serves an allow-list of Builder Core's routes, so a route added by an upgrade stays closed until
-  someone opens it. Left out: `POST /v1/jobs`, `POST /v1/sessions`, `/v1/sessions/{id}/app/...` and
-  `POST /v1/jobs/{id}/usage`. The first three run work that no customer pays for. The gateway makes the fourth
-  call itself.
+  someone opens it. Left out: `POST /v1/jobs`, `POST /v1/sessions`, `/v1/sessions/{id}/app/...`,
+  `POST /v1/jobs/{id}/usage` and `GET /v1/jobs/{id}/result`. The first three run work that no customer pays for. The
+  gateway makes the fourth call itself. The fifth returns a model's answer.
 
 ## Release A: the admin API
 
@@ -158,16 +158,16 @@ port stays SDK-only. Customers need a page to pay on, which is a separate projec
 - [x] Make the database the source of prices.
 - [x] Add the admin API and its audit log, then move the seven reports.
 - [x] Serve the private port from the same process, and stop it before the engine.
-- [ ] Serve Builder Core's app on it.
-- [ ] Update the accounting, catalog, compatibility and operations documents, and the Compose files.
+- [x] Serve Builder Core's app on it.
+- [x] Update the accounting, catalog, compatibility and operations documents, and the Compose files.
 - [ ] Run the paid checks.
 
 ## Checked so far
 
 On 22 December 2026 a throwaway script ran the gateway and Builder Core 0.4.0's app over one test engine. Eight
 Builder Core read routes answered 200 with an admin key and 401 without one, and were 404 on the gateway. It opened no
-real ports and ran no paid job. Still to prove: Builder Core's app under `/builder`, two servers in one process with
-a clean shutdown, and creating its first admin key while the gateway runs.
+real ports and ran no paid job. The test suite now proves the rest with a fake runner: Builder Core's app under
+`/builder` on a real port, both servers stopping cleanly, and its first admin key created while the gateway runs.
 
 ## Known limit
 

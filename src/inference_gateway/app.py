@@ -15,6 +15,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
+from starlette.types import ASGIApp
 
 from inference_gateway.accounting import MeteredBackend, reconciliation_loop
 from inference_gateway.adapters import response_api
@@ -259,14 +260,15 @@ def create_app(
                         await worker
 
         @asynccontextmanager
-        async def private_port() -> AsyncIterator[None]:
+        async def private_port(
+            builder: Callable[[], ASGIApp] | None = None,
+        ) -> AsyncIterator[None]:
             """Opens after the resources it reads, and closes before them."""
             if ledger is None or config.admin_port is None:
                 yield
                 return
-            async with listening(
-                create_admin_app(ledger), config.admin_host, config.admin_port
-            ) as port:
+            admin = create_admin_app(ledger, builder() if builder else None)
+            async with listening(admin, config.admin_host, config.admin_port) as port:
                 app.state.admin_port = port
                 logger.info(json.dumps({"event": "admin_port_open", "port": port}))
                 yield
@@ -287,7 +289,7 @@ def create_app(
                 catalog = live.validated_models
                 routes = live.routes
                 try:
-                    async with accounting_worker(), private_port():
+                    async with accounting_worker(), private_port(live.operator_api):
                         yield
                 finally:
                     native = None
