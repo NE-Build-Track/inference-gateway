@@ -33,13 +33,12 @@ class MeteredBackend:
         self.writer = writer
 
     async def _record(self, request_id: str, usage: Finished) -> None:
-        """An impossible count leaves the request unresolved; the customer keeps the answer."""
+        """An impossible count leaves the request unresolved; the customer keeps the answer.
+
+        The backend that read the count has logged it.
+        """
         if believable(usage):
             await apply(self.writer, self.ledger.record_usage, request_id, usage)
-        else:
-            logging.getLogger("inference_gateway").warning(
-                "impossible_token_count request_id=%s", request_id
-            )
 
     async def stream(self, request: Generate) -> AsyncGenerator[Event, None]:
         outcome = "failed"

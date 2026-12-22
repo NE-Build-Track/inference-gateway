@@ -83,6 +83,9 @@ class Principal:
 Unit = Literal["token", "minute"]
 Billing = Literal["prepaid", "unlimited"]
 
+# How many seconds a session holds money for, beyond its time so far.
+SESSION_AHEAD = 60
+
 
 @dataclass(frozen=True)
 class Price:
@@ -115,7 +118,7 @@ class Price:
         """What a running request holds: a session's time so far and one more minute, or `hold`."""
         if self.free:
             return Decimal(0)
-        return self.hold if self.per_minute is None else self.charge_time(seconds + 60)
+        return self.hold if self.per_minute is None else self.charge_time(seconds + SESSION_AHEAD)
 
     @property
     def unit(self) -> Unit:

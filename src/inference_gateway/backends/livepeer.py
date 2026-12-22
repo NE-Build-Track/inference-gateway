@@ -203,6 +203,10 @@ class LivepeerBackend:
                         counted = believable(finish)
                         if self._usage_recorder and counted:
                             self._usage_recorder(operation_ref, finish)
+                        if not counted:
+                            self._logger.warning(
+                                "impossible_token_count request_id=%s", operation_ref
+                            )
                         await stream.complete()
                         try:
                             if counted:

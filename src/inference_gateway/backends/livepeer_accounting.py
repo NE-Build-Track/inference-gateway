@@ -8,6 +8,7 @@ from livepeer_builder import ActorApi, ActorContext, NotFound
 from inference_gateway.core.accounting import Observation, believable, plain
 from inference_gateway.core.models import Finished
 
+TOKENS = frozenset({"prompt_tokens", "completion_tokens", "cached_prompt_tokens"})
 # Margins around the gateway's admission time for finding a job with no saved ID: clock skew
 # before it, and dispatch delay after it, including a repeat after a refused payment.
 SEARCH_BEFORE = 60.0
@@ -50,7 +51,8 @@ class LivepeerAccounting:
                     return Observation("unknown")
             assert job is not None
             # Usage reporting is idempotent by read-before-write; the engine owns its write guard.
-            if usage and job.usage is None and job.state == "succeeded":
+            # A count saved before impossible ones were refused is not passed on.
+            if usage and believable(usage) and job.usage is None and job.state == "succeeded":
                 job = await self.engine.jobs.report_usage(
                     self.actor,
                     job.id,
@@ -61,6 +63,7 @@ class LivepeerAccounting:
                     },
                 )
             measured = None
+            quantities = dict(job.usage.quantities) if job.usage else {}
             if job.usage:
                 q = job.usage.quantities
                 if "prompt_tokens" in q and "completion_tokens" in q:
@@ -72,6 +75,7 @@ class LivepeerAccounting:
                     )
                     if not believable(measured):
                         measured = None
+                        quantities = {k: v for k, v in quantities.items() if k not in TOKENS}
             cost = await self.engine.costs.for_job(self.actor, job.id)
             amount = (
                 plain(cost.fees.fee_usd)
@@ -98,7 +102,7 @@ class LivepeerAccounting:
                 attempts,
                 "ticket_expected_value",
                 job.usage is not None,
-                dict(job.usage.quantities) if job.usage else {},
+                quantities,
                 job.usage.source if job.usage else None,
             )
         except NotFound:
