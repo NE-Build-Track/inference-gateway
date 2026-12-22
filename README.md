@@ -82,8 +82,8 @@ The [native contract](docs/product-specs/native-inference.md) describes configur
 limits. The [live-runner bundle](live-runner/README.md) supplies candidate manifests,
 pinned images and readiness checks. The [Qwen3.8 acceptance report](live-runner/tests/qwen38-followup-2026-10-27.md)
 records GPU tests on all three engines and four paid calls with reconciled wholesale costs.
-Chain finality and production admission remain pending. Builder Core is pinned to `v0.4.0` from
-PyPI, which brings the Python SDK; Node and Clearinghouse Batteries come from `livepeer/`.
+Chain finality and production admission remain pending. Builder Core is pinned to `v0.4.3`'s
+candidate (`1b26324`), which brings the Python SDK; Node and Clearinghouse Batteries come from `livepeer/`.
 
 ## Quick start
 
@@ -263,8 +263,8 @@ should follow [SECURITY.md](SECURITY.md). The project is licensed under [MIT](LI
 Related repository upgrades must preserve native transport. The
 [28 October compatibility review](docs/references/repository-compatibility-2026-10-28.md)
 found that native transport had to move into Core after M3 moved the paid call there. Core PR
-#55 did that and merged as `2134e29`. The gateway pins Builder Core `v0.4.0` from PyPI (tag `v0.4.0` at `898d4c6`, 19 December 2026), which includes it; Core takes the Python SDK from PyPI
-(`livepeer-gateway`), and the payment stack runs Builder Core `v0.4.0`'s dev-stack pins, set in Compose:
+#55 did that and merged as `2134e29`. The gateway pins Builder Core `v0.4.3`'s candidate (`1b26324`, 22 December 2026), which includes it; Core takes the Python SDK from PyPI
+(`livepeer-gateway`), and the payment stack runs Builder Core `v0.4.3`'s dev-stack pins, set in Compose:
 Clearinghouse Batteries at `3ce0471`, and the signer and discovery from livepeer/node `7fafb26` (v1.0.13). Discovery
 is that commit's `livepeer-discovery` (Core D63). The local orchestrator project builds the same Node commit. The
 [29 October repin evidence](live-runner/tests/m3-upstream-2026-10-29.md) records the tested
