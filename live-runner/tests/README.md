@@ -37,7 +37,8 @@ on four backends, offchain, and records what each backend does with audio and vi
 The [SDK run of 17 December](sdk-live-2026-12-17.md) passes the OpenAI, Anthropic and TypeSafe SDKs through paid
 pass-through and translated routes, and the [realtime run](realtime-live-2026-12-17.md) holds paid voice sessions.
 The [run of 20 December](sdk-live-2026-12-20.md) deploys the gateway from its README and passes every paid suite,
-with the accounting test in full on Gemma.
+with the accounting test in full on Gemma. The [run of 22 December](one-schema-2026-12-22.md) gives the same
+results on empty databases and Builder Core `1b26324`.
 
 
 ## Opt-in image acceptance

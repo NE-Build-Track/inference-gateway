@@ -287,15 +287,9 @@ def test_cache_pricing_and_currency_separation(book):
     assert row["currency"] == "eur" and row["cached_input_tokens"] == 80
 
 
-def test_single_server_lock_and_schema_upgrade(tmp_path):
-    from inference_gateway.adapters.ledger import SCHEMA
-
-    path = str(tmp_path / "v1.db")
-    with sqlite3.connect(path) as db:
-        db.executescript(SCHEMA)
+def test_single_server_lock(tmp_path):
+    path = str(tmp_path / "retail.db")
     ledger = SQLiteLedger(path)
-    with ledger.connection() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
     with ledger.server_lock():
         with pytest.raises(ValueError), SQLiteLedger(path).server_lock():
             pass

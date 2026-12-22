@@ -268,3 +268,13 @@ Edit the one field in the client's JSON text instead of writing the JSON again, 
 unknown fields can't change. Leave early disconnects uncharged and
 [documented](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged):
 the runner reports usage at the end. Revisit if reports show it costs enough to matter.
+
+## Every database starts empty
+
+On 22 December 2026 Builder Core made its schema one first migration, `0100`, for an empty database (its
+D90). The accounting database does the same: one script makes the whole schema, number 5, and the steps from
+schemas 1 to 4 are gone. A database with another number is refused and left as it is.
+
+Nothing is in production, so no record of an earlier release has to be read. A later schema change needs a
+number of its own and a step from 5 to it, tested on a database with data. Schema 6 added prepaid
+balances, and schema 7 the change log.

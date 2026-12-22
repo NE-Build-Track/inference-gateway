@@ -1,5 +1,8 @@
 """SQLite authority for identity and retail; dated wholesale projections only.
 
+A ledger starts empty at schema 5 and takes each later step, as one made at schema 5 or later does.
+One with any other schema number was made by another release: it is refused and not changed.
+
 Short synchronous transactions contain no network work. Each operation has its own
 connection so CLI and server may safely coexist. One server process owns recovery.
 """
@@ -46,7 +49,8 @@ CREATE TABLE api_keys(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user
  name TEXT NOT NULL, digest TEXT UNIQUE NOT NULL, scopes TEXT NOT NULL, created REAL NOT NULL,
  expires REAL, revoked INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE prices(version TEXT PRIMARY KEY, model TEXT NOT NULL, currency TEXT NOT NULL,
- input_rate TEXT NOT NULL, output_rate TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+ input_rate TEXT NOT NULL, output_rate TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+ cached_rate TEXT, unit TEXT NOT NULL DEFAULT 'token', per_minute TEXT);
 CREATE TABLE requests(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
  key_id TEXT NOT NULL REFERENCES api_keys(id), model TEXT NOT NULL, backend TEXT NOT NULL,
  protocol TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL,
@@ -56,27 +60,25 @@ CREATE TABLE requests(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user
  wholesale_currency TEXT, wholesale_basis TEXT, attempts TEXT NOT NULL DEFAULT '[]',
  reconciled REAL, next_reconcile REAL NOT NULL DEFAULT 0,
  reconcile_failures INTEGER NOT NULL DEFAULT 0,
- report_pending INTEGER NOT NULL DEFAULT 1);
+ report_pending INTEGER NOT NULL DEFAULT 1, wholesale_usage TEXT NOT NULL DEFAULT '{}',
+ wholesale_usage_source TEXT, cached_input_tokens INTEGER, seconds INTEGER);
 CREATE TABLE entries(id TEXT PRIMARY KEY, request_id TEXT NOT NULL REFERENCES requests(id),
  kind TEXT NOT NULL CHECK(kind IN ('charge','adjustment')), amount TEXT NOT NULL,
  currency TEXT NOT NULL, reason TEXT NOT NULL, created REAL NOT NULL);
 CREATE UNIQUE INDEX one_charge ON entries(request_id) WHERE kind='charge';
 CREATE INDEX report_requests ON requests(user_id,created,id);
 CREATE INDEX pending_requests ON requests(next_reconcile);
+-- A report reads one window of requests, then each request's entries. Without these, both reads
+-- scan whole tables: the charge index is partial, and an admin report cannot use user_id first.
+CREATE INDEX entry_lookup ON entries(request_id,created,id);
+CREATE INDEX report_window ON requests(created,id);
 CREATE TRIGGER immutable_entries_update BEFORE UPDATE ON entries BEGIN
  SELECT RAISE(ABORT,'Ledger entries are immutable'); END;
 CREATE TRIGGER immutable_entries_delete BEFORE DELETE ON entries BEGIN
  SELECT RAISE(ABORT,'Ledger entries are immutable'); END;
-CREATE TRIGGER immutable_price BEFORE UPDATE OF model,currency,input_rate,output_rate
- ON prices BEGIN
+CREATE TRIGGER immutable_price BEFORE UPDATE
+ OF model,currency,input_rate,output_rate,cached_rate,unit,per_minute ON prices BEGIN
  SELECT RAISE(ABORT,'Price versions are immutable'); END;
-PRAGMA user_version=1;
-"""
-# A report reads one window of requests, then each request's entries. Without these, both reads
-# scan whole tables: the charge index is partial, and an admin report cannot use user_id first.
-REPORT_INDEXES = """
-CREATE INDEX entry_lookup ON entries(request_id,created,id);
-CREATE INDEX report_window ON requests(created,id);
 """
 # Users who were there before balances keep working as they did: `unlimited`. A balance is kept
 # beside its records, and always equals the credits less the entries of prepaid requests.
@@ -107,6 +109,10 @@ CREATE TRIGGER immutable_audit_update BEFORE UPDATE ON audit BEGIN
 CREATE TRIGGER immutable_audit_delete BEFORE DELETE ON audit BEGIN
  SELECT RAISE(ABORT,'The change log is immutable'); END;
 """
+# SCHEMA is number 5. Each later number is one step, and an earlier database takes those it lacks.
+FIRST_VERSION = 5
+STEPS = {6: BALANCES, 7: AUDIT}
+SCHEMA_VERSION = max(STEPS)
 REPORT_FILTERS = frozenset({"key_id", "user_id", "model", "outcome"})
 REPORT_ROW_LIMIT = 10000
 
@@ -158,50 +164,21 @@ class SQLiteLedger:
             db.execute("PRAGMA journal_mode=WAL")
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version == 0:
-                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + "\nCOMMIT;")
-                version = 1
-            if version == 1:
-                db.executescript("""BEGIN IMMEDIATE;
-                    ALTER TABLE requests ADD COLUMN wholesale_usage TEXT NOT NULL DEFAULT '{}';
-                    ALTER TABLE requests ADD COLUMN wholesale_usage_source TEXT;
-                    PRAGMA user_version=2;
-                    COMMIT;""")
-                version = 2
-            if version == 2:
-                db.executescript("""BEGIN IMMEDIATE;
-                    ALTER TABLE prices ADD COLUMN cached_rate TEXT;
-                    ALTER TABLE requests ADD COLUMN cached_input_tokens INTEGER;
-                    CREATE TRIGGER immutable_cached_price BEFORE UPDATE OF cached_rate ON prices
-                      BEGIN SELECT RAISE(ABORT,'Price versions are immutable'); END;
-                    PRAGMA user_version=3;
-                    COMMIT;""")
-                version = 3
-            if version == 3:
-                db.executescript(
-                    "BEGIN IMMEDIATE;\n" + REPORT_INDEXES + "PRAGMA user_version=4;\nCOMMIT;"
+                self._step(db, FIRST_VERSION, SCHEMA)
+                version = FIRST_VERSION
+            elif not FIRST_VERSION <= version <= SCHEMA_VERSION:
+                raise ValueError(
+                    f"Unsupported accounting schema version {version}: another release made this "
+                    "database. Point GATEWAY_ACCOUNTING_DB at a new file"
                 )
-                version = 4
-            if version == 4:
-                db.executescript("""BEGIN IMMEDIATE;
-                    ALTER TABLE prices ADD COLUMN unit TEXT NOT NULL DEFAULT 'token';
-                    ALTER TABLE prices ADD COLUMN per_minute TEXT;
-                    ALTER TABLE requests ADD COLUMN seconds INTEGER;
-                    CREATE TRIGGER immutable_minute_price BEFORE UPDATE OF unit,per_minute ON prices
-                      BEGIN SELECT RAISE(ABORT,'Price versions are immutable'); END;
-                    PRAGMA user_version=5;
-                    COMMIT;""")
-                version = 5
-            if version == 5:
-                db.executescript(
-                    "BEGIN IMMEDIATE;\n" + BALANCES + "PRAGMA user_version=6;\nCOMMIT;"
-                )
-                version = 6
-            if version == 6:
-                db.executescript("BEGIN IMMEDIATE;\n" + AUDIT + "PRAGMA user_version=7;\nCOMMIT;")
-                version = 7
-            if version != 7:
-                raise ValueError("Unsupported accounting schema version")
+            for number in range(version + 1, SCHEMA_VERSION + 1):
+                self._step(db, number, STEPS[number])
         Path(path).chmod(0o600)
+
+    @staticmethod
+    def _step(db: sqlite3.Connection, number: int, script: str) -> None:
+        """The change and its number are one transaction, so a crash leaves neither."""
+        db.executescript(f"BEGIN IMMEDIATE;\n{script}\nPRAGMA user_version={number};\nCOMMIT;")
 
     @contextmanager
     def server_lock(self) -> Iterator[None]:
