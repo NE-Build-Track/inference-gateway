@@ -46,7 +46,8 @@ clients must not treat partial content as a completed response.
 
 The log line `livepeer_allowance_exhausted` means the gateway's own allocation is spent and needs funds. Customers get
 503, or 502 if an earlier attempt was paid. The line `impossible_token_count` names a request whose runner reported
-more than 10 million tokens: it was answered, but [not charged](design-docs/accounting.md#retail-is-independent-of-wholesale).
+more than 10 million tokens: it is [not charged](design-docs/accounting.md#retail-is-independent-of-wholesale).
+Reconciliation logs it too when it finds such a count in the engine, once for each request until the gateway restarts.
 
 Run `make check` to exercise SDK contracts, network streaming, fault handling, and
 architecture rules. `GET /healthz` proves process liveness only; it does not probe upstream availability. Livepeer mode has an engine-owned database that migrates on startup and must be retained.
