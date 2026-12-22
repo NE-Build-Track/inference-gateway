@@ -51,6 +51,7 @@ The runner is reserved before the socket opens, so a failure is an HTTP status w
 | --- | --- |
 | The runner's own, or 1000 | The runner hung up |
 | 1008 `session_expired` | The longest time is up |
+| 1011 `balance_unavailable` | The gateway couldn't check a prepaid balance before the time already held for ran out |
 | 1011 `session_lost` | The runner, or the network's payment for it, went away, or the runner took no message for 10 seconds |
 | 1012 | The gateway is stopping |
 

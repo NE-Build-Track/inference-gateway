@@ -107,6 +107,7 @@ amount corrects an earlier credit. Credits, like charges, are never edited.
 **While a request runs, it holds part of the balance**, because its cost isn't known until it ends. Without a hold, a
 hundred requests sent together could each see the same last few cents. The hold is $0.05, or the price's own `hold`.
 A request starts only if the balance, less every hold, covers its own. The check and the hold are one transaction.
+A price may hold 0: its requests then start while anything is left, however many run at once.
 
 - When usage is recorded, the real charge replaces the hold. A request that costs more than it held is still charged
   in full, so a balance can go below zero.
@@ -114,6 +115,8 @@ A request starts only if the balance, less every hold, covers its own. The check
 - After a crash, the next start releases every hold.
 - A realtime session holds its time so far plus one minute, and renews that every 30 seconds. When the balance can't
   cover it, the session ends, so up to a minute's money can be left over.
+  If the database can't answer, the check is repeated until the time already held for runs out, and then the session
+  ends. A session that holds nothing is never checked.
 - A model priced at zero needs no balance. A model priced in another currency than the user's is refused.
 - An adjustment to a prepaid request changes the balance too: a negative one gives money back.
 - Changing how a user is billed applies to later requests. A running one is settled as it started.
