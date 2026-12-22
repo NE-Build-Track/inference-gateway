@@ -6,8 +6,8 @@ serve the configured Livepeer model; an Anthropic interface does not imply that 
 [Native routes](../product-specs/native-inference.md), including System One, forward the original
 request instead. The rest of this page describes validated routes unless it says otherwise.
 
-Builder Core is pinned to `v0.4.3`'s candidate, commit `1b26324dbc87d380dcbf7c9678094533df27841f`
-(22 December 2026), until that release is on PyPI. Its database starts empty, at migration `0100`, and it
+Builder Core is pinned to `v0.4.3` from PyPI (`livepeer-builder==0.4.3`), the tag at
+`357f8fe0b68479e98bfd2e4c13a978acc1cf6177` (22 December 2026). Its database starts empty, at migration `0100`, and it
 refuses one an earlier release made (Core D90). It finds a job's charges by the payment's own id
 (Core ISS-49), and reads a job's cost 5 seconds after the job ends instead of every 30 seconds. It includes the native HTTP merge `2134e29`. A job that never reached a runner, such as one
 whose payment the signer refused, is dispatched again by a repeat of its request id (Core D57); both
