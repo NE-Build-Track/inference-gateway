@@ -5,7 +5,7 @@ from uuid import UUID
 
 from livepeer_builder import ActorApi, ActorContext, NotFound
 
-from inference_gateway.core.accounting import Observation, plain
+from inference_gateway.core.accounting import Observation, believable, plain
 from inference_gateway.core.models import Finished
 
 # Margins around the gateway's admission time for finding a job with no saved ID: clock skew
@@ -70,6 +70,8 @@ class LivepeerAccounting:
                         q["completion_tokens"],
                         q.get("cached_prompt_tokens", 0),
                     )
+                    if not believable(measured):
+                        measured = None
             cost = await self.engine.costs.for_job(self.actor, job.id)
             amount = (
                 plain(cost.fees.fee_usd)

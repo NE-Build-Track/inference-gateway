@@ -34,6 +34,7 @@ from inference_gateway.backends.openai_events import CompletionDecoder
 from inference_gateway.backends.recovery import job_error
 from inference_gateway.backends.sse import SSEDecoder
 from inference_gateway.config import LivepeerSettings, ModelRoute
+from inference_gateway.core.accounting import believable
 from inference_gateway.core.backend import (
     BackendConflict,
     BackendError,
@@ -196,22 +197,24 @@ class LivepeerBackend:
                         # A valid model terminal marker, not a client disconnect, ends delivery.
                         finish = next(e for e in output if isinstance(e, Finished))
                         # Persist measured usage before any cancellable settlement/reporting await.
-                        if self._usage_recorder:
+                        counted = believable(finish)
+                        if self._usage_recorder and counted:
                             self._usage_recorder(operation_ref, finish)
                         await stream.complete()
                         try:
-                            await asyncio.wait_for(
-                                self._engine.jobs.report_usage(
-                                    self._actor,
-                                    stream.job.id,
-                                    {
-                                        "prompt_tokens": finish.input_tokens,
-                                        "completion_tokens": finish.output_tokens,
-                                        "cached_prompt_tokens": finish.cached_input_tokens,
-                                    },
-                                ),
-                                timeout=5,
-                            )
+                            if counted:
+                                await asyncio.wait_for(
+                                    self._engine.jobs.report_usage(
+                                        self._actor,
+                                        stream.job.id,
+                                        {
+                                            "prompt_tokens": finish.input_tokens,
+                                            "completion_tokens": finish.output_tokens,
+                                            "cached_prompt_tokens": finish.cached_input_tokens,
+                                        },
+                                    ),
+                                    timeout=5,
+                                )
                         except Exception:
                             # Keep the paid reply if accounting reporting fails.
                             self._logger.warning(

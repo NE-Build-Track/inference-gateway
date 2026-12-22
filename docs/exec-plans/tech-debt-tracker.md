@@ -11,7 +11,6 @@ Repository maintainers own these entries. None is represented as implemented beh
 | Full protocol semantics | Expand the compatibility matrix and fixture coverage as client requirements appear |
 | Schema compatibility | Strict OpenAI tools and structured text validate locally, including non-recursive local references. Recursive/external references and other unsupported JSON Schema keywords remain rejected; Anthropic strict tools remain outside the contract. |
 | Realtime after phase 1 | [The plan](completed/realtime.md#phases) describes client secrets for browsers, transcription, prices by audio token, WebRTC and translation: issues [#32](https://github.com/NE-Build-Track/inference-gateway/issues/32) to [#36](https://github.com/NE-Build-Track/inference-gateway/issues/36). Start one when a customer and a runner need it |
-| Runner token counts have no upper limit | On text routes a runner's wrong count sets the charge, or is too large to save. Open: [#30](https://github.com/NE-Build-Track/inference-gateway/issues/30) |
 | MCP tools in UTF-16 or UTF-32 binary frames | They pass the realtime check that holds MCP tools back. Open: [#31](https://github.com/NE-Build-Track/inference-gateway/issues/31) |
 | A renewal the signer can't check ends a session | A signer that fails to read the chain answers `payer funds unavailable`, and Builder Core stops paying for good ([seen once](../../live-runner/tests/realtime-live-2026-12-17.md)). Raise it with Builder Core and the node |
 | Early disconnects aren't charged | A client that leaves a stream before the runner reports usage is charged nothing, while the network charges the operator ([contract](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged)). [Live](../../live-runner/tests/sdk-live-2026-12-17.md), open-pool's vLLM honors `continuous_usage_stats`, and a disconnect was then charged. Asking for it on every chat stream, and hiding it, would close the gap there; other runtimes may refuse the field |
@@ -78,7 +77,7 @@ and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open 
   [migration from the shared allocation](../../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation)
   is unverified.
 - The gateway has no command to top up, re-allot or revoke its actor's allocation. A spent
-  allowance answers 429 until the allocation is topped up at Batteries. After a
+  allowance answers 503 until the allocation is topped up at Batteries. After a
   lost engine database, an unchanged allotment should find the same allocation again
   [at Batteries](../OPERATIONS.md#the-engine-database-with-batteries): try that on a real Batteries, since
   only a fake provider has shown it. With a payment clearinghouse the gateway doesn't start until an

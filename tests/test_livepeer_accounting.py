@@ -122,6 +122,29 @@ async def test_usage_reporting_retries_do_not_repeat_generation():
         assert len(await engine.jobs.list_jobs(actor)) == 1
 
 
+async def test_reconciliation_does_not_bring_back_an_impossible_count():
+    from livepeer_builder import EngineSupply, JobRequest
+    from livepeer_builder.testing import ScriptedTransport, make_engine
+
+    actor = ActorContext(
+        actor_id="a",
+        tenant_id="default",
+        permissions=frozenset({"jobs.run", "jobs.read", "costs.read"}),
+    )
+    async with make_engine(
+        runners=[runner("chat", metadata=runner_metadata("test", CHAT))],
+        supply=EngineSupply(transport=ScriptedTransport(steps=[ScriptedTransport.ok()])),
+    ) as engine:
+        await allot(engine, "a")
+        request = JobRequest(app="chat", path="/", operation_ref="req_x")
+        job = (await engine.jobs.run(actor, request)).job
+        source = LivepeerAccounting(engine, actor)
+        await engine.jobs.report_usage(
+            actor, job.id, {"prompt_tokens": 10_000_001, "completion_tokens": 2}
+        )
+        assert (await source.observe("req_x", str(job.id), None, time.time())).usage is None
+
+
 async def test_a_repeat_after_a_refused_payment_is_the_job_accounting_finds():
     """A job the signer refused never reached a runner, so the engine dispatches a repeat of its
     request id as a new job (builder-core D57). Both carry the id; accounting reads the newer

@@ -10,7 +10,7 @@ import anyio
 
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
-from inference_gateway.core.accounting import AccountingSource, Ledger
+from inference_gateway.core.accounting import AccountingSource, Ledger, believable
 from inference_gateway.core.backend import Backend, BackendError
 from inference_gateway.core.models import Event, Finished, Generate
 from inference_gateway.core.service import GenerationService
@@ -32,20 +32,27 @@ class MeteredBackend:
         self.ledger = ledger
         self.writer = writer
 
+    async def _record(self, request_id: str, usage: Finished) -> None:
+        """An impossible count leaves the request unresolved; the customer keeps the answer."""
+        if believable(usage):
+            await apply(self.writer, self.ledger.record_usage, request_id, usage)
+        else:
+            logging.getLogger("inference_gateway").warning(
+                "impossible_token_count request_id=%s", request_id
+            )
+
     async def stream(self, request: Generate) -> AsyncGenerator[Event, None]:
         outcome = "failed"
         try:
             async with aclosing(self.service.stream(request)) as events:
                 async for event in events:
                     if isinstance(event, Finished):
-                        await apply(
-                            self.writer, self.ledger.record_usage, request.request_id, event
-                        )
+                        await self._record(request.request_id, event)
                         outcome = "succeeded"
                     yield event
         except BackendError as exc:
             if exc.usage is not None:
-                await apply(self.writer, self.ledger.record_usage, request.request_id, exc.usage)
+                await self._record(request.request_id, exc.usage)
             raise
         except (asyncio.CancelledError, GeneratorExit):
             if outcome != "succeeded":

@@ -15,6 +15,9 @@ Update, 19 December 2026: the pin has moved on to `livepeer-builder==0.4.0` (tag
 costs by payment id. One test fixture changed: a paid `RunnerCallError` carries `payments` where it carried
 `manifest_ids`. No gateway code changed. `make check` passes; no paid run has happened on it.
 
+Update, 22 December 2026: a spent allowance no longer answers 429 as this plan says. It follows the other `admin`
+failures, by the [public and admin APIs plan](public-and-admin-apis.md).
+
 ## Acceptance
 
 Allocation:

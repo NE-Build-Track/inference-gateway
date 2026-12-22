@@ -9,12 +9,12 @@ import httpx
 import pytest
 from openai import AsyncOpenAI
 
-from inference_gateway.accounting import reconcile_once
+from inference_gateway.accounting import MeteredBackend, reconcile_once
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.app import create_app
 from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Observation, Price
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Finished, Generate, Message, Text
 
 
 @pytest.fixture
@@ -77,6 +77,25 @@ def test_price_snapshot_exact_charge_idempotence_and_adjustment(book):
         ledger.adjustment("req_test", Decimal("-1"), "credit", "credit1")
     with ledger.connection() as db, pytest.raises(sqlite3.IntegrityError):
         db.execute("UPDATE entries SET amount='0'")
+
+
+@pytest.mark.parametrize("count", [10_000_001, 10**20])
+async def test_an_impossible_count_leaves_a_translated_request_unresolved(book, count, caplog):
+    ledger = book[0]
+    principal = begin(book)
+
+    class Miscounting:
+        async def stream(self, request):
+            yield Finished("stop", count, 1)
+
+    metered = MeteredBackend(Miscounting(), ledger)
+    command = Generate("fake-model", (Message("user", (Text("hi"),)),), request_id="req_test")
+    assert [e async for e in metered.stream(command)] == [Finished("stop", count, 1)]
+    row = ledger.get_request(principal, "req_test")
+    assert (row["outcome"], row["billing_status"], row["entries"]) == ("succeeded", "pending", [])
+    assert "impossible_token_count request_id=req_test" in caplog.text
+    with pytest.raises(ValueError):  # Nothing else that reaches the ledger can charge it either.
+        ledger.record_usage("req_test", Finished("stop", count, 1))
 
 
 def test_invalid_price_rolls_back_active_version(book):

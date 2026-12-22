@@ -23,7 +23,7 @@ from inference_gateway.backends.discovery import ProtocolSelection
 from inference_gateway.backends.realtime_livepeer import LivepeerRealtimeBackend
 from inference_gateway.config import LivepeerSettings, ModelRoute, RealtimeOptions, Settings
 from inference_gateway.core.accounting import Price
-from inference_gateway.core.backend import BackendError, BackendUnavailable, QuotaExhausted
+from inference_gateway.core.backend import BackendError, BackendUnavailable
 from inference_gateway.core.realtime import RealtimeRequest
 from inference_gateway.testing import FakeRealtimeBackend
 
@@ -293,7 +293,6 @@ async def test_a_shared_key_has_only_the_total():
     "error,status,code",
     [
         (BackendUnavailable("busy"), 503, "api_error"),
-        (QuotaExhausted("spent"), 429, "insufficient_quota"),
         (BackendError("private detail"), 502, "api_error"),
     ],
 )
