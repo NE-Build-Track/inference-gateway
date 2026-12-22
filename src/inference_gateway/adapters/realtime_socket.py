@@ -280,6 +280,8 @@ class _Call:
                 tasks, timeout=self.limit, return_when=asyncio.FIRST_COMPLETED
             )
             self.stop()
+            # Nothing passes unpaid while a slow client takes the error and the close.
+            await self._cancel(tasks)
             if client in done:
                 self.code = client.result()
                 if self.code is not None:
@@ -311,9 +313,13 @@ class _Call:
                 return "disconnected"  # The client left in the same moment.
             return "failed" if ending in (LOST, UNCHECKED) else "succeeded"
         finally:
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await self._cancel(tasks)
+
+    @staticmethod
+    async def _cancel(tasks: set[asyncio.Task[Any]]) -> None:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _until_spent(self, covers: Callable[[int], Awaitable[bool]]) -> tuple[int, str]:
         """Returns how to end a session that its prepaid balance no longer covers.

@@ -119,6 +119,7 @@ A price may hold 0: its requests then start while anything is left, however many
   ends. A session that holds nothing is never checked.
 - A model priced at zero needs no balance. A model priced in another currency than the user's is refused.
 - An adjustment to a prepaid request changes the balance too: a negative one gives money back.
+  It must be in the balance's currency, so a free request priced in another one can't be adjusted; credit the user.
 - Changing how a user is billed applies to later requests. A running one is settled as it started.
 
 A refused request reaches no runner and leaves no request record. The

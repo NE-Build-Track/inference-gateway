@@ -191,7 +191,15 @@ class LivepeerBackend:
                     frames = sse.feed(raw)
                     output: list[Event] = []
                     for data in frames:
-                        output.extend(decoder.feed(data))
+                        try:
+                            output.extend(decoder.feed(data))
+                        except BackendError as exc:
+                            # A refused answer is charged for its usage too, unless it can't be.
+                            if exc.usage is not None and not believable(exc.usage):
+                                self._logger.warning(
+                                    "impossible_token_count request_id=%s", operation_ref
+                                )
+                            raise
                     if decoder.done:
                         sse.finish()
                         # A valid model terminal marker, not a client disconnect, ends delivery.

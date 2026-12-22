@@ -5,14 +5,16 @@ import base64
 import hashlib
 import json
 import sqlite3
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from decimal import Decimal
 
 import httpx
 import pytest
 
-from inference_gateway.adapters.ledger import SCHEMA, SCHEMA_VERSION, SQLiteLedger
+from inference_gateway.adapters.ledger import SCHEMA, SCHEMA_VERSION, STEPS, SQLiteLedger
 from inference_gateway.app import create_app
 from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Price
@@ -147,6 +149,55 @@ def test_a_version_5_ledger_takes_the_later_steps_and_keeps_its_data(tmp_path):
         assert db.execute("SELECT amount FROM entries").fetchall() == [("0.000011",)]
         row = db.execute("SELECT outcome,input_tokens,prepaid,hold FROM requests").fetchone()
     assert row == ("succeeded", 3, 0, None)
+
+
+@pytest.mark.parametrize("version", [0, 5])
+def test_two_processes_can_open_a_ledger_that_needs_its_schema(tmp_path, monkeypatch, version):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("PRAGMA journal_mode=WAL")
+        if version:
+            db.executescript(f"{SCHEMA}\nPRAGMA user_version={version};")
+    both, real, seen = threading.Barrier(2), SQLiteLedger._version, threading.local()
+
+    def read(db):
+        found = real(db)
+        if not hasattr(seen, "once"):
+            seen.once = True
+            both.wait(5)  # Both have read the old version before either changes it.
+        return found
+
+    monkeypatch.setattr(SQLiteLedger, "_version", staticmethod(read))
+    with ThreadPoolExecutor(2) as pool:
+        opened = list(pool.map(SQLiteLedger, [path, path]))
+    opened[0].create_user("Alice")
+    assert [u["name"] for u in opened[1].users()] == ["Alice"]
+    with closing(sqlite3.connect(path)) as db:
+        assert real(db) == SCHEMA_VERSION
+
+
+def test_opening_waits_for_a_process_that_holds_the_new_file(tmp_path):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path, check_same_thread=False)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        release = threading.Timer(0.3, other.rollback)
+        release.start()
+        assert SQLiteLedger(path).users() == []
+        release.join()
+
+
+def test_a_failed_upgrade_leaves_the_ledger_as_it_was(tmp_path, monkeypatch):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript(f"{SCHEMA}\nPRAGMA user_version=5;")
+    with monkeypatch.context() as broken:
+        broken.setitem(STEPS, SCHEMA_VERSION, STEPS[SCHEMA_VERSION] + "\nnonsense;")
+        with pytest.raises(sqlite3.OperationalError):
+            SQLiteLedger(path)
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert "billing" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}
+    assert SQLiteLedger(path).users() == []
 
 
 @pytest.mark.parametrize("version", [1, 4, SCHEMA_VERSION + 1])

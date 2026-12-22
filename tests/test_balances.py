@@ -111,6 +111,20 @@ def test_a_request_holds_money_and_then_pays_its_real_cost(tmp_path):
     assert alice.money[0] == alice.recorded() == 9
 
 
+def test_an_adjustment_in_another_currency_leaves_the_balance_alone(tmp_path):
+    free = Price("v1", "fake-model", "eur", Decimal(0), Decimal(0), hold=Decimal(0))
+    alice = Customer(tmp_path, credit="5", price=free)
+    alice.begin("a")
+    for amount in (1, -1):
+        with pytest.raises(ValueError, match="priced in eur, and the user's balance is in usd"):
+            alice.ledger.adjustment("a", Decimal(amount), "refund", "fix-1")
+    assert alice.money[0] == alice.recorded() == 5
+    alice.ledger.set_billing(alice.id, "unlimited")
+    alice.begin("b")
+    alice.ledger.adjustment("b", Decimal(1), "fee", "fix-1")  # It moves no balance.
+    assert alice.money[0] == alice.recorded() == 5
+
+
 def test_simultaneous_requests_cannot_hold_the_same_money(tmp_path):
     alice = Customer(tmp_path, credit="5")
     start, admitted, refused = threading.Barrier(8), [], []
@@ -348,6 +362,47 @@ async def test_a_session_ends_before_the_time_it_could_not_check(tmp_path, monke
         await when(lambda: alice.money[1] == 0)
     assert len(calls) > 5 and backend.sessions[0].closed
     assert 58 <= alice.money[0] <= 59 and alice.money[0] == alice.recorded()
+
+
+@pytest.mark.parametrize("why", ["spent", "expired"])
+async def test_nothing_passes_after_the_charged_time(monkeypatch, why):
+    """A slow client takes a while to accept the error and the close."""
+    monkeypatch.setattr(realtime_socket, "FUNDS_SECONDS", 0.2)
+    passed, late = [], []
+
+    class SlowClient:
+        async def receive(self):
+            await asyncio.sleep(0.01)
+            return {"type": "websocket.receive", "text": "{}"}
+
+        async def send_text(self, text):
+            if text != "{}":
+                await self.close()
+
+        async def close(self, *_):
+            before = len(passed)
+            await asyncio.sleep(0.2)
+            late.append(len(passed) - before)
+
+    class Runner:
+        max_seconds = 1 if why == "expired" else 60
+        allows_mcp = True
+
+        async def send(self, frame):
+            passed.append(frame)
+
+        async def receive(self):
+            await asyncio.sleep(0.01)
+            passed.append("{}")
+            return "{}"
+
+    async def spent(_):
+        return False
+
+    call = realtime_socket._Call(SlowClient(), spent if why == "spent" else None)
+    assert await call.run(Runner()) == "succeeded"
+    assert call.code == 1008 and passed
+    assert late == ([0, 0] if why == "spent" else [0])
 
 
 async def test_a_check_that_hangs_ends_the_session_too(tmp_path, monkeypatch):
