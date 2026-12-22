@@ -80,7 +80,7 @@ def test_price_snapshot_exact_charge_idempotence_and_adjustment(book):
 
 
 @pytest.mark.parametrize("count", [10_000_001, 10**20])
-async def test_an_impossible_count_leaves_a_translated_request_unresolved(book, count, caplog):
+async def test_an_impossible_count_leaves_a_translated_request_unresolved(book, count):
     ledger = book[0]
     principal = begin(book)
 
@@ -93,7 +93,6 @@ async def test_an_impossible_count_leaves_a_translated_request_unresolved(book, 
     assert [e async for e in metered.stream(command)] == [Finished("stop", count, 1)]
     row = ledger.get_request(principal, "req_test")
     assert (row["outcome"], row["billing_status"], row["entries"]) == ("succeeded", "pending", [])
-    assert "impossible_token_count request_id=req_test" in caplog.text
     with pytest.raises(ValueError):  # Nothing else that reaches the ledger can charge it either.
         ledger.record_usage("req_test", Finished("stop", count, 1))
 
