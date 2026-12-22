@@ -1,13 +1,16 @@
 import json
 import time
 from decimal import Decimal
+from unittest.mock import Mock
 from uuid import uuid4
 
+import pytest
 from livepeer_builder import ActorContext
 from livepeer_builder.contracts import AttemptCost, Fees, JobCost
 from livepeer_builder.testing import FakeEngine, Reply, runner
 from runner_helpers import CHAT, allot, runner_metadata
 
+from inference_gateway.accounting import MeteredBackend
 from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.backends.livepeer_accounting import LivepeerAccounting
 from inference_gateway.config import LivepeerSettings, ModelRoute
@@ -142,7 +145,60 @@ async def test_reconciliation_does_not_bring_back_an_impossible_count():
         await engine.jobs.report_usage(
             actor, job.id, {"prompt_tokens": 10_000_001, "completion_tokens": 2}
         )
-        assert (await source.observe("req_x", str(job.id), None, time.time())).usage is None
+        seen = await source.observe("req_x", str(job.id), None, time.time())
+        # The rest is kept, and the engine isn't asked for its usage again.
+        assert (seen.usage, seen.quantities, seen.usage_reported) == (None, {}, True)
+        assert seen.job_id == str(job.id) and seen.attempts
+
+
+async def test_a_count_saved_before_the_limit_is_not_passed_to_the_engine():
+    actor = ActorContext(
+        actor_id="a",
+        tenant_id="default",
+        permissions=frozenset({"jobs.run", "jobs.read", "costs.read"}),
+    )
+    from livepeer_builder import EngineSupply, JobRequest
+    from livepeer_builder.testing import ScriptedTransport, make_engine
+
+    async with make_engine(
+        runners=[runner("chat", metadata=runner_metadata("test", CHAT))],
+        supply=EngineSupply(transport=ScriptedTransport(steps=[ScriptedTransport.ok()])),
+    ) as engine:
+        await allot(engine, "a")
+        request = JobRequest(app="chat", path="/", operation_ref="req_x")
+        job = (await engine.jobs.run(actor, request)).job
+        source = LivepeerAccounting(engine, actor)
+        for count, reported in ((10_000_001, False), (10_000_000, True)):
+            old = Finished("stop", count, 2)
+            seen = await source.observe("req_x", str(job.id), old, time.time())
+            assert seen.usage_reported is reported
+            assert ((await engine.jobs.get(actor, job.id)).usage is not None) is reported
+
+
+@pytest.mark.parametrize("metered", [False, True])
+async def test_an_impossible_count_is_logged_once_with_or_without_accounting(metered, caplog):
+    def frame(data):
+        return ("data: " + json.dumps(data) + "\n\n").encode()
+
+    delta = {"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}
+    usage = {"prompt_tokens": 10_000_001, "completion_tokens": 2}
+    chunks = (frame({"choices": [delta]}), frame({"choices": [], "usage": usage}))
+    engine = FakeEngine(
+        streaming=True,
+        runners=[runner("chat", metadata=runner_metadata("test", CHAT))],
+        replies={
+            ("chat", "/v1/chat/completions"): Reply(
+                content_type="text/event-stream", chunks=(*chunks, b"data: [DONE]\n\n")
+            )
+        },
+    )
+    route = ModelRoute(name="test", app="chat", mode="validated")
+    backend = LivepeerBackend(engine, LivepeerSettings(routes=(route,)))
+    ledger = Mock()
+    service = GenerationService(MeteredBackend(backend, ledger) if metered else backend)
+    await service.complete(Generate("test", (Message("user", (Text("hi"),)),), request_id="req_a"))
+    assert caplog.text.count("impossible_token_count request_id=req_a") == 1
+    assert not engine.jobs.usage_reports and not ledger.record_usage.called
 
 
 async def test_a_repeat_after_a_refused_payment_is_the_job_accounting_finds():
