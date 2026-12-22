@@ -57,7 +57,7 @@ class Book:
         self.alice, self.bob = self.key("Alice"), self.key("Bob")
 
     def key(self, name, scopes=("inference", "reports")):
-        user = self.ledger.create_user(name)
+        user = self.ledger.create_user(name, "unlimited")
         return self.ledger.create_key(user, "test", frozenset(scopes))[1]
 
     @property

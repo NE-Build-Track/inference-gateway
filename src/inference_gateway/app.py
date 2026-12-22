@@ -48,7 +48,7 @@ from inference_gateway.backends.accounting import FakeAccounting, UnavailableAcc
 from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.catalog import CatalogError
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
-from inference_gateway.core.accounting import AccountingSource
+from inference_gateway.core.accounting import BALANCE_CODE, AccountingSource, BalanceTooLow
 from inference_gateway.core.backend import Backend, BackendError
 from inference_gateway.core.models import Event
 from inference_gateway.core.native import NativeBackend
@@ -116,6 +116,7 @@ def failure(
     kinds = {
         400: "invalid_request_error",
         401: "authentication_error",
+        402: "billing_error",
         403: "permission_error",
         409: "invalid_request_error",
         # OpenAI's quota error; Anthropic has no quota type at 429. x-should-retry stops either SDK.
@@ -139,6 +140,15 @@ def failure(
             "x-should-retry": "false",
         },
     )
+
+
+def broke(
+    protocol: Protocol, exc: BalanceTooLow, request_id: str, systemone: bool = False
+) -> JSONResponse:
+    """A prepaid balance that can't cover the request, told as OpenAI and Anthropic tell it."""
+    if protocol == "openai" and not systemone:
+        return failure(protocol, str(exc), 429, request_id, BALANCE_CODE)
+    return failure(protocol, str(exc), 402, request_id)
 
 
 def model_listing(name: str, routes: tuple[ModelRoute, ...]) -> Listing:
@@ -386,6 +396,8 @@ def create_app(
             else:
                 anthropic_body = AnthropicRequest.model_validate(data)
                 command, streaming = anthropic_request(anthropic_body), anthropic_body.stream
+        except BalanceTooLow as exc:
+            return broke(protocol, exc, request_id, native_only)
         except RefusedRequest as refused:
             return failure(protocol, str(refused), 400, request_id)
         except (ValueError, ValidationError, KeyError, TypeError, RecursionError):
@@ -399,6 +411,8 @@ def create_app(
         if ledger and principal:
             try:
                 await begin(command.model, protocol)
+            except BalanceTooLow as exc:
+                return broke(protocol, exc, request_id)
             except ValueError:
                 return failure(protocol, "Model has no configured retail price", 400, request_id)
         identity = ResponseIdentity(

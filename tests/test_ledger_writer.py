@@ -24,7 +24,7 @@ CHAT = {"model": "fake-model", "messages": [{"role": "user", "content": "hi"}]}
 @pytest.fixture
 def book(tmp_path):
     ledger = SQLiteLedger(str(tmp_path / "retail.db"))
-    uid = ledger.create_user("Alice")
+    uid = ledger.create_user("Alice", "unlimited")
     _, secret = ledger.create_key(uid, "test", frozenset({"inference", "reports"}))
     ledger.set_price(Price("v1", "fake-model", "usd", Decimal("1"), Decimal("2")))
     return ledger, secret

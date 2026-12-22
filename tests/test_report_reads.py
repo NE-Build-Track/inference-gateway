@@ -24,7 +24,7 @@ START = float(int(time.time()) - 20 * DAY)
 @pytest.fixture
 def book(tmp_path):
     ledger = SQLiteLedger(str(tmp_path / "retail.db"))
-    alice, bob = ledger.create_user("Alice"), ledger.create_user("Bob")
+    alice, bob = ledger.create_user("Alice", "unlimited"), ledger.create_user("Bob", "unlimited")
     keys = {
         "admin": ledger.create_key(alice, "admin", frozenset({"reports", "admin"})),
         "alice": ledger.create_key(alice, "alice", frozenset({"inference", "reports"})),
@@ -116,10 +116,10 @@ def test_version_3_ledger_gains_report_indexes_and_keeps_its_data(tmp_path):
     ledger, uid = SQLiteLedger(path), "user_alice"
     SQLiteLedger(path)
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
         names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
         assert {"entry_lookup", "report_window"} <= names
-        db.execute("PRAGMA user_version=6")
+        db.execute("PRAGMA user_version=7")
     assert [u["id"] for u in ledger.users()] == [uid]
     with pytest.raises(ValueError, match="Unsupported accounting schema version"):
         SQLiteLedger(path)

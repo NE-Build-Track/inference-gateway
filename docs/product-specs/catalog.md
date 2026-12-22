@@ -28,6 +28,7 @@ A `validated` model also takes the [translation settings](extended-generation.md
 | `input_per_million`, `output_per_million` | For tokens. Both are required for any model that isn't realtime |
 | `cached_input_per_million` | For cached input tokens; the input rate by default |
 | `per_minute` | For a realtime model, instead of the token rates |
+| `hold` | What each running request sets aside from a [prepaid balance](../design-docs/accounting.md#prepaid-balances); 0.05 by default. Not for a realtime model, which holds its next minute |
 
 Write rates as strings, so that no digit is lost.
 

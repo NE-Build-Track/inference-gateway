@@ -13,10 +13,24 @@ QUANTUM = Decimal("0.000000001")
 SETTLED_STATUSES = frozenset({"none", "observed", "corrected", "unavailable"})
 # More tokens than any one request can use. A runner that reports more has miscounted.
 MAX_REQUEST_TOKENS = 10_000_000
+# What a running request sets aside from a prepaid balance, unless its price says otherwise.
+DEFAULT_HOLD = Decimal("0.05")
 REFRESH_FLOOR = 60.0
 SETTLED_FOR = 86400.0
 UNRESOLVED_FOR = 7 * 86400.0
 PAUSED = 253402300799.0  # Waits for an operator's explicit redrive.
+
+
+# As OpenAI answers an organization whose prepaid credit has run out.
+BALANCE_CODE = "credit_balance_exhausted"
+BALANCE_MESSAGE = "Your prepaid balance is too low for this request. Add credit to continue."
+
+
+class BalanceTooLow(Exception):
+    """A prepaid balance can't pay for the request, and nothing ran. Clients see the message."""
+
+    def __init__(self, message: str = BALANCE_MESSAGE) -> None:
+        super().__init__(message)
 
 
 def plain(amount: Decimal) -> str:
@@ -52,6 +66,7 @@ class Principal:
 
 
 Unit = Literal["token", "minute"]
+Billing = Literal["prepaid", "unlimited"]
 
 
 @dataclass(frozen=True)
@@ -65,10 +80,27 @@ class Price:
     output_per_million: Decimal
     cached_input_per_million: Decimal | None = None
     per_minute: Decimal | None = None
+    hold: Decimal = DEFAULT_HOLD
 
     @classmethod
     def by_minute(cls, version: str, model: str, currency: str, rate: Decimal) -> "Price":
         return cls(version, model, currency, Decimal(0), Decimal(0), None, rate)
+
+    @property
+    def free(self) -> bool:
+        rates = (
+            self.input_per_million,
+            self.output_per_million,
+            self.cached_input_per_million,
+            self.per_minute,
+        )
+        return not any(rates)
+
+    def set_aside(self, seconds: int = 0) -> Decimal:
+        """What a running request holds: a session's time so far and one more minute, or `hold`."""
+        if self.free:
+            return Decimal(0)
+        return self.hold if self.per_minute is None else self.charge_time(seconds + 60)
 
     @property
     def unit(self) -> Unit:
@@ -97,6 +129,7 @@ class Price:
             self.output_per_million,
             self.cached_input_per_million or self.input_per_million,
             self.per_minute or Decimal(0),
+            self.hold,
         ):
             if not rate.is_finite() or rate < 0 or rate > Decimal("1000000000"):
                 raise ValueError("Invalid retail rate")

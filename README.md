@@ -206,13 +206,16 @@ Registry mode fails closed until keys and prices are provisioned. For example:
 
 ```sh
 export GATEWAY_ACCOUNTING_DB="$PWD/gateway.db"
-uv run gateway users create alice
+uv run gateway users create alice   # Prepaid: a model with a price needs credit first
 # Use the returned USER_ID. The following command prints the new secret once.
 uv run gateway keys create USER_ID --name development --scopes inference,reports
 uv run gateway prices set --model fake-model --version development-v1 \
   --input-per-million 0 --output-per-million 0
 uv run python -m inference_gateway
 ```
+
+The example's model is free, so Alice needs no credit. For a priced model, add some with `gateway credits add`, or
+create the user with `--unlimited`; see [prepaid balances](docs/design-docs/accounting.md#prepaid-balances).
 
 The CLI also supports revocation, rotation, expiry, user disabling, adjustments and
 reconciliation redrive. See [operations](docs/OPERATIONS.md) and the

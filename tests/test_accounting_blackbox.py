@@ -22,9 +22,9 @@ def test_cli_and_http_acceptance(tmp_path):
         )
         return json.loads(result.stdout)
 
-    alice = cli("users", "create", "Alice")["user_id"]
-    bob = cli("users", "create", "Bob")["user_id"]
-    operator = cli("users", "create", "Operator")["user_id"]
+    alice = cli("users", "create", "Alice", "--unlimited")["user_id"]
+    bob = cli("users", "create", "Bob", "--unlimited")["user_id"]
+    operator = cli("users", "create", "Operator", "--unlimited")["user_id"]
     credentials = {}
     key_ids = {}
     for label, user, scopes in [

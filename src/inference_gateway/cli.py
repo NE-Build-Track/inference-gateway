@@ -9,7 +9,7 @@ from typing import Any
 
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.catalog import CatalogError, load_catalog
-from inference_gateway.core.accounting import Price
+from inference_gateway.core.accounting import DEFAULT_HOLD, Price
 
 
 def main() -> None:
@@ -19,9 +19,23 @@ def main() -> None:
     parser.add_argument("--db", default=os.getenv("GATEWAY_ACCOUNTING_DB"))
     areas = parser.add_subparsers(dest="area", required=True)
     users = areas.add_parser("users").add_subparsers(dest="action", required=True)
-    users.add_parser("create").add_argument("name")
+    user = users.add_parser("create")
+    user.add_argument("name")
+    user.add_argument("--unlimited", action="store_true", help="Bill later: no balance is checked")
+    user.add_argument("--currency", default="usd")
     users.add_parser("list")
     users.add_parser("disable").add_argument("user_id")
+    users.add_parser("balance").add_argument("user_id")
+    billing = users.add_parser("billing")
+    billing.add_argument("user_id")
+    billing.add_argument("billing", choices=["prepaid", "unlimited"])
+    credits = areas.add_parser("credits").add_subparsers(dest="action", required=True)
+    credits.add_parser("list").add_argument("user_id")
+    credit = credits.add_parser("add")
+    credit.add_argument("user_id")
+    credit.add_argument("amount", help="Negative to correct an earlier credit")
+    credit.add_argument("--reason", required=True)
+    credit.add_argument("--operation-id", required=True, help="Repeating one adds nothing")
     keys = areas.add_parser("keys").add_subparsers(dest="action", required=True)
     create = keys.add_parser("create")
     create.add_argument("user_id")
@@ -41,6 +55,7 @@ def main() -> None:
     price.add_argument("--per-minute", help="For a realtime model, instead of the token rates")
     price.add_argument("--currency", default="usd")
     price.add_argument("--cached-input-per-million")
+    price.add_argument("--hold", help="What a running request sets aside from a balance")
     adjust = areas.add_parser("adjust")
     for field in ["request-id", "amount", "reason", "operation-id"]:
         adjust.add_argument("--" + field, required=True)
@@ -53,7 +68,8 @@ def main() -> None:
         tokens = (args.input_per_million, args.output_per_million)
         if args.per_minute is None and None in tokens:
             parser.error("Give --input-per-million and --output-per-million, or --per-minute")
-        if args.per_minute is not None and (*tokens, args.cached_input_per_million) != (None,) * 3:
+        others = (*tokens, args.cached_input_per_million, args.hold)
+        if args.per_minute is not None and others != (None,) * 4:
             parser.error("--per-minute replaces the token rates")
         if path := os.getenv("GATEWAY_CATALOG_FILE"):
             try:
@@ -67,11 +83,25 @@ def main() -> None:
         result: Any = {"ok": True}
         if args.area == "users":
             if args.action == "create":
-                result = {"user_id": ledger.create_user(args.name)}
+                result = {
+                    "user_id": ledger.create_user(
+                        args.name, "unlimited" if args.unlimited else "prepaid", args.currency
+                    )
+                }
             elif args.action == "list":
                 result = ledger.users()
+            elif args.action == "balance":
+                result = ledger.balance(args.user_id)
+            elif args.action == "billing":
+                ledger.set_billing(args.user_id, args.billing)
             else:
                 ledger.disable_user(args.user_id)
+        elif args.area == "credits":
+            if args.action == "list":
+                result = ledger.credits(args.user_id)
+            else:
+                ledger.credit(args.user_id, Decimal(args.amount), args.reason, args.operation_id)
+                result = ledger.balance(args.user_id)
         elif args.area == "keys":
             if args.action == "create":
                 kid, secret = ledger.create_key(
@@ -103,6 +133,7 @@ def main() -> None:
                         Decimal(args.cached_input_per_million)
                         if args.cached_input_per_million is not None
                         else None,
+                        hold=DEFAULT_HOLD if args.hold is None else Decimal(args.hold),
                     )
                 )
         elif args.area == "accounting":

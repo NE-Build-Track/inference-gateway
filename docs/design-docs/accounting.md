@@ -71,7 +71,7 @@ usage marks the request not billable. Confirmed usage can subsequently resolve i
 Charges and adjustments are append-only. A unique constraint permits one base charge per
 request. Repeated identical usage writes are harmless; conflicting usage requires an
 explicit adjustment. Adjustment operation IDs prevent duplicate credits. This is accounting,
-not customer payment collection: there are no invoices, wallets or card charges.
+not customer payment collection: an operator adds credit by hand, and there are no invoices or card charges.
 
 Wholesale is a separate backend observation. The backend-neutral `AccountingSource`
 provides a job reference, cost status, amount/currency, usage quantities with their source,
@@ -88,6 +88,42 @@ The gateway stores dated wholesale projections, while Builder Core remains their
 An administrative margin is calculated only for rows with both costs in the same currency;
 unresolved rows are counted separately. Reports cover attributed gateway requests, not the
 entire allocation or unattributed spend from other applications.
+
+## Prepaid balances
+
+A user is billed in one of two ways. New users are `prepaid`: they spend money that an operator has added. An
+`unlimited` user is charged and reported in the same way, but nothing is checked and no balance changes. Users from
+before balances existed are `unlimited`.
+
+```sh
+gateway credits add USER_ID 20 --reason "Invoice 41" --operation-id invoice-41
+gateway users balance USER_ID
+gateway users billing USER_ID unlimited     # or prepaid
+```
+
+Repeating an operation ID adds nothing, and reusing it for another amount, reason or user is an error. A negative
+amount corrects an earlier credit. Credits, like charges, are never edited.
+
+**While a request runs, it holds part of the balance**, because its cost isn't known until it ends. Without a hold, a
+hundred requests sent together could each see the same last few cents. The hold is $0.05, or the price's own `hold`.
+A request starts only if the balance, less every hold, covers its own. The check and the hold are one transaction.
+
+- When usage is recorded, the real charge replaces the hold. A request that costs more than it held is still charged
+  in full, so a balance can go below zero.
+- A request that ends without usage gives its hold back. If usage is found later, it is charged then.
+- After a crash, the next start releases every hold.
+- A realtime session holds its time so far plus one minute, and renews that every 30 seconds. When the balance can't
+  cover it, the session ends, so up to a minute's money can be left over.
+- A model priced at zero needs no balance. A model priced in another currency than the user's is refused.
+- An adjustment to a prepaid request changes the balance too: a negative one gives money back.
+- Changing how a user is billed applies to later requests. A running one is settled as it started.
+
+A refused request reaches no runner and leaves no request record. The
+[compatibility contract](../product-specs/compatibility.md#when-a-prepaid-balance-is-too-low) lists the errors.
+
+The balance is stored beside its records. It always equals the user's credits less the entries of their prepaid
+requests. A client that [disconnects early](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged)
+still isn't charged.
 
 ## Durable lifecycle and recovery
 
@@ -164,7 +200,7 @@ authorized requests; lower `limit` or narrow the window if it does. Request list
 
 Reports run in worker threads, at most two at once, so a large read never stalls inference. Each read
 uses an index; schema version 4 added `entries(request_id, created, id)` and `requests(created, id)`. Version 5 added prices by the minute and the
-seconds of a realtime session, which `/v1/gateway/usage` reports as `session_seconds`. Older gateways refuse a
+seconds of a realtime session, which `/v1/gateway/usage` reports as `session_seconds`. Version 6 added balances. Older gateways refuse a
 newer database.
 `X-Gateway-Accounting-As-Of` identifies report generation time. Request records expose the
 actual wholesale observation time; it may be older. Responses use `Cache-Control: no-store`.

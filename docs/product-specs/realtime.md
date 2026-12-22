@@ -39,6 +39,7 @@ The runner is reserved before the socket opens, so a failure is an HTTP status w
 | --- | --- |
 | 400 | No model, a model that isn't realtime or has no price, a dialect its runner doesn't speak, `intent` or `call_id`, or the runner refused the reservation with a 4xx |
 | 401, 403 | A bad key, or one without `inference` |
+| 429 `credit_balance_exhausted` | The customer's [prepaid balance](../design-docs/accounting.md#prepaid-balances) can't cover one minute |
 | 429 `rate_limit_exceeded` | The customer has as many sessions open as they may |
 | 502 | The runner refused or failed, or went silent for 10 seconds after it was reserved |
 | 503 with `Retry-After` | Every runner is busy or away, the gateway is at its limit, or its own allowance is spent |

@@ -122,6 +122,9 @@ Before upgrading:
 - **Payment.** Set `GATEWAY_TENANT_ID` and `GATEWAY_ALLOTMENT_USD`: the gateway refuses to start without either.
   Remove the `LPB_SHARED_*` settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
   see [moving a deployment](../deploy/livepeer/README.md#moving-a-deployment-from-the-shared-allocation).
+- **Balances.** Existing users stay `unlimited` and notice nothing. New users are `prepaid`, so a script that creates
+  users must also [add credit](design-docs/accounting.md#prepaid-balances), or pass `--unlimited`. The accounting
+  database moves to schema version 6, which earlier gateways refuse, so the only way back is a backup.
 - **Databases.** The engine migrates its database at startup. Back up the engine and accounting
   databases first. Builder Core `v0.4.0` moves the engine's to revision 0027: stop every older gateway
   process before the new one starts, and once retention has purged anything the engine refuses to go back,

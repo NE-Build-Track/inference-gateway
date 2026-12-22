@@ -228,7 +228,7 @@ async def test_responses_registry_usage_and_job_correlation(tmp_path, streaming)
     from inference_gateway.core.accounting import Price
 
     ledger = SQLiteLedger(str(tmp_path / "ledger.db"))
-    uid = ledger.create_user("test")
+    uid = ledger.create_user("test", "unlimited")
     _, key = ledger.create_key(uid, "test", frozenset({"inference", "reports"}))
     ledger.set_price(Price("v1", "gemma", "usd", Decimal("1"), Decimal("2")))
     selected, engine = backend(await native_frames())
@@ -266,7 +266,7 @@ async def test_models_excludes_unpriced_and_reports_only_key(tmp_path):
     from inference_gateway.adapters.ledger import SQLiteLedger
 
     ledger = SQLiteLedger(str(tmp_path / "ledger.db"))
-    uid = ledger.create_user("test")
+    uid = ledger.create_user("test", "unlimited")
     _, key = ledger.create_key(uid, "test", frozenset({"inference"}))
     _, reports = ledger.create_key(uid, "reports", frozenset({"reports"}))
     selected, engine = backend(await native_frames())

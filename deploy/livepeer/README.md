@@ -102,7 +102,12 @@ Run the CLI in the gateway container so it uses the deployed database:
 docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway users create alice
 docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway keys create USER_ID \
   --name development --scopes inference,reports
+docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway credits add USER_ID 20 \
+  --reason "First top-up" --operation-id alice-1
 ```
+
+New users are prepaid, so a priced model refuses them until they have credit. Create a user with `--unlimited` to bill
+them later instead. See [prepaid balances](../../docs/design-docs/accounting.md#prepaid-balances).
 
 Record the issued secret in your credential store. Use `admin` for a dedicated administrative
 key, and `inference` for clients that should not read reports. Set rates deliberately before

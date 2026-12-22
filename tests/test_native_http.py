@@ -54,7 +54,7 @@ def setup(endpoint, reply, tmp_path=None, capacity=1, **gateway):
     secret = ""
     if tmp_path:
         ledger = SQLiteLedger(str(tmp_path / "retail.db"))
-        uid = ledger.create_user("Alice")
+        uid = ledger.create_user("Alice", "unlimited")
         _, secret = ledger.create_key(uid, "test", frozenset({"inference", "reports"}))
         ledger.set_price(Price("v1", "m", "usd", Decimal("1"), Decimal("2")))
     config = Settings(

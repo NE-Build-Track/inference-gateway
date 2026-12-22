@@ -153,10 +153,10 @@ port stays SDK-only. Customers need a page to pay on, which is a separate projec
 - [x] Accept null cache counts on Anthropic routes. They fail the request today, after the runner was paid.
 - [x] Answer 503 when the operator's own allowance is spent, or 502 if an earlier attempt was paid: a 503 promises
       that nothing ran. The log names the cause.
-- [ ] Add balances, top-ups, holds and the audit log to the ledger, with a migration.
-- [ ] Check the balance on validated, native and realtime routes.
+- [x] Add balances, top-ups and holds to the ledger, with a migration, and to the command line.
+- [x] Check the balance on validated, native and realtime routes.
 - [ ] Make the database the source of prices.
-- [ ] Add the admin API, then move the seven reports.
+- [ ] Add the admin API and its audit log, then move the seven reports.
 - [ ] Serve the private port from the same process, including Builder Core's app. Stop it before the engine.
 - [ ] Update the accounting, catalog, compatibility and operations documents, and the Compose files.
 - [ ] Run the paid checks.

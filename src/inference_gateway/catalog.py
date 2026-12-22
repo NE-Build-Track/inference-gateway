@@ -13,7 +13,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from inference_gateway.config import ModelRoute
-from inference_gateway.core.accounting import Price
+from inference_gateway.core.accounting import DEFAULT_HOLD, Price
 
 
 class CatalogError(ValueError):
@@ -28,6 +28,7 @@ class CatalogPrice(BaseModel):
     cached_input_per_million: Decimal | None = Field(default=None, ge=0)
     output_per_million: Decimal | None = Field(default=None, ge=0)
     per_minute: Decimal | None = Field(default=None, ge=0)
+    hold: Decimal | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def one_unit(self) -> "CatalogPrice":
@@ -37,6 +38,8 @@ class CatalogPrice(BaseModel):
                 raise ValueError("give input_per_million and output_per_million, or per_minute")
         elif (*tokens, self.cached_input_per_million) != (None, None, None):
             raise ValueError("per_minute replaces the token rates")
+        elif self.hold is not None:
+            raise ValueError("hold is for token rates; a session holds its next minute")
         return self
 
     def of(self, model: str) -> Price:
@@ -50,6 +53,7 @@ class CatalogPrice(BaseModel):
             self.input_per_million,
             self.output_per_million,
             self.cached_input_per_million,
+            hold=DEFAULT_HOLD if self.hold is None else self.hold,
         )
 
 

@@ -20,7 +20,7 @@ from inference_gateway.core.models import Finished, Generate, Message, Text
 @pytest.fixture
 def book(tmp_path):
     ledger = SQLiteLedger(str(tmp_path / "retail.db"))
-    uid = ledger.create_user("Alice")
+    uid = ledger.create_user("Alice", "unlimited")
     kid, secret = ledger.create_key(uid, "test", frozenset({"inference", "reports"}))
     ledger.set_price(Price("v1", "fake-model", "usd", Decimal("1"), Decimal("2")))
     return ledger, uid, kid, secret
@@ -153,7 +153,7 @@ async def test_reporting_access_filters_and_openai_sdk(book):
     principal = begin(book)
     ledger.record_usage("req_test", Finished("stop", 10, 20))
     ledger.outcome("req_test", "succeeded")
-    other = ledger.create_user("Bob")
+    other = ledger.create_user("Bob", "unlimited")
     _, other_secret = ledger.create_key(other, "bob", frozenset({"reports"}))
     _, inference_secret = ledger.create_key(uid, "infer", frozenset({"inference"}))
     _, admin = ledger.create_key(uid, "admin", frozenset({"admin"}))
@@ -298,7 +298,7 @@ def test_single_server_lock_and_schema_upgrade(tmp_path):
         db.executescript(SCHEMA)
     ledger = SQLiteLedger(path)
     with ledger.connection() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
     with ledger.server_lock():
         with pytest.raises(ValueError), SQLiteLedger(path).server_lock():
             pass
@@ -370,7 +370,7 @@ async def test_cancelled_generation_keeps_pending_accounting(book):
 async def test_unknown_charges_are_not_reported_as_zero_and_detail_is_isolated(book):
     ledger, _, _, secret = book
     begin(book)
-    other = ledger.create_user("other")
+    other = ledger.create_user("other", "unlimited")
     _, key = ledger.create_key(other, "reader", frozenset({"reports"}))
     app = create_app(settings=Settings(accounting_db=ledger.path))
     async with httpx.AsyncClient(
