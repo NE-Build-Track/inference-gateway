@@ -318,7 +318,8 @@ async def test_a_runner_that_does_not_start_costs_nothing(tmp_path, error, statu
     [
         ({"code": 1000}, 1000, "succeeded"),
         ({"code": 4001}, 4001, "succeeded"),
-        ({"code": 1006}, 1000, "succeeded"),  # Not a code a frame may carry.
+        ({"code": 1005}, 1000, "succeeded"),  # A close frame without a code.
+        ({"code": 1006}, 1011, "failed"),  # No close frame: the connection dropped.
         ({"code": None, "lost": True}, 1011, "failed"),
     ],
 )

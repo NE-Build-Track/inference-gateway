@@ -53,6 +53,8 @@ EXPIRED, LOST = (1008, "session_expired"), (1011, "session_lost")
 SPENT = (1008, BALANCE_CODE)
 MCP_REFUSED = "This gateway doesn't pass MCP tools to runners. Use function tools instead."
 # Codes an endpoint may put in a close frame (RFC 6455 7.4); 3000 and above are applications' own.
+# 1006 is never sent: it says that a connection dropped with no close frame.
+DROPPED = 1006
 SENDABLE = frozenset({1000, 1001, 1002, 1003, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014})
 
 
@@ -190,6 +192,7 @@ async def serve_realtime(
                             "outcome": outcome,
                             "seconds": call.seconds,
                             "close_code": call.code,
+                            "runner_close_code": call.runner_code,
                         }
                     )
                 )
@@ -247,6 +250,7 @@ class _Call:
         self.socket, self.limit = socket, 0
         self._funded = funded
         self.code: int | None = None
+        self.runner_code: int | None = None
         self.seconds: int | None = None
         self.usage: Finished | None = None
         self._since: float | None = None
@@ -274,10 +278,10 @@ class _Call:
                 ending = LOST
             elif runner in done:
                 runner.result()
-                theirs = session.close_code
+                theirs = self.runner_code = session.close_code
                 ending = (
                     LOST
-                    if session.lost
+                    if session.lost or theirs == DROPPED
                     else (theirs, "")
                     if theirs is not None and (theirs in SENDABLE or 3000 <= theirs < 5000)
                     else (1000, "")
