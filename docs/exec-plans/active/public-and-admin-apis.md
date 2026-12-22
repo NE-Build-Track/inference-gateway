@@ -164,7 +164,8 @@ port stays SDK-only. Customers need a page to pay on, which is a separate projec
       ([22 December](../../../live-runner/tests/prepaid-live-2026-12-22.md)).
 - [x] Run every paid suite on the whole release, with a crash and a disconnect
       ([22 December](../../../live-runner/tests/release-a-live-2026-12-22.md)).
-- [ ] Run the paid check on a realtime route. No orchestrator offered a voice runner that day.
+- [x] Run the paid check on a realtime route, until the balance ran out
+      ([22 December](../../../live-runner/tests/realtime-live-2026-12-22.md)).
 
 ## Checked so far
 

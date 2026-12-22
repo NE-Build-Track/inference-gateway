@@ -40,6 +40,8 @@ The [run of 20 December](sdk-live-2026-12-20.md) deploys the gateway from its RE
 with the accounting test in full on Gemma. The [run of 22 December](one-schema-2026-12-22.md) gives the same
 results on empty databases and Builder Core `1b26324`. The [run on release A](release-a-live-2026-12-22.md) repeats them
 with prepaid customers, and adds a crash and a disconnect during a paid answer.
+The [second realtime run](realtime-live-2026-12-22.md) holds paid voice sessions with prepaid customers, until the balance
+runs out, and pays for sessions of a second app.
 
 
 ## Opt-in image acceptance

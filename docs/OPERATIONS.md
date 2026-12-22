@@ -303,6 +303,7 @@ uv run python scripts/test-live-realtime.py --run --url http://127.0.0.1:8000 --
 ```
 
 Each realtime session logs one `realtime_session_finished`, with its seconds and close code and nothing that was said.
+`runner_close_code` is how the runner's side ended: 1006 means that its connection dropped, and null that it didn't end first.
 Uvicorn also logs `ASGI callable returned without completing handshake` for each session that was refused. It's harmless:
 the client got its answer.
 

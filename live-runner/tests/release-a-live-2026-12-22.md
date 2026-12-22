@@ -3,7 +3,7 @@
 The paid suites were run on release A as it will be once merged: prepaid balances, prices in the database, the admin
 API and Builder Core's own API. Every suite gave [the morning's results](one-schema-2026-12-22.md), now with prepaid
 customers. A crash and an early disconnect during a paid answer were tested for the first time. Realtime wasn't paid
-for, because no orchestrator offered `live/voice-agent`.
+for, because no orchestrator offered `live/voice-agent`; it came online [later that day](realtime-live-2026-12-22.md).
 
 ## Setup
 

@@ -103,5 +103,7 @@ A proxy in front of the gateway must pass WebSocket upgrades and allow connectio
   a time.
 - A frame holds at most 16 MiB; OpenAI allows 15 MiB of audio in one event.
 - A deploy ends every open session.
+- **A runner can look busy for about 30 seconds after a session ends.** The gateway picks from a list that is read every
+  30 seconds, so a customer can get a 503 for a slot that is already free. Nothing is paid or charged.
 - If the signer can't read the payer's funds at a renewal, the network stops paying and the session is lost. That
   happened once in the [live run](../../live-runner/tests/realtime-live-2026-12-17.md).

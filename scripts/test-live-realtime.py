@@ -124,12 +124,14 @@ async def run(options: argparse.Namespace, sound: array.array | None) -> int:
                     await asyncio.sleep(0.1)
 
             speaking = asyncio.create_task(microphone())
-            events = []
-            while not (speaking.done() and events and events[-1].type == "response.done"):
+            # The answer may come before the recording ends. A pause in it can also start an answer
+            # that the next words cancel, so wait for one that was completed.
+            events = await until("response.done")
+            while events[-1].type != "error" and events[-1].response.status == "cancelled":
                 events += await until("response.done")
-                if events[-1].type == "error":
-                    break
             await speaking
+            if events[-1].type == "error":
+                print(f"  the runner's error: {events[-1].error.code}")
             kind = "conversation.item.input_audio_transcription.completed"
             heard = " ".join(e.transcript for e in events if e.type == kind).lower()
             kinds = {e.type for e in events}
