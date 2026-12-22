@@ -7,7 +7,8 @@ is a slot: empty until the engine's app is put in, and empty again when it is ta
 import json
 from typing import Any
 
-from starlette.types import ASGIApp, Receive, Scope, Send
+from fastapi import FastAPI
+from starlette.types import Receive, Scope, Send
 
 UNAVAILABLE = json.dumps(
     {"error": {"message": "Engine routes are unavailable", "type": "api_error"}}
@@ -16,7 +17,7 @@ UNAVAILABLE = json.dumps(
 
 class EngineRoutes:
     def __init__(self) -> None:
-        self.app: ASGIApp | None = None
+        self.app: FastAPI | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self.app is None:

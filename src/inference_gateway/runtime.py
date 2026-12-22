@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Literal, cast
 
 import anyio
+from fastapi import FastAPI
 from livepeer_builder import (
     ActorContext,
     AllotRequest,
@@ -24,7 +25,6 @@ from livepeer_builder import (
     Money,
 )
 from livepeer_builder.http import create_app as engine_http_app
-from starlette.types import ASGIApp
 
 from inference_gateway.adapters.alterations import Alterations
 from inference_gateway.backends.discovery import (
@@ -345,11 +345,12 @@ def engine_admission(engine: EngineApi) -> Admission:
     return EngineAdmission(engine)
 
 
-def engine_routes(engine: EngineApi) -> ASGIApp:
+def engine_routes(engine: EngineApi) -> FastAPI:
     """The engine's own HTTP app over the engine the gateway owns, for the routes' prefix.
 
     The gateway is the listener and starts and stops the engine, so this app does neither, and the
-    engine's listener settings (`LPB_HTTP_*`) configure nothing.
+    engine's listener settings (`LPB_HTTP_*`) configure nothing. Returned typed so the gateway can
+    read its OpenAPI and merge it into the one published schema.
     """
     return engine_http_app(engine, manage_lifecycle=False)
 

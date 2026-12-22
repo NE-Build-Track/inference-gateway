@@ -39,6 +39,7 @@ from inference_gateway.adapters.model_catalog import (
 )
 from inference_gateway.adapters.native_http import NativeHTTPResponse
 from inference_gateway.adapters.native_request import envelope
+from inference_gateway.adapters.openapi_merge import install_merged_openapi
 from inference_gateway.adapters.realtime_socket import SessionSlots, serve_realtime
 from inference_gateway.adapters.reports import attach_reports
 from inference_gateway.adapters.responses import (
@@ -295,6 +296,8 @@ def create_app(
                     admission = engine_admission(running.engine)
                 if engine_slot:
                     engine_slot.app = engine_routes(running.engine)
+                    # The merged schema was generated without the engine's paths until now.
+                    app.openapi_schema = None
                 try:
                     async with accounting_worker():
                         yield
@@ -325,6 +328,13 @@ def create_app(
                     await asyncio.to_thread(writer.close)
 
     app = FastAPI(title="Agent-compatible endpoint gateway", version="0.3.0", lifespan=lifespan)
+
+    if engine_slot is not None:
+        # The engine's routes are mounted behind this gateway and answer at the root when the
+        # fallback is on, so its schema belongs in the one doc. The slot holds the engine's app
+        # only while the engine runs, and the schema is generated on the first request, so the
+        # engine's paths join it then, from whatever app the slot holds at that moment.
+        install_merged_openapi(app, lambda: engine_slot.app)
 
     if ledger:
         attach_reports(app, ledger)

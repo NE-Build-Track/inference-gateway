@@ -1,5 +1,8 @@
 """The embedded engine's own routes beside the gateway's, and what keeps each to its apps."""
 
+import json
+import re
+
 import httpx
 import pytest
 from livepeer_builder import (
@@ -137,6 +140,34 @@ async def test_without_the_fallback_only_the_prefix_reaches_the_engine():
             async with app.router.lifespan_context(app):
                 assert (await c.get("/v2/livez")).status_code == 200
                 assert (await c.get("/livez")).status_code == 404
+
+
+async def test_the_published_schema_shows_the_gateway_and_engine_routes_together():
+    """One Swagger doc: the gateway's routes and the engine's, at the paths callers reach them."""
+    async with make_engine() as engine:
+        app = gateway(engine)
+        # Before the engine runs the doc is the gateway's alone.
+        assert "/v1/chat/completions" in app.openapi()["paths"]
+        assert "/v1/jobs" not in app.openapi()["paths"]
+        async with app.router.lifespan_context(app):
+            schema = app.openapi()
+            paths = schema["paths"]
+            # The gateway's own routes, and the engine's, in the one doc.
+            assert "/v1/chat/completions" in paths
+            assert "/v1/jobs" in paths and "/v1/keys" in paths
+            # A path both define keeps the gateway's operation: it answers at the root.
+            assert list(paths["/readyz"]) == ["get"]
+            # The engine's models are in components, and every reference resolves.
+            assert "Job" in schema["components"]["schemas"]
+            _assert_refs_resolve(schema)
+
+
+def _assert_refs_resolve(schema):
+    text = json.dumps(schema)
+    for ref in set(re.findall(r'"\$ref":\s*"#(/[^\"]+)"', text)):
+        target = schema
+        for part in ref.strip("/").split("/"):
+            target = target[part]
 
 
 async def test_the_slot_shows_the_engine_app_its_own_paths():
