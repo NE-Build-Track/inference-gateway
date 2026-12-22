@@ -26,6 +26,7 @@ from inference_gateway.adapters.ledger_writer import LedgerWriter
 from inference_gateway.core.accounting import (
     BALANCE_CODE,
     BALANCE_MESSAGE,
+    SESSION_AHEAD,
     BalanceTooLow,
     Principal,
 )
@@ -47,8 +48,12 @@ SEND_SECONDS = 10
 TOKEN_LIMIT = 1_000_000_000
 # How often a prepaid session sets aside its next minute. Under a minute, so it is always covered.
 FUNDS_SECONDS = 30
+# After a check that failed, the next one is sooner.
+FUNDS_RETRY_SECONDS = 5
 EXPIRED, LOST = (1008, "session_expired"), (1011, "session_lost")
 SPENT = (1008, BALANCE_CODE)
+# The ledger couldn't say whether the balance covers more time.
+UNCHECKED = (1011, "balance_unavailable")
 MCP_REFUSED = "This gateway doesn't pass MCP tools to runners. Use function tools instead."
 # Codes an endpoint may put in a close frame (RFC 6455 7.4); 3000 and above are applications' own.
 SENDABLE = frozenset({1000, 1001, 1002, 1003, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014})
@@ -130,9 +135,10 @@ async def serve_realtime(
         request = _request(socket, backend, request_id)
         assert backend is not None
         with slots.hold(principal.user_id if principal else None):
+            holds = False
             if ledger and writer and principal:
                 try:
-                    await writer.write(
+                    holds = await writer.write(
                         ledger.begin,
                         request_id,
                         principal,
@@ -141,6 +147,10 @@ async def serve_realtime(
                         PROTOCOL,
                         "minute",
                     )
+                except asyncio.CancelledError:
+                    # If the begin committed, close it rather than keep its hold until restart.
+                    writer.send(ledger.outcome, request_id, "disconnected")
+                    raise
                 except BalanceTooLow as exc:
                     raise Refused(str(exc), 429, code=BALANCE_CODE) from None
                 except ValueError:
@@ -150,7 +160,7 @@ async def serve_realtime(
                 assert ledger and writer
                 return await writer.write(ledger.extend_hold, request_id, seconds)
 
-            call = _Call(socket, funded if ledger and writer else None)
+            call = _Call(socket, funded if holds else None)
             outcome = "failed"
             try:
                 session = await backend.open(request)
@@ -259,10 +269,13 @@ class _Call:
         self.limit, self._since = session.max_seconds, time.monotonic()
         client = asyncio.create_task(self._from_client(session))
         runner = asyncio.create_task(self._from_runner(session))
-        funds = asyncio.create_task(self._until_spent())
+        tasks: set[asyncio.Task[Any]] = {client, runner}
+        funds = None
+        if self._funded is not None:
+            tasks.add(funds := asyncio.create_task(self._until_spent(self._funded)))
         try:
             done, _ = await asyncio.wait(
-                {client, runner, funds}, timeout=self.limit, return_when=asyncio.FIRST_COMPLETED
+                tasks, timeout=self.limit, return_when=asyncio.FIRST_COMPLETED
             )
             self.stop()
             if client in done:
@@ -280,13 +293,13 @@ class _Call:
                     if theirs is not None and (theirs in SENDABLE or 3000 <= theirs < 5000)
                     else (1000, "")
                 )
-            elif funds in done:
-                funds.result()
-                ending = SPENT
-                # Closing below says who left.
-                with suppress(RuntimeError, WebSocketDisconnect, TimeoutError):
-                    async with asyncio.timeout(SEND_SECONDS):
-                        await self.socket.send_text(_error(BALANCE_CODE, BALANCE_MESSAGE))
+            elif funds is not None and funds in done:
+                ending = funds.result()
+                if ending == SPENT:
+                    # Closing below says who left.
+                    with suppress(RuntimeError, WebSocketDisconnect, TimeoutError):
+                        async with asyncio.timeout(SEND_SECONDS):
+                            await self.socket.send_text(_error(BALANCE_CODE, BALANCE_MESSAGE))
             else:
                 ending = EXPIRED
             self.code = ending[0]
@@ -294,25 +307,36 @@ class _Call:
                 await self.socket.close(*ending)
             except (RuntimeError, WebSocketDisconnect):
                 return "disconnected"  # The client left in the same moment.
-            return "failed" if ending == LOST else "succeeded"
+            return "failed" if ending in (LOST, UNCHECKED) else "succeeded"
         finally:
-            for task in (client, runner, funds):
+            for task in tasks:
                 task.cancel()
-            await asyncio.gather(client, runner, funds, return_exceptions=True)
+            await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _until_spent(self) -> None:
-        """Returns when a prepaid balance can't cover the next minute."""
+    async def _until_spent(self, covers: Callable[[int], Awaitable[bool]]) -> tuple[int, str]:
+        """Returns how to end a session that its prepaid balance no longer covers.
+
+        A check that fails is tried again while the last one that worked still covers the session.
+        """
         assert self._since is not None
+        # A started second is charged whole, so stop one short of the time that is paid for.
+        covered = self._since + SESSION_AHEAD - 1
+        pause: float = FUNDS_SECONDS
         while True:
-            await asyncio.sleep(FUNDS_SECONDS)
-            if self._funded is None:
-                continue
+            await asyncio.sleep(pause)
+            seconds = math.ceil(time.monotonic() - self._since)
             try:
-                if not await self._funded(math.ceil(time.monotonic() - self._since)):
-                    return
-            except sqlite3.Error:
-                # A busy database is no reason to hang up; the next check is soon.
+                async with asyncio.timeout(covered - time.monotonic()):
+                    if not await covers(seconds):
+                        return SPENT
+            except (sqlite3.Error, TimeoutError):
                 logging.getLogger("inference_gateway").warning("realtime_funds_check_failed")
+                left = covered - time.monotonic()
+                if left <= 0:
+                    return UNCHECKED
+                pause = min(FUNDS_RETRY_SECONDS, left)
+            else:
+                covered, pause = self._since + seconds + SESSION_AHEAD - 1, FUNDS_SECONDS
 
     async def _from_client(self, session: RealtimeSession) -> int | None:
         """Relays until the client leaves, and answers with its close code.

@@ -156,6 +156,26 @@ def test_the_command_line_tops_up_and_shows_a_balance(tmp_path, monkeypatch, cap
     assert run("prices", "list")[0]["hold"] == "0.2"
 
 
+def test_a_price_that_holds_nothing_still_needs_a_balance_in_its_currency(tmp_path):
+    million = Decimal(1_000_000)
+
+    def customer(name, currency, credit):
+        (folder := tmp_path / name).mkdir()
+        price = Price("v1", "fake-model", currency, million, million, hold=Decimal(0))
+        return Customer(folder, credit=credit, price=price)
+
+    for refused in (customer("euro", "eur", "5"), customer("empty", "usd", "0")):
+        with pytest.raises(BalanceTooLow):
+            refused.begin("a")
+    alice = customer("alice", "usd", "0.5")
+    alice.begin("a")
+    alice.begin("b")  # Nothing is held, so both start on the same money.
+    assert alice.money == (Decimal("0.5"), 0, Decimal("0.5"))
+    alice.ledger.record_usage("a", Finished("stop", 1, 0))
+    with pytest.raises(BalanceTooLow):
+        alice.begin("c")
+
+
 def test_a_crash_leaves_no_hold(tmp_path):
     alice = Customer(tmp_path, credit="5")
     alice.begin("a")
@@ -295,6 +315,119 @@ async def test_a_session_ends_when_the_money_does(tmp_path, monkeypatch):
         await when(lambda: alice.money[1] == 0)
     balance, held, _ = alice.money
     assert held == 0 and 58 <= balance < 61 and balance == alice.recorded()
+
+
+def broken(alice, monkeypatch, failures=None):
+    """The balance check fails, every time or the first `failures` times."""
+    real, calls = type(alice.ledger).extend_hold, []
+
+    def extend(self, *args):
+        calls.append(args)
+        if failures is None or len(calls) <= failures:
+            raise sqlite3.OperationalError("database is locked")
+        return real(self, *args)
+
+    monkeypatch.setattr(type(alice.ledger), "extend_hold", extend)
+    return calls
+
+
+def quick(monkeypatch, ahead):
+    monkeypatch.setattr(realtime_socket, "FUNDS_SECONDS", 0.2)
+    monkeypatch.setattr(realtime_socket, "FUNDS_RETRY_SECONDS", 0.1)
+    monkeypatch.setattr(realtime_socket, "SESSION_AHEAD", ahead)
+
+
+async def test_a_session_ends_before_the_time_it_could_not_check(tmp_path, monkeypatch):
+    quick(monkeypatch, 3)
+    alice, backend = caller(tmp_path, "61"), FakeRealtimeBackend()
+    calls = broken(alice, monkeypatch)
+    async with serve(gateway(backend, alice)) as (host, _):
+        async with asyncio.timeout(10), connect(host, key=alice.key) as socket:
+            await socket.wait_closed()
+            assert (socket.close_code, socket.close_reason) == (1011, "balance_unavailable")
+        await when(lambda: alice.money[1] == 0)
+    assert len(calls) > 5 and backend.sessions[0].closed
+    assert 58 <= alice.money[0] <= 59 and alice.money[0] == alice.recorded()
+
+
+async def test_a_check_that_hangs_ends_the_session_too(tmp_path, monkeypatch):
+    quick(monkeypatch, 2)
+    alice, backend = caller(tmp_path, "61"), FakeRealtimeBackend()
+    release = threading.Event()
+    monkeypatch.setattr(type(alice.ledger), "extend_hold", lambda *_: release.wait(10))
+    async with serve(gateway(backend, alice)) as (host, _):
+        async with asyncio.timeout(5), connect(host, key=alice.key) as socket:
+            try:
+                async with asyncio.timeout(3):
+                    while not backend.sessions[0].closed:  # noqa: ASYNC110 - the fake's flag
+                        await asyncio.sleep(0.01)
+            finally:
+                release.set()
+            await socket.wait_closed()
+            assert (socket.close_code, socket.close_reason) == (1011, "balance_unavailable")
+
+
+async def test_a_session_outlives_a_few_failed_checks(tmp_path, monkeypatch):
+    quick(monkeypatch, 3)
+    alice, backend = caller(tmp_path, "100"), FakeRealtimeBackend()
+    calls = broken(alice, monkeypatch, failures=3)
+    async with serve(gateway(backend, alice)) as (host, _):
+        async with connect(host, key=alice.key) as socket:
+            await asyncio.sleep(2.5)
+            await socket.ping()
+        assert socket.close_code == 1000 and len(calls) > 4
+
+
+async def test_an_unlimited_session_ignores_a_broken_check(tmp_path, monkeypatch):
+    quick(monkeypatch, 1)
+    alice, backend = caller(tmp_path, "0"), FakeRealtimeBackend()
+    alice.ledger.set_billing(alice.id, "unlimited")
+    calls = broken(alice, monkeypatch)
+    async with serve(gateway(backend, alice)) as (host, _):
+        async with connect(host, key=alice.key) as socket:
+            await asyncio.sleep(0.5)
+            await socket.ping()
+        assert socket.close_code == 1000 and not calls
+
+
+async def test_a_session_cancelled_while_it_is_admitted_holds_nothing(tmp_path, monkeypatch):
+    alice, backend = caller(tmp_path, "100"), FakeRealtimeBackend()
+    real, entered, release = type(alice.ledger).begin, threading.Event(), threading.Event()
+
+    def slow(self, *args):
+        entered.set()
+        release.wait(5)
+        return real(self, *args)
+
+    monkeypatch.setattr(type(alice.ledger), "begin", slow)
+    app = gateway(backend, alice)
+    scope = {
+        "type": "websocket",
+        "scheme": "ws",
+        "path": "/v1/realtime",
+        "raw_path": b"/v1/realtime",
+        "query_string": f"model={MODEL}".encode(),
+        "headers": [(b"authorization", f"Bearer {alice.key}".encode())],
+        "subprotocols": [],
+        "extensions": {"websocket.http.response": {}},
+    }
+
+    async def receive():
+        return {"type": "websocket.connect"}
+
+    async def send(message):
+        raise AssertionError(message)
+
+    async with app.router.lifespan_context(app):
+        call = asyncio.create_task(app(scope, receive, send))
+        await when(entered.is_set)
+        call.cancel()
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+    with alice.ledger.connection() as db:
+        rows = [tuple(r) for r in db.execute("SELECT outcome,hold FROM requests")]
+    assert rows == [("disconnected", None)] and backend.sessions == []
 
 
 async def test_an_unlimited_session_is_never_cut_off(tmp_path, monkeypatch):
