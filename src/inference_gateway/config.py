@@ -21,6 +21,9 @@ class Settings:
     backend: Literal["fake", "livepeer"] = "fake"
     accounting_db: str | None = None
     alterations: Alterations = DEFAULTS
+    # The operator's API, on a port of its own. None leaves it closed; 0 takes any free port.
+    admin_port: int | None = None
+    admin_host: str = "127.0.0.1"
     # Realtime sessions open at once: for one user of the registry, and for the whole gateway.
     realtime_sessions_per_user: int = 1
     realtime_max_sessions: int = 16
@@ -33,6 +36,11 @@ class Settings:
             raise ValueError("timeout_seconds must be positive and finite")
         if self.accounting_db and self.api_key:
             raise ValueError("Registry mode cannot also use a legacy shared key")
+        if self.admin_port is not None:
+            if not self.accounting_db:
+                raise ValueError("The admin port needs GATEWAY_ACCOUNTING_DB")
+            if not 0 <= self.admin_port <= 65535:
+                raise ValueError("The admin port must be between 0 and 65535")
         if self.api_key == "":
             raise ValueError("api_key cannot be empty")
         if min(self.realtime_sessions_per_user, self.realtime_max_sessions) < 1:

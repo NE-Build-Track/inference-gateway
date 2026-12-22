@@ -12,9 +12,8 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from inference_gateway.adapters.admin_api import create_admin_app
 from inference_gateway.adapters.ledger import SCHEMA, SQLiteLedger
-from inference_gateway.app import create_app
-from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Price
 
 DAY = 86400
@@ -74,7 +73,7 @@ def owner(ledger, keys, who):
 
 
 def client(ledger, who, keys):
-    app = create_app(settings=Settings(accounting_db=ledger.path))
+    app = create_admin_app(ledger)
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://test",
@@ -116,10 +115,10 @@ def test_version_3_ledger_gains_report_indexes_and_keeps_its_data(tmp_path):
     ledger, uid = SQLiteLedger(path), "user_alice"
     SQLiteLedger(path)
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
         names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
         assert {"entry_lookup", "report_window"} <= names
-        db.execute("PRAGMA user_version=7")
+        db.execute("PRAGMA user_version=8")
     assert [u["id"] for u in ledger.users()] == [uid]
     with pytest.raises(ValueError, match="Unsupported accounting schema version"):
         SQLiteLedger(path)
@@ -174,33 +173,30 @@ async def test_request_list_filters_and_pages_in_sql(book):
     insert(ledger, keys, rows)
     every = sorted(rows, key=lambda r: (r[4], r[0]))
     params = {"start_time": START, "end_time": START + DAY, "limit": 4}
-    async with client(ledger, "admin", keys) as admin, client(ledger, "bob", keys) as bob:
-        listed = await pages(admin, "/v1/gateway/requests", params)
+    async with client(ledger, "admin", keys) as admin:
+        listed = await pages(admin, "/admin/requests", params)
         assert [r["id"] for r in listed] == [r[0] for r in every]
         chosen = {**params, "models": "fake-model", "outcomes": "succeeded"}
-        listed = await pages(admin, "/v1/gateway/requests", chosen)
+        listed = await pages(admin, "/admin/requests", chosen)
         assert [r["id"] for r in listed] == [
             r[0] for r in every if r[2] == "fake-model" and r[3] == "succeeded"
         ]
         assert all(r["retail_amount"] == "0.000014000" for r in listed)
-        listed = await pages(bob, "/v1/gateway/requests", params)
+        bob = ledger.authenticate(keys["bob"][1]).user_id
+        listed = await pages(admin, "/admin/requests", {**params, "user_ids": bob})
         assert [r["id"] for r in listed] == [r[0] for r in every if r[1] == "bob"]
         old = await admin.get(
-            "/v1/gateway/requests",
+            "/admin/requests",
             params={**params, "page": offset_cursor(params, START + DAY, 4)},
         )
         assert old.status_code == 200
         assert [r["id"] for r in old.json()["data"]] == [r[0] for r in every[4:8]]
-        first = (await admin.get("/v1/gateway/requests", params=params)).json()
-        misused = await admin.get(
-            "/v1/gateway/usage", params={**params, "page": first["next_page"]}
-        )
+        first = (await admin.get("/admin/requests", params=params)).json()
+        misused = await admin.get("/admin/usage", params={**params, "page": first["next_page"]})
         assert misused.status_code == 400
 
 
-@pytest.mark.parametrize(
-    "path", ["/v1/gateway/usage", "/v1/gateway/costs", "/v1/gateway/wholesale"]
-)
+@pytest.mark.parametrize("path", ["/admin/usage", "/admin/costs", "/admin/wholesale"])
 async def test_bucket_pages_match_a_single_full_read(book, path):
     ledger, keys = book
     rows = []
@@ -232,17 +228,17 @@ async def test_row_cap_applies_to_one_page_and_not_to_request_lists(book):
     insert(ledger, keys, crowded + quiet)
     params = {"start_time": START, "end_time": START + 7 * DAY, "bucket_width": "1d"}
     async with client(ledger, "admin", keys) as c:
-        assert (await c.get("/v1/gateway/usage", params={**params, "limit": 7})).status_code == 400
+        assert (await c.get("/admin/usage", params={**params, "limit": 7})).status_code == 400
         later = {**params, "limit": 2}
         result = await c.get(
-            "/v1/gateway/usage",
+            "/admin/usage",
             params={**later, "page": offset_cursor(later, START + 7 * DAY, 4)},
         )
         assert result.status_code == 200
         day_five = result.json()["data"][1]
         assert day_five["results"][0]["num_model_requests"] == 3
         listed = await c.get(
-            "/v1/gateway/requests",
+            "/admin/requests",
             params={"start_time": START, "end_time": START + 7 * DAY, "limit": 1000},
         )
         assert listed.status_code == 200 and listed.json()["has_more"]
@@ -277,9 +273,7 @@ async def test_reports_run_off_the_event_loop_two_at_a_time(book, monkeypatch):
     async with client(ledger, "admin", keys) as c:
         beat = asyncio.create_task(heartbeat())
         started = time.perf_counter()
-        results = await asyncio.gather(
-            *(c.get("/v1/gateway/requests", params=params) for _ in range(4))
-        )
+        results = await asyncio.gather(*(c.get("/admin/requests", params=params) for _ in range(4)))
         elapsed = time.perf_counter() - started
         done.set()
         await beat

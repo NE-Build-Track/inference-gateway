@@ -10,7 +10,8 @@ import pytest
 from openai import AsyncOpenAI
 
 from inference_gateway.accounting import MeteredBackend, reconcile_once
-from inference_gateway.adapters.ledger import SQLiteLedger
+from inference_gateway.adapters.admin_api import create_admin_app
+from inference_gateway.adapters.ledger import ReusedPriceVersion, SQLiteLedger
 from inference_gateway.app import create_app
 from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Observation, Price
@@ -100,9 +101,10 @@ async def test_an_impossible_count_leaves_a_translated_request_unresolved(book, 
 
 def test_invalid_price_rolls_back_active_version(book):
     ledger, *_ = book
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(ReusedPriceVersion):
         ledger.set_price(Price("v1", "fake-model", "usd", Decimal(9), Decimal(9)))
-    assert ledger.prices()[0]["active"] == 1
+    (kept,) = ledger.prices()
+    assert (kept["active"], kept["input_rate"]) == (1, "1")
     for invalid in ["NaN", "Infinity", "-1"]:
         with pytest.raises(ValueError):
             Price("v2", "fake-model", "usd", Decimal(invalid), Decimal(0))
@@ -135,10 +137,7 @@ async def test_registry_generation_usage_and_reports(book, protocol, streaming):
             headers=headers,
         )
         assert result.status_code == 200
-        report = await client.get(
-            "/v1/gateway/requests", params={"start_time": int(time.time()) - 60}, headers=headers
-        )
-        row = report.json()["data"][0]
+        (row,) = ledger.rows(ledger.authenticate(secret), time.time() - 60, time.time() + 1)
         assert row["id"] == result.headers["x-request-id"]
         assert row["outcome"] == "succeeded" and row["billing_status"] == "charged"
         assert row["input_tokens"] == 0 and row["output_tokens"] == len("Echo: hi")
@@ -161,7 +160,7 @@ async def test_reporting_access_filters_and_openai_sdk(book):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
-        path = "/v1/gateway/requests"
+        path = "/v1/organization/usage/completions"
         params = {"start_time": int(time.time()) - 60}
         for key, status, count in [
             (secret, 200, 1),
@@ -174,14 +173,11 @@ async def test_reporting_access_filters_and_openai_sdk(book):
             )
             assert result.status_code == status
             if count is not None:
-                assert len(result.json()["data"]) == count
+                assert len(result.json()["data"][0]["results"]) == count
         hidden = await client.get(
             path, params={**params, "user_ids": uid}, headers={"x-api-key": other_secret}
         )
-        assert hidden.json()["data"] == []
-        assert (
-            await client.get("/v1/gateway/wholesale", params=params, headers={"x-api-key": secret})
-        ).status_code == 403
+        assert hidden.json()["data"][0]["results"] == []
         api = AsyncOpenAI(
             base_url="http://test/v1",
             api_key=admin,
@@ -200,10 +196,11 @@ async def test_reporting_access_filters_and_openai_sdk(book):
 
 
 async def test_anthropic_reports_pagination_and_currency(book):
-    ledger, _, _, secret = book
+    ledger, uid, _, _ = book
     principal = begin(book)
     ledger.record_usage("req_test", Finished("stop", 10, 20))
-    app = create_app(settings=Settings(accounting_db=ledger.path))
+    _, secret = ledger.create_key(uid, "admin", frozenset({"admin"}))
+    app = create_admin_app(ledger)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://test",
@@ -298,7 +295,7 @@ def test_single_server_lock_and_schema_upgrade(tmp_path):
         db.executescript(SCHEMA)
     ledger = SQLiteLedger(path)
     with ledger.connection() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
     with ledger.server_lock():
         with pytest.raises(ValueError), SQLiteLedger(path).server_lock():
             pass
@@ -334,15 +331,15 @@ async def test_wholesale_observations_are_admin_only_and_not_retail(book):
         ),
     )
     _, admin = ledger.create_key(uid, "admin", frozenset({"admin"}))
-    app = create_app(settings=Settings(accounting_db=ledger.path))
+    app = create_admin_app(ledger)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test", headers={"x-api-key": admin}
     ) as c:
         params = {"start_time": int(time.time()) - 60}
-        row = (await c.get("/v1/gateway/requests", params=params)).json()["data"][0]
+        row = (await c.get("/admin/requests", params=params)).json()["data"][0]
         assert row["wholesale_amount"] == "0.19" and row["retail_amount"] == "0.000050000"
         assert row["wholesale_usage"] == {"duration_ms": 100}
-        report = (await c.get("/v1/gateway/wholesale", params=params)).json()
+        report = (await c.get("/admin/wholesale", params=params)).json()
         assert report["data"][0]["results"][0]["exact_amount"] == "0.19"
 
 
@@ -377,11 +374,8 @@ async def test_unknown_charges_are_not_reported_as_zero_and_detail_is_isolated(b
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as c:
         headers = {"x-api-key": secret}
-        own = await c.get("/v1/gateway/requests/req_test", headers=headers)
-        assert own.status_code == 200 and own.json()["retail_amount"] is None
-        assert (
-            await c.get("/v1/gateway/requests/req_test", headers={"x-api-key": key})
-        ).status_code == 404
+        assert ledger.get_request(ledger.authenticate(secret), "req_test")["retail_amount"] is None
+        assert ledger.get_request(ledger.authenticate(key), "req_test") is None
         result = await c.get(
             "/v1/organization/costs", params={"start_time": int(time.time()) - 10}, headers=headers
         )
@@ -390,20 +384,21 @@ async def test_unknown_charges_are_not_reported_as_zero_and_detail_is_isolated(b
 
 
 async def test_currency_groups_do_not_mix_and_anthropic_rejects_non_usd(book):
-    ledger, _, _, secret = book
+    ledger, uid, _, _ = book
+    _, secret = ledger.create_key(uid, "admin", frozenset({"admin"}))
     begin(book, "usd")
     ledger.record_usage("usd", Finished("stop", 10, 20))
     ledger.set_price(Price("eur-v1", "fake-model", "eur", Decimal(1), Decimal(2)))
     begin(book, "eur")
     ledger.record_usage("eur", Finished("stop", 10, 20))
-    app = create_app(settings=Settings(accounting_db=ledger.path))
+    app = create_admin_app(ledger)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://test",
         headers={"x-api-key": secret},
     ) as c:
         params = {"start_time": int(time.time()) - 60}
-        native = (await c.get("/v1/gateway/costs", params=params)).json()["data"][0]["results"]
+        native = (await c.get("/admin/costs", params=params)).json()["data"][0]["results"]
         assert {r["currency"] for r in native} == {"usd", "eur"}
         assert all(Decimal(r["amount"]) == Decimal("0.00005") for r in native)
         assert (await c.get("/v1/organizations/cost_report", params=params)).status_code == 400
@@ -450,14 +445,14 @@ async def test_cost_reports_never_use_scientific_notation(book):
     begin(book)
     ledger.record_usage("req_test", Finished("stop", 3, 0))
     ledger.observation("req_test", Observation("observed", "job", "1E-7", "usd"))
-    app = create_app(settings=Settings(accounting_db=ledger.path))
+    app = create_admin_app(ledger)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
         for path, amount in {
-            "/v1/gateway/costs": "0.000000300",
+            "/admin/costs": "0.000000300",
             "/v1/organizations/cost_report": "0.000030000",
-            "/v1/gateway/wholesale": "0.0000001",
+            "/admin/wholesale": "0.0000001",
         }.items():
             response = await client.get(
                 path, params={"start_time": time.time() - 60}, headers={"x-api-key": secret}

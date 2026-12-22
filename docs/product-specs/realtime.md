@@ -65,7 +65,7 @@ runner is held for them. The price is the one in force when the session starts.
   still in the wholesale report.
 - Tokens are recorded when the runner reports them, and don't change the charge. A count above a billion is ignored.
 
-`GET /v1/gateway/usage` reports `session_seconds`.
+`GET /admin/usage`, on the [private port](admin-api.md), reports `session_seconds`.
 
 ## Configure a realtime model
 

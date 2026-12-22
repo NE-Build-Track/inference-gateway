@@ -4,11 +4,109 @@ import argparse
 import json
 import os
 import sqlite3
+from contextlib import AbstractContextManager, nullcontext
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.core.accounting import DEFAULT_HOLD, Price
+
+
+def _recorded(ledger: SQLiteLedger, args: argparse.Namespace) -> AbstractContextManager[None]:
+    """Logs a change under the action name the admin API gives it. Reading logs nothing."""
+    area, action = args.area, getattr(args, "action", None)
+    detail: dict[str, Any] = {}
+    match area, action:
+        case "users", "create":
+            name, target = "user.create", None
+        case "users", "disable":
+            name, target, detail = "user.change", args.user_id, {"disabled": True}
+        case "users", "billing":
+            name, target, detail = "user.change", args.user_id, {"billing": args.billing}
+        case "credits", "add":
+            detail = {"amount": args.amount, "operation_id": args.operation_id}
+            name, target = "credit.add", args.user_id
+        case "keys", "create":
+            detail = {"user_id": args.user_id, "scopes": sorted(args.scopes.split(","))}
+            name, target = "key.create", None
+        case "keys", ("revoke" | "rotate"):
+            name, target = f"key.{action}", args.key_id
+        case "prices", "set":
+            name, target, detail = "price.set", args.version, {"model": args.model}
+        case "prices", "retire":
+            name, target = "price.retire", args.version
+        case "adjust", _:
+            detail = {"amount": args.amount, "operation_id": args.operation_id}
+            name, target = "request.adjust", args.request_id
+        case "accounting", "retry":
+            name, target = "request.reconcile", args.request_id
+        case _:
+            return nullcontext()
+    return ledger.recorded("cli", name, target, detail)
+
+
+def _run(ledger: SQLiteLedger, args: argparse.Namespace) -> Any:
+    result: Any = {"ok": True}
+    if args.area == "users":
+        if args.action == "create":
+            result = {
+                "user_id": ledger.create_user(
+                    args.name, "unlimited" if args.unlimited else "prepaid", args.currency
+                )
+            }
+        elif args.action == "list":
+            result = ledger.users()
+        elif args.action == "balance":
+            result = ledger.balance(args.user_id)
+        elif args.action == "billing":
+            ledger.set_billing(args.user_id, args.billing)
+        else:
+            ledger.disable_user(args.user_id)
+    elif args.area == "credits":
+        if args.action == "list":
+            result = ledger.credits(args.user_id)
+        else:
+            ledger.credit(args.user_id, Decimal(args.amount), args.reason, args.operation_id)
+            result = ledger.balance(args.user_id)
+    elif args.area == "keys":
+        if args.action == "create":
+            kid, secret = ledger.create_key(
+                args.user_id, args.name, frozenset(args.scopes.split(",")), args.expires
+            )
+            result = {"key_id": kid, "secret": secret}
+        elif args.action == "rotate":
+            kid, secret = ledger.rotate_key(args.key_id)
+            result = {"key_id": kid, "secret": secret}
+        elif args.action == "list":
+            result = ledger.keys(args.user_id)
+        else:
+            ledger.revoke_key(args.key_id)
+    elif args.area == "prices":
+        if args.action == "list":
+            result = ledger.prices()
+        elif args.action == "retire":
+            ledger.retire_price(args.version)
+        else:
+            ledger.set_price(
+                Price.by_minute(args.version, args.model, args.currency, Decimal(args.per_minute))
+                if args.per_minute is not None
+                else Price(
+                    args.version,
+                    args.model,
+                    args.currency,
+                    Decimal(args.input_per_million),
+                    Decimal(args.output_per_million),
+                    Decimal(args.cached_input_per_million)
+                    if args.cached_input_per_million is not None
+                    else None,
+                    hold=DEFAULT_HOLD if args.hold is None else Decimal(args.hold),
+                )
+            )
+    elif args.area == "accounting":
+        ledger.retry_reconciliation(args.request_id)
+    else:
+        ledger.adjustment(args.request_id, Decimal(args.amount), args.reason, args.operation_id)
+    return result
 
 
 def main() -> None:
@@ -73,68 +171,8 @@ def main() -> None:
             parser.error("--per-minute replaces the token rates")
     try:
         ledger = SQLiteLedger(args.db)
-        result: Any = {"ok": True}
-        if args.area == "users":
-            if args.action == "create":
-                result = {
-                    "user_id": ledger.create_user(
-                        args.name, "unlimited" if args.unlimited else "prepaid", args.currency
-                    )
-                }
-            elif args.action == "list":
-                result = ledger.users()
-            elif args.action == "balance":
-                result = ledger.balance(args.user_id)
-            elif args.action == "billing":
-                ledger.set_billing(args.user_id, args.billing)
-            else:
-                ledger.disable_user(args.user_id)
-        elif args.area == "credits":
-            if args.action == "list":
-                result = ledger.credits(args.user_id)
-            else:
-                ledger.credit(args.user_id, Decimal(args.amount), args.reason, args.operation_id)
-                result = ledger.balance(args.user_id)
-        elif args.area == "keys":
-            if args.action == "create":
-                kid, secret = ledger.create_key(
-                    args.user_id, args.name, frozenset(args.scopes.split(",")), args.expires
-                )
-                result = {"key_id": kid, "secret": secret}
-            elif args.action == "rotate":
-                kid, secret = ledger.rotate_key(args.key_id)
-                result = {"key_id": kid, "secret": secret}
-            elif args.action == "list":
-                result = ledger.keys(args.user_id)
-            else:
-                ledger.revoke_key(args.key_id)
-        elif args.area == "prices":
-            if args.action == "list":
-                result = ledger.prices()
-            elif args.action == "retire":
-                ledger.retire_price(args.version)
-            else:
-                ledger.set_price(
-                    Price.by_minute(
-                        args.version, args.model, args.currency, Decimal(args.per_minute)
-                    )
-                    if args.per_minute is not None
-                    else Price(
-                        args.version,
-                        args.model,
-                        args.currency,
-                        Decimal(args.input_per_million),
-                        Decimal(args.output_per_million),
-                        Decimal(args.cached_input_per_million)
-                        if args.cached_input_per_million is not None
-                        else None,
-                        hold=DEFAULT_HOLD if args.hold is None else Decimal(args.hold),
-                    )
-                )
-        elif args.area == "accounting":
-            ledger.retry_reconciliation(args.request_id)
-        else:
-            ledger.adjustment(args.request_id, Decimal(args.amount), args.reason, args.operation_id)
+        with _recorded(ledger, args):
+            result = _run(ledger, args)
         print(json.dumps(result))
     except (ValueError, sqlite3.Error, InvalidOperation):
         parser.exit(

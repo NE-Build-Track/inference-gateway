@@ -10,11 +10,12 @@ import json
 import math
 import secrets
 import sqlite3
+import threading
 import time
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,8 @@ from inference_gateway.core.accounting import (
     SETTLED_STATUSES,
     BalanceTooLow,
     Billing,
+    Conflict,
+    Missing,
     NoPrice,
     Observation,
     Price,
@@ -96,11 +99,30 @@ CREATE TRIGGER immutable_credits_delete BEFORE DELETE ON credits BEGIN
 CREATE TRIGGER immutable_hold_price BEFORE UPDATE OF hold ON prices BEGIN
  SELECT RAISE(ABORT,'Price versions are immutable'); END;
 """
+AUDIT = """
+CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT, created REAL NOT NULL,
+ actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT, detail TEXT NOT NULL);
+CREATE TRIGGER immutable_audit_update BEFORE UPDATE ON audit BEGIN
+ SELECT RAISE(ABORT,'The change log is immutable'); END;
+CREATE TRIGGER immutable_audit_delete BEFORE DELETE ON audit BEGIN
+ SELECT RAISE(ABORT,'The change log is immutable'); END;
+"""
 REPORT_FILTERS = frozenset({"key_id", "user_id", "model", "outcome"})
 REPORT_ROW_LIMIT = 10000
 
 
-class ReusedPriceVersion(ValueError):
+@dataclass
+class _Change:
+    """A change log record, written by the transaction that makes the change."""
+
+    actor: str
+    action: str
+    target: str | None
+    detail: dict[str, Any]
+    done: bool = False
+
+
+class ReusedPriceVersion(Conflict):
     """A price version is one price for good, so a new price needs a new version."""
 
     def __init__(self, model: str, version: str) -> None:
@@ -128,6 +150,7 @@ class SQLiteLedger:
         if path == ":memory:":
             raise ValueError("Accounting requires a file database")
         self.path = path
+        self._local = threading.local()  # The change this thread is making, if it is logged.
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).touch(mode=0o600, exist_ok=True)
         Path(path).chmod(0o600)
@@ -173,7 +196,10 @@ class SQLiteLedger:
                     "BEGIN IMMEDIATE;\n" + BALANCES + "PRAGMA user_version=6;\nCOMMIT;"
                 )
                 version = 6
-            if version != 6:
+            if version == 6:
+                db.executescript("BEGIN IMMEDIATE;\n" + AUDIT + "PRAGMA user_version=7;\nCOMMIT;")
+                version = 7
+            if version != 7:
                 raise ValueError("Unsupported accounting schema version")
         Path(path).chmod(0o600)
 
@@ -198,8 +224,60 @@ class SQLiteLedger:
         try:
             with db:
                 yield db
+                self._log_change(db)
         finally:
             db.close()
+
+    @property
+    def _change(self) -> _Change | None:
+        return getattr(self._local, "change", None)
+
+    @contextmanager
+    def recorded(
+        self,
+        actor: str,
+        action: str,
+        target: str | None = None,
+        detail: dict[str, Any] | None = None,
+    ) -> Iterator[None]:
+        """Logs the first ledger write made inside, in that write's own transaction.
+
+        Both happen or neither does. A write that creates its target names it, and one that repeats
+        an operation already applied logs nothing.
+        """
+        self._local.change = _Change(actor, action, target, detail or {})
+        try:
+            yield
+        finally:
+            self._local.change = None
+
+    def _log_change(self, db: sqlite3.Connection) -> None:
+        change = self._change
+        if change is None or change.done:
+            return
+        change.done = True
+        db.execute(
+            "INSERT INTO audit(created,actor,action,target,detail) VALUES (?,?,?,?,?)",
+            (time.time(), change.actor, change.action, change.target, json.dumps(change.detail)),
+        )
+
+    def _created(self, target: str) -> None:
+        if self._change is not None and self._change.target is None:
+            self._change.target = target
+
+    def _unchanged(self) -> None:
+        if self._change is not None:
+            self._change.done = True
+
+    def changes(self, limit: int = 100, before: int | None = None) -> list[dict[str, Any]]:
+        with self.connection() as db:
+            return [
+                {**dict(r), "detail": json.loads(r["detail"])}
+                for r in db.execute(
+                    "SELECT * FROM audit WHERE ? IS NULL OR id<? ORDER BY id DESC LIMIT ?",
+                    (before, before, limit),
+                )
+            ]
 
     def create_user(self, name: str, billing: Billing = "prepaid", currency: str = "usd") -> str:
         if not name.strip():
@@ -212,6 +290,7 @@ class SQLiteLedger:
                 "INSERT INTO users(id,name,billing,currency) VALUES (?,?,?,?)",
                 (uid, name, billing, currency.lower()),
             )
+            self._created(uid)
         return uid
 
     def users(self) -> list[dict[str, Any]]:
@@ -221,13 +300,38 @@ class SQLiteLedger:
     def disable_user(self, user_id: str) -> None:
         with self.connection() as db:
             if not db.execute("UPDATE users SET disabled=1 WHERE id=?", (user_id,)).rowcount:
-                raise ValueError("Unknown user")
+                raise Missing("Unknown user")
+
+    def user(self, user_id: str) -> dict[str, Any]:
+        with self.connection() as db:
+            row = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        if not row:
+            raise Missing("Unknown user")
+        return dict(row)
+
+    def update_user(
+        self,
+        user_id: str,
+        name: str | None = None,
+        disabled: bool | None = None,
+        billing: Billing | None = None,
+    ) -> None:
+        """Applies what is given. Disabling and billing take effect on the next request."""
+        if name is not None and not name.strip():
+            raise ValueError("User name required")
+        with self.connection() as db:
+            if not db.execute(
+                "UPDATE users SET name=COALESCE(?,name),disabled=COALESCE(?,disabled),"
+                "billing=COALESCE(?,billing) WHERE id=?",
+                (name, disabled, billing, user_id),
+            ).rowcount:
+                raise Missing("Unknown user")
 
     def set_billing(self, user_id: str, billing: Billing) -> None:
         """Applies to the next request. One already admitted is settled as it was admitted."""
         with self.connection() as db:
             if not db.execute("UPDATE users SET billing=? WHERE id=?", (billing, user_id)).rowcount:
-                raise ValueError("Unknown user")
+                raise Missing("Unknown user")
 
     def credit(self, user_id: str, amount: Decimal, reason: str, operation_id: str) -> None:
         """Adds money once per operation ID. A negative amount corrects an earlier one."""
@@ -245,7 +349,7 @@ class SQLiteLedger:
             db.execute("BEGIN IMMEDIATE")
             user = db.execute("SELECT currency FROM users WHERE id=?", (user_id,)).fetchone()
             if not user:
-                raise ValueError("Unknown user")
+                raise Missing("Unknown user")
             previous = db.execute("SELECT * FROM credits WHERE id=?", (operation_id,)).fetchone()
             if previous:
                 if (previous["user_id"], Decimal(previous["amount"]), previous["reason"]) != (
@@ -253,7 +357,8 @@ class SQLiteLedger:
                     amount,
                     reason,
                 ):
-                    raise ValueError("Conflicting credit operation ID")
+                    raise Conflict("Conflicting credit operation ID")
+                self._unchanged()
                 return
             db.execute(
                 "INSERT INTO credits VALUES (?,?,?,?,?,?)",
@@ -275,7 +380,7 @@ class SQLiteLedger:
             db.execute("BEGIN")  # One view of the balance and of what is held from it.
             user = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
             if not user:
-                raise ValueError("Unknown user")
+                raise Missing("Unknown user")
             balance, held = Decimal(user["balance"]), self._held(db, user_id)
         return {
             "billing": user["billing"],
@@ -309,7 +414,7 @@ class SQLiteLedger:
                 (request_id,),
             ).fetchone()
             if not row:
-                raise ValueError("Unknown request")
+                raise Missing("Unknown request")
             if not row["prepaid"] or row["held"] is None:
                 return True
             wanted = _price(row).set_aside(seconds)
@@ -353,7 +458,9 @@ class SQLiteLedger:
         self, user_id: str, name: str, scopes: frozenset[str], expires: float | None = None
     ) -> tuple[str, str]:
         with self.connection() as db:
-            return self._issue(db, user_id, name, scopes, expires)
+            issued = self._issue(db, user_id, name, scopes, expires)
+            self._created(issued[0])
+            return issued
 
     def keys(self, user_id: str | None = None) -> list[dict[str, Any]]:
         with self.connection() as db:
@@ -369,7 +476,7 @@ class SQLiteLedger:
     def revoke_key(self, key_id: str) -> None:
         with self.connection() as db:
             if not db.execute("UPDATE api_keys SET revoked=1 WHERE id=?", (key_id,)).rowcount:
-                raise ValueError("Unknown key")
+                raise Missing("Unknown key")
 
     def rotate_key(self, key_id: str) -> tuple[str, str]:
         with self.connection() as db:
@@ -378,7 +485,7 @@ class SQLiteLedger:
                 "SELECT * FROM api_keys WHERE id=? AND revoked=0", (key_id,)
             ).fetchone()
             if not row:
-                raise ValueError("Unknown or revoked key")
+                raise Missing("Unknown or revoked key")
             result = self._issue(
                 db,
                 row["user_id"],
@@ -406,6 +513,8 @@ class SQLiteLedger:
     def set_price(self, price: Price) -> None:
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM prices WHERE version=?", (price.version,)).fetchone():
+                raise ReusedPriceVersion(price.model, price.version)
             self._activate(db, price)
 
     def seed_prices(self, prices: Iterable[Price]) -> tuple[str, ...]:
@@ -436,7 +545,7 @@ class SQLiteLedger:
         """Stops new requests at this price. Its model isn't for sale until another is set."""
         with self.connection() as db:
             if not db.execute("UPDATE prices SET active=0 WHERE version=?", (version,)).rowcount:
-                raise ValueError("Unknown price version")
+                raise Missing("Unknown price version")
 
     def _activate(self, db: sqlite3.Connection, price: Price) -> None:
         db.execute("UPDATE prices SET active=0 WHERE model=?", (price.model,))
@@ -525,7 +634,7 @@ class SQLiteLedger:
                 (request_id,),
             ).fetchone()
             if not row:
-                raise ValueError("Unknown request")
+                raise Missing("Unknown request")
             if row["input_tokens"] is not None:
                 if (row["input_tokens"], row["output_tokens"], row["cached_input_tokens"] or 0) != (
                     usage.input_tokens,
@@ -574,7 +683,7 @@ class SQLiteLedger:
                 (request_id,),
             ).fetchone()
             if not row:
-                raise ValueError("Unknown request")
+                raise Missing("Unknown request")
             if row["seconds"] is not None:
                 if row["seconds"] != seconds:
                     raise ValueError("Conflicting duration; use an explicit adjustment")
@@ -627,7 +736,7 @@ class SQLiteLedger:
                 (request_id,),
             ).fetchone()
             if not row:
-                raise ValueError("Unknown request")
+                raise Missing("Unknown request")
             previous = db.execute(
                 "SELECT * FROM entries WHERE id=?", ("adjust_" + operation_id,)
             ).fetchone()
@@ -637,7 +746,8 @@ class SQLiteLedger:
                     amount,
                     reason,
                 ):
-                    raise ValueError("Conflicting adjustment operation ID")
+                    raise Conflict("Conflicting adjustment operation ID")
+                self._unchanged()
                 return
             db.execute(
                 "INSERT INTO entries VALUES (?,?,?,?,?,?,?)",
@@ -690,7 +800,7 @@ class SQLiteLedger:
                 "SELECT created,input_tokens FROM requests WHERE id=?", (request_id,)
             ).fetchone()
             if not row:
-                raise ValueError("Unknown request")
+                raise Missing("Unknown request")
             # Nothing left to learn once the cost is final and the engine has the usage, or there
             # is no usage to give it.
             settled = value.status in SETTLED_STATUSES and (
@@ -737,7 +847,7 @@ class SQLiteLedger:
                 "UPDATE requests SET next_reconcile=0,reconcile_failures=0 WHERE id=?",
                 (request_id,),
             ).rowcount:
-                raise ValueError("Unknown request")
+                raise Missing("Unknown request")
 
     def reconcile_failed(self, request_id: str) -> None:
         with self.connection() as db:

@@ -50,10 +50,16 @@ def test_cli_and_http_acceptance(tmp_path):
         "--cached-input-per-million",
         "0.1",
     )
-    with socket.socket() as sock:
+    with socket.socket() as sock, socket.socket() as other:
         sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    env = {**os.environ, "GATEWAY_ACCOUNTING_DB": db, "GATEWAY_BACKEND": "fake"}
+        other.bind(("127.0.0.1", 0))
+        port, admin_port = sock.getsockname()[1], other.getsockname()[1]
+    env = {
+        **os.environ,
+        "GATEWAY_ACCOUNTING_DB": db,
+        "GATEWAY_BACKEND": "fake",
+        "GATEWAY_ADMIN_PORT": str(admin_port),
+    }
     env.pop("GATEWAY_API_KEY", None)
     server = subprocess.Popen(
         [sys.executable, "-m", "inference_gateway", "--port", str(port)],
@@ -61,7 +67,16 @@ def test_cli_and_http_acceptance(tmp_path):
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    url = f"http://127.0.0.1:{port}"
+    url, private = f"http://127.0.0.1:{port}", f"http://127.0.0.1:{admin_port}"
+
+    def recorded():
+        response = httpx.get(
+            private + "/admin/requests",
+            params={"start_time": int(time.time()) - 120, "user_ids": alice},
+            headers={"x-api-key": credentials["ADMIN"]},
+        )
+        return response.json()["data"] if response.status_code == 200 else None
+
     try:
         with httpx.Client(base_url=url, timeout=2) as http:
             for _ in range(100):
@@ -76,6 +91,7 @@ def test_cli_and_http_acceptance(tmp_path):
             suite_env = {
                 **env,
                 "GATEWAY_TEST_URL": url,
+                "GATEWAY_TEST_ADMIN_URL": private,
                 "GATEWAY_MODEL_NAME": "fake-model",
                 "GATEWAY_TEST_INPUT_RATE": "1",
                 "GATEWAY_TEST_OUTPUT_RATE": "2",
@@ -91,11 +107,7 @@ def test_cli_and_http_acceptance(tmp_path):
                 timeout=40,
             )
             assert result.returncode == 0, result.stdout
-            before = http.get(
-                "/v1/gateway/requests",
-                params={"start_time": int(time.time()) - 120},
-                headers={"x-api-key": credentials["A"]},
-            ).json()["data"]
+            before = recorded()
             cli(
                 "prices",
                 "set",
@@ -121,17 +133,21 @@ def test_cli_and_http_acceptance(tmp_path):
             rotated = cli("keys", "rotate", key_ids["A2"])
             assert (
                 http.get(
-                    "/v1/gateway/requests",
+                    "/v1/organization/costs",
                     params={"start_time": int(time.time()) - 120},
                     headers={"x-api-key": credentials["A2"]},
                 ).status_code
                 == 401
             )
-            after = http.get(
-                "/v1/gateway/requests",
-                params={"start_time": int(time.time()) - 120},
-                headers={"x-api-key": rotated["secret"]},
-            ).json()["data"]
+            assert (
+                http.get(
+                    "/v1/organization/costs",
+                    params={"start_time": int(time.time()) - 120},
+                    headers={"x-api-key": rotated["secret"]},
+                ).status_code
+                == 200
+            )
+            after = recorded()
             assert [r["retail_amount"] for r in before] == [r["retail_amount"] for r in after]
             assert all(r["price_version"] == "v1" for r in after)
             cli("users", "disable", bob)
@@ -151,24 +167,16 @@ def test_cli_and_http_acceptance(tmp_path):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        with httpx.Client(base_url=url, timeout=2) as http:
-            for _ in range(100):
-                try:
-                    response = http.get(
-                        "/v1/gateway/requests",
-                        params={"start_time": int(time.time()) - 120},
-                        headers={"x-api-key": rotated["secret"]},
-                    )
-                    if response.status_code == 200:
-                        assert [r["retail_amount"] for r in after] == [
-                            r["retail_amount"] for r in response.json()["data"]
-                        ]
-                        break
-                except httpx.TransportError:
-                    pass
-                time.sleep(0.05)
-            else:
-                raise AssertionError("Restart did not restore reporting")
+        for _ in range(100):
+            try:
+                if (rows := recorded()) is not None:
+                    assert [r["retail_amount"] for r in after] == [r["retail_amount"] for r in rows]
+                    break
+            except httpx.TransportError:
+                pass
+            time.sleep(0.05)
+        else:
+            raise AssertionError("Restart did not restore reporting")
     finally:
         server.terminate()
         server.wait(timeout=10)

@@ -19,9 +19,14 @@ paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DE
 | `GATEWAY_CATALOG_FILE` | Unset | The models to sell, with their runner apps and prices; see [the catalog](product-specs/catalog.md) |
 | `GATEWAY_REALTIME_SESSIONS_PER_USER` | `1` | [Realtime sessions](product-specs/realtime.md) one customer may hold at once |
 | `GATEWAY_REALTIME_MAX_SESSIONS` | `16` | Realtime sessions the gateway holds at once |
+| `GATEWAY_ADMIN_PORT` | Unset | Opens [the admin API](product-specs/admin-api.md) on this port; needs `GATEWAY_ACCOUNTING_DB` |
+| `GATEWAY_ADMIN_HOST` | `127.0.0.1`; `0.0.0.0` inside the Compose container | Address the admin API listens on |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Positive finite generation deadline; at most 3600 with the Livepeer backend |
 | CLI `--host` | `127.0.0.1` | Listen address |
 | CLI `--port` | `8000` | Listen port |
+
+The log line `admin_port_open` gives the admin port once it accepts requests. If the port is taken, the gateway
+doesn't start. Never publish it to the internet: an admin key can add credit and create keys.
 
 Authentication is disabled only when both identity settings are unset. The `livepeer` backend pays for
 every request, so it refuses to start that way unless `GATEWAY_ALLOW_UNAUTHENTICATED=true`, which is

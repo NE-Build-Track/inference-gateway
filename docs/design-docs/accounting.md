@@ -3,7 +3,9 @@
 The gateway supports multiple users and API keys in one process. Set
 `GATEWAY_ACCOUNTING_DB` to a durable SQLite file to enable registry authentication and
 accounting. Compose defaults to `/data/gateway.db`. The CLI and HTTP server use the same
-file. The CLI is the administrative boundary; no public key-creation endpoint exists.
+file. Users, keys and prices are
+managed from the CLI or through [the admin API](../product-specs/admin-api.md) on its private port. The public port has
+no endpoint that changes them.
 
 ## Identity and migration
 
@@ -14,8 +16,8 @@ are shown only when issued or rotated. They are not saved in the database or log
 | Permission | Access |
 | --- | --- |
 | `inference` | Call the OpenAI, Anthropic and System One endpoints, hold realtime sessions and list models |
-| `reports` | Read the owner's requests, usage and retail charges across their keys |
-| `admin` | Inference and reporting across users, including wholesale observations |
+| `reports` | Read the owner's usage and retail charges across their keys |
+| `admin` | Everything above across users, and the whole [admin API](../product-specs/admin-api.md) |
 
 A reporting key is user-scoped, not limited to its own key ID. Filters never broaden its
 access. Revocation and user disabling take effect on the next request; an admitted
@@ -169,17 +171,25 @@ including both the gateway and engine databases.
 
 ## Reporting API
 
-| GET endpoint | Result |
+Two reports are public, because the OpenAI SDK can call them. They take a key with `reports`, which sees its own
+user, or with `admin`.
+
+| Public GET endpoint | Result |
 | --- | --- |
 | `/v1/organization/usage/completions` | OpenAI-shaped usage buckets |
 | `/v1/organization/costs` | OpenAI-shaped retail cost buckets |
+
+The others are on the [private port](../product-specs/admin-api.md) and need a key with `admin`.
+
+| Private GET endpoint | Result |
+| --- | --- |
 | `/v1/organizations/usage_report/messages` | Anthropic-shaped usage buckets |
 | `/v1/organizations/cost_report` | Anthropic-shaped retail cost buckets |
-| `/v1/gateway/requests` | Request records and exact retail ledger entries |
-| `/v1/gateway/requests/{request_id}` | One authorized request; 404 for another user's record |
-| `/v1/gateway/usage` | Usage buckets with gateway grouping options |
-| `/v1/gateway/costs` | Exact decimal retail cost buckets |
-| `/v1/gateway/wholesale` | Admin-only wholesale observations and comparable margins |
+| `/admin/requests` | Request records and exact retail ledger entries |
+| `/admin/requests/{request_id}` | One request |
+| `/admin/usage` | Usage buckets with gateway grouping options |
+| `/admin/costs` | Exact decimal retail cost buckets |
+| `/admin/wholesale` | Wholesale observations and comparable margins |
 
 These are supported subsets of provider reporting APIs, not full organization-management
 implementations. Both authentication header styles work for reporting. Inference retains
@@ -201,7 +211,7 @@ authorized requests; lower `limit` or narrow the window if it does. Request list
 
 Reports run in worker threads, at most two at once, so a large read never stalls inference. Each read
 uses an index; schema version 4 added `entries(request_id, created, id)` and `requests(created, id)`. Version 5 added prices by the minute and the
-seconds of a realtime session, which `/v1/gateway/usage` reports as `session_seconds`. Version 6 added balances. Older gateways refuse a
+seconds of a realtime session, which `/admin/usage` reports as `session_seconds`. Version 6 added balances, and version 7 the change log. Older gateways refuse a
 newer database.
 `X-Gateway-Accounting-As-Of` identifies report generation time. Request records expose the
 actual wholesale observation time; it may be older. Responses use `Cache-Control: no-store`.

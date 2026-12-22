@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from inference_gateway.accounting import MeteredBackend, reconciliation_loop
 from inference_gateway.adapters import response_api
+from inference_gateway.adapters.admin_api import create_admin_app
 from inference_gateway.adapters.alterations import RefusedRequest, refuse_stored_state
 from inference_gateway.adapters.http_stream import ManagedStreamingResponse
 from inference_gateway.adapters.ledger import SQLiteLedger
@@ -33,7 +34,7 @@ from inference_gateway.adapters.model_catalog import (
 from inference_gateway.adapters.native_http import NativeHTTPResponse
 from inference_gateway.adapters.native_request import envelope
 from inference_gateway.adapters.realtime_socket import SessionSlots, serve_realtime
-from inference_gateway.adapters.reports import attach_reports
+from inference_gateway.adapters.reports import PUBLIC_REPORTS, attach_reports
 from inference_gateway.adapters.responses import (
     Protocol,
     ResponseIdentity,
@@ -59,6 +60,7 @@ from inference_gateway.core.models import Event
 from inference_gateway.core.native import NativeBackend
 from inference_gateway.core.realtime import RealtimeBackend
 from inference_gateway.core.service import GenerationService
+from inference_gateway.listener import listening
 from inference_gateway.runtime import (
     EngineFactory,
     build_engine,
@@ -256,6 +258,19 @@ def create_app(
                     with suppress(asyncio.CancelledError):
                         await worker
 
+        @asynccontextmanager
+        async def private_port() -> AsyncIterator[None]:
+            """Opens after the resources it reads, and closes before them."""
+            if ledger is None or config.admin_port is None:
+                yield
+                return
+            async with listening(
+                create_admin_app(ledger), config.admin_host, config.admin_port
+            ) as port:
+                app.state.admin_port = port
+                logger.info(json.dumps({"event": "admin_port_open", "port": port}))
+                yield
+
         if owns_engine:
             options = livepeer_settings or load_livepeer_settings(config)
             async with livepeer_backend(
@@ -272,7 +287,7 @@ def create_app(
                 catalog = live.validated_models
                 routes = live.routes
                 try:
-                    async with accounting_worker():
+                    async with accounting_worker(), private_port():
                         yield
                 finally:
                     native = None
@@ -282,7 +297,7 @@ def create_app(
                     catalog = tuple
                     routes = ()
         else:
-            async with accounting_worker():
+            async with accounting_worker(), private_port():
                 yield
 
     @asynccontextmanager
@@ -299,7 +314,7 @@ def create_app(
     app = FastAPI(title="Agent-compatible endpoint gateway", version="0.4.0", lifespan=lifespan)
 
     if ledger:
-        attach_reports(app, ledger)
+        attach_reports(app, ledger, PUBLIC_REPORTS)
 
     @app.get("/readyz")
     async def readiness() -> JSONResponse:

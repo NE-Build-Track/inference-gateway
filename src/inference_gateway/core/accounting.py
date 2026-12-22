@@ -26,6 +26,14 @@ BALANCE_CODE = "credit_balance_exhausted"
 BALANCE_MESSAGE = "Your prepaid balance is too low for this request. Add credit to continue."
 
 
+class Missing(ValueError):
+    """No such user, key, price or request."""
+
+
+class Conflict(ValueError):
+    """The ID was already used for something else."""
+
+
 NOT_FOR_SALE = "Model has no configured retail price"
 
 

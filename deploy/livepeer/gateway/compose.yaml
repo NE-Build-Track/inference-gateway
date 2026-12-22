@@ -95,7 +95,13 @@ services:
       # Empty selects the single-model settings above; JSON can configure multiple routes.
       GATEWAY_MODEL_ROUTES: ${GATEWAY_MODEL_ROUTES:-}
       SSL_CERT_DIR: /etc/ssl/certs:/etc/ssl/pinned
-    ports: ["127.0.0.1:${GATEWAY_PORT:-8000}:8000"]
+      # Unset leaves the admin API closed. Compose publishes it on the host's loopback address only.
+      GATEWAY_ADMIN_PORT: ${GATEWAY_ADMIN_PORT:-}
+      GATEWAY_ADMIN_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8000}:8000"
+      # While it's unset, 0 takes any free host port, so nothing on 8001 is disturbed.
+      - "127.0.0.1:${GATEWAY_ADMIN_PORT:-0}:${GATEWAY_ADMIN_PORT:-8001}"
     volumes:
       - gateway-data:/data
       - ./config/runner-trust:/etc/ssl/pinned:ro
