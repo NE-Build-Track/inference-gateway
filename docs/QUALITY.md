@@ -206,7 +206,8 @@ fixture changed; `make check` passes. No paid run has happened on it.
 
 On 22 December the gateway moved to the candidate for Builder Core `v0.4.3` (`1b26324`), and every database starts
 empty. `make check` passes, and [every paid suite](../live-runner/tests/one-schema-2026-12-22.md) gave the results of
-20 December.
+20 December. The same day the pin moved from that commit to the release, `livepeer-builder==0.4.3` (`357f8fe`), whose
+code is the same. `make check` passes on it.
 
 On 20 December the local orchestrator project started on node v1.0.13 (`7fafb26`) for the first time,
 offchain, with a CPU stand-in for vLLM at its fixed address. Before, the node refused the rendered

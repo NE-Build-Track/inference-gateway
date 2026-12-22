@@ -10,9 +10,7 @@ dependencies = [
     "uvicorn>=0.30,<1",
     "pydantic>=2.7,<3",
     "anyio>=4,<5",
-    # Builder Core v0.4.3's candidate, tasks/mz/one-migration (22 December 2026): one first migration, 0100, on
-    # an empty database (Core D90). It becomes livepeer-builder==0.4.3 once that is on PyPI.
-    "livepeer-builder @ git+https://github.com/NE-Build-Track/livepeer-builder-core.git@1b26324dbc87d380dcbf7c9678094533df27841f",
+    "livepeer-builder==0.4.3",
     # Uvicorn serves /v1/realtime with it.
     "websockets>=14,<17",
 ]
