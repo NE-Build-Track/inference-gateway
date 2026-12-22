@@ -113,6 +113,7 @@ CREATE TRIGGER immutable_audit_delete BEFORE DELETE ON audit BEGIN
 FIRST_VERSION = 5
 STEPS = {6: BALANCES, 7: AUDIT}
 SCHEMA_VERSION = max(STEPS)
+BUSY_SECONDS = 5  # How long a write waits for another one.
 REPORT_FILTERS = frozenset({"key_id", "user_id", "model", "outcome"})
 REPORT_ROW_LIMIT = 10000
 
@@ -161,24 +162,47 @@ class SQLiteLedger:
         Path(path).touch(mode=0o600, exist_ok=True)
         Path(path).chmod(0o600)
         with self.connection() as db:
-            db.execute("PRAGMA journal_mode=WAL")
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version == 0:
-                self._step(db, FIRST_VERSION, SCHEMA)
-                version = FIRST_VERSION
-            elif not FIRST_VERSION <= version <= SCHEMA_VERSION:
-                raise ValueError(
-                    f"Unsupported accounting schema version {version}: another release made this "
-                    "database. Point GATEWAY_ACCOUNTING_DB at a new file"
-                )
-            for number in range(version + 1, SCHEMA_VERSION + 1):
-                self._step(db, number, STEPS[number])
+            self._use_wal(db)
+            if self._version(db) != SCHEMA_VERSION:
+                self._upgrade(db)
         Path(path).chmod(0o600)
 
     @staticmethod
-    def _step(db: sqlite3.Connection, number: int, script: str) -> None:
-        """The change and its number are one transaction, so a crash leaves neither."""
-        db.executescript(f"BEGIN IMMEDIATE;\n{script}\nPRAGMA user_version={number};\nCOMMIT;")
+    def _use_wal(db: sqlite3.Connection) -> None:
+        """SQLite refuses this at once, without its usual wait, while another process does it."""
+        give_up = time.monotonic() + BUSY_SECONDS
+        while True:
+            try:
+                db.execute("PRAGMA journal_mode=WAL")
+                return
+            except sqlite3.OperationalError as exc:
+                if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY or time.monotonic() > give_up:
+                    raise
+                time.sleep(0.02)
+
+    @staticmethod
+    def _version(db: sqlite3.Connection) -> int:
+        return int(db.execute("PRAGMA user_version").fetchone()[0])
+
+    def _upgrade(self, db: sqlite3.Connection) -> None:
+        """Every change and the new number are one transaction, so a crash leaves none of them."""
+        # Otherwise `executescript` commits first, which would let go of the lock.
+        db.autocommit = True
+        db.execute("BEGIN IMMEDIATE")
+        # Read under the lock: another process may have upgraded while this one waited for it.
+        version = self._version(db)
+        if version == 0:
+            db.executescript(SCHEMA)
+            version = FIRST_VERSION
+        elif not FIRST_VERSION <= version <= SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported accounting schema version {version}: another release made this "
+                "database. Point GATEWAY_ACCOUNTING_DB at a new file"
+            )
+        for number in range(version + 1, SCHEMA_VERSION + 1):
+            db.executescript(STEPS[number])
+        db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        db.execute("COMMIT")
 
     @contextmanager
     def server_lock(self) -> Iterator[None]:
@@ -195,7 +219,7 @@ class SQLiteLedger:
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
-        db = sqlite3.connect(self.path, timeout=5)
+        db = sqlite3.connect(self.path, timeout=BUSY_SECONDS)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         try:
@@ -713,8 +737,9 @@ class SQLiteLedger:
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT r.user_id,r.prepaid,p.currency FROM requests r JOIN prices p ON "
-                "p.version=r.price_version WHERE r.id=?",
+                "SELECT r.user_id,r.prepaid,p.currency,u.currency AS paid_in FROM requests r "
+                "JOIN prices p ON p.version=r.price_version JOIN users u ON u.id=r.user_id "
+                "WHERE r.id=?",
                 (request_id,),
             ).fetchone()
             if not row:
@@ -731,6 +756,12 @@ class SQLiteLedger:
                     raise Conflict("Conflicting adjustment operation ID")
                 self._unchanged()
                 return
+            if row["prepaid"] and amount and row["currency"] != row["paid_in"]:
+                # Only a free model's request can differ: any other needs a balance in its currency.
+                raise ValueError(
+                    f"This request is priced in {row['currency']}, and the user's balance is in "
+                    f"{row['paid_in']}. Credit the balance instead"
+                )
             db.execute(
                 "INSERT INTO entries VALUES (?,?,?,?,?,?,?)",
                 (

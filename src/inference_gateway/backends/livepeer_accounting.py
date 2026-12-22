@@ -1,11 +1,17 @@
 """Project the engine's accounting through public APIs, without owning its ledger."""
 
+import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
 from livepeer_builder import ActorApi, ActorContext, NotFound
 
-from inference_gateway.core.accounting import Observation, believable, plain
+from inference_gateway.core.accounting import (
+    MAX_REQUEST_TOKENS,
+    Observation,
+    believable,
+    plain,
+)
 from inference_gateway.core.models import Finished
 
 TOKENS = frozenset({"prompt_tokens", "completion_tokens", "cached_prompt_tokens"})
@@ -19,6 +25,8 @@ class LivepeerAccounting:
     def __init__(self, engine: ActorApi, actor: ActorContext) -> None:
         self.engine = engine
         self.actor = actor
+        # Requests whose impossible count is in the log, so that refreshes don't repeat it.
+        self._logged: set[str] = set()
 
     async def observe(
         self, request_id: str, job_id: str | None, usage: Finished | None, created: float
@@ -66,16 +74,21 @@ class LivepeerAccounting:
             quantities = dict(job.usage.quantities) if job.usage else {}
             if job.usage:
                 q = job.usage.quantities
-                if "prompt_tokens" in q and "completion_tokens" in q:
+                # Each count is checked by itself: a report may lack the others.
+                if any(q.get(name, 0) > MAX_REQUEST_TOKENS for name in TOKENS):
+                    quantities = {k: v for k, v in q.items() if k not in TOKENS}
+                    if request_id not in self._logged:
+                        self._logged.add(request_id)
+                        logging.getLogger("inference_gateway").warning(
+                            "impossible_token_count request_id=%s", request_id
+                        )
+                elif "prompt_tokens" in q and "completion_tokens" in q:
                     measured = Finished(
                         "stop",
                         q["prompt_tokens"],
                         q["completion_tokens"],
                         q.get("cached_prompt_tokens", 0),
                     )
-                    if not believable(measured):
-                        measured = None
-                        quantities = {k: v for k, v in quantities.items() if k not in TOKENS}
             cost = await self.engine.costs.for_job(self.actor, job.id)
             amount = (
                 plain(cost.fees.fee_usd)
