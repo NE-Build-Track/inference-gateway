@@ -38,6 +38,20 @@ The gateway's requests cost $0.014172, and the probes a little more. Over both r
 spent allowance are equal to the last digit ($0.028048086778679839). `lpb costs verify`: 323 jobs, no difference. All 44
 prepaid balances equal their credits less their charges, with nothing held.
 
+## Voice again, after the second review
+
+A second review changed how voice sessions end: nothing passes in either direction once the charged time stops. Three
+sessions ran on 23 December on an image built from `3c191e9` and `main` at `d374dca`.
+
+| Session | Result |
+| --- | --- |
+| `scripts/test-live-realtime.py`, `openai` 3.52.0 | 9 of 9 |
+| $0.13 of credit, with the client still sending audio | The error event, then 1008 after 60 seconds. Charged for 61, the last one started |
+| `max_session_seconds` set to 40, with the client still sending audio | 1008 `session_expired` at 40 seconds. Charged for 40 |
+
+Each charge was exact and nothing stayed held. `lpb costs verify`: 399 jobs, no difference. The client can't see what the
+runner receives after the charge stops, so that part has automated tests only. The text suites weren't repeated.
+
 ## Not covered
 
 Impossible token counts, since no runner reported one, and a voice session cancelled while it is admitted: both have
