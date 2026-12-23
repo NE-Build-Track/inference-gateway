@@ -7,6 +7,7 @@ the transaction that makes it.
 """
 
 import json
+import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass
@@ -14,6 +15,8 @@ from decimal import Decimal
 from importlib.metadata import version
 from typing import Annotated, Any
 
+import anyio
+import anyio.to_thread
 from fastapi import Depends, FastAPI, Header, Query
 from pydantic import Field
 from starlette.types import ASGIApp
@@ -31,6 +34,7 @@ from inference_gateway.adapters.answers import (
     Refused,
     RequestRecord,
     Scope,
+    Totals,
     User,
     UserPage,
 )
@@ -46,6 +50,7 @@ from inference_gateway.adapters.private_api import (
     permitted,
 )
 from inference_gateway.adapters.reports import PRIVATE_REPORTS, attach_reports
+from inference_gateway.adapters.totals import By, totals
 from inference_gateway.catalog import CatalogPrice
 from inference_gateway.core.accounting import Billing, Principal, email_address
 
@@ -119,6 +124,7 @@ def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> Fa
     )
 
     explain_mistakes(app)
+    adding = anyio.CapacityLimiter(1)
 
     def recorded(
         who: Operator, action: str, target: str | None = None, detail: dict[str, Any] | None = None
@@ -240,6 +246,23 @@ def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> Fa
     def retire_price(who: Caller, version: Id) -> Done:
         change(who, "price.retire", ledger.retire_price, version)
         return Done()
+
+    # --- Totals ---
+
+    @app.get("/admin/totals")
+    async def read_totals(
+        _: Caller,
+        start_time: Annotated[float, Query(allow_inf_nan=False)],
+        end_time: Annotated[float | None, Query(allow_inf_nan=False)] = None,
+        by: By = "model",
+        limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    ) -> Totals:
+        """Everything between two times, and its largest parts or newest days."""
+        end = time.time() + 1 if end_time is None else end_time
+        # Adding up holds the interpreter for a while, so only one such call runs at a time.
+        return await anyio.to_thread.run_sync(
+            totals, ledger, start_time, end, by, limit, limiter=adding
+        )
 
     # --- Requests. Listing them, and the other reports, is in reports.py. ---
 

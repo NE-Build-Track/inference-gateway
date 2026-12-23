@@ -196,6 +196,7 @@ The others are on the [private port](../product-specs/admin-api.md) and need a k
 | `/v1/organizations/cost_report` | Anthropic-shaped retail cost buckets |
 | `/admin/requests` | Request records and exact retail ledger entries |
 | `/admin/requests/{request_id}` | One request |
+| `/admin/totals` | Requests, charges, network cost and margin over any number of requests |
 | `/admin/usage` | Usage buckets with gateway grouping options |
 | `/admin/costs` | Exact decimal retail cost buckets |
 | `/admin/wholesale` | Wholesale observations and comparable margins |
@@ -218,7 +219,8 @@ counts requests. Follow `next_page` using the same query and `page`. Cursors pre
 end time and pagination position, but do not freeze accounting against later reconciliation.
 A request-list cursor resumes after the last request returned, so later pages never repeat or skip
 one. A bucket report reads only the buckets on its page, and one page may cover at most 10,000
-authorized requests; lower `limit` or narrow the window if it does. Request lists have no such cap.
+authorized requests; lower `limit` or narrow the window if it does. Request lists have no such cap, and neither has
+[`/admin/totals`](../product-specs/admin-api.md#totals), which adds up inside the database: about 2 seconds for 300,000 requests.
 
 Reports run in worker threads, at most two at once, so a large read never stalls inference. Each read
 uses an index; schema version 4 added `entries(request_id, created, id)` and `requests(created, id)`. Version 5 added prices by the minute and the

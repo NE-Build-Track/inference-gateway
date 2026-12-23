@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import type { RequestRecord } from '../../api/generated/staff.ts'
+import { startOf } from '../../shared/time/time.model.ts'
 import { answers, refusal, ann as zoe } from '../../test/answers.ts'
 import { StaffApp } from '../StaffApp.tsx'
 
@@ -232,6 +233,40 @@ test('money given back is taken off the charge, once', async () => {
     body: { amount: '-0.7', reason: 'Broken answer', operation_id: '0-0-0-0-1' },
   }
   expect(sent()).toEqual([call, call, call])
+})
+
+test("a correction moves the overview's figures at once", async () => {
+  const total = {
+    requests: 1,
+    failed: 0,
+    costs: [],
+    cost_unknown: 0,
+    margins: [],
+    margin_unknown: 0,
+  }
+  const sales = (amount: string) => ({
+    body: {
+      total: { ...total, charges: [{ amount, currency: 'usd' }], charge_unknown: 0 },
+      data: [],
+      has_more: false,
+    },
+  })
+  openOne({
+    [`GET /api/totals?start_time=${startOf(7, NOW)}&by=model`]: [sales('0.5'), sales('0.25')],
+    'POST /api/requests/req_1/adjustments': { body: request },
+  })
+  history.replaceState(null, '', '/')
+  const screen = await render(<StaffApp />)
+  await expect.element(screen.getByText('$0.50')).toBeVisible()
+  history.pushState(null, '', '/requests/req_1')
+  dispatchEvent(new PopStateEvent('popstate'))
+  await screen.getByRole('button', { name: 'Correct the charge' }).click()
+  await screen.getByLabelText('Amount in USD').fill('0.25')
+  await screen.getByLabelText('Reason').fill('Broken answer')
+  await screen.getByRole('button', { name: 'Continue' }).click()
+  await screen.getByRole('button', { name: 'Give $0.25 back' }).click()
+  await screen.getByRole('link', { name: 'Overview' }).click()
+  await expect.element(screen.getByText('$0.25')).toBeVisible()
 })
 
 test('charging more says whose balance pays, or that none does', async () => {

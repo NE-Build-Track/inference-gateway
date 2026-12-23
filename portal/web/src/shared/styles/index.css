@@ -399,12 +399,12 @@
     text-decoration: none;
     border-block-end: 3px solid transparent;
 
-    &[aria-current="page"] {
-      border-color: var(--link);
-      font-weight: 600;
-    }
     &:hover {
       border-color: var(--edge);
+    }
+    &[aria-current] {
+      border-color: var(--link);
+      font-weight: 600;
     }
   }
 
@@ -484,6 +484,30 @@
     background: var(--raised);
     border-radius: var(--radius);
     font-size: 0.85rem;
+  }
+
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: var(--space);
+
+    & > div {
+      padding: var(--space);
+      background: var(--raised);
+      border-radius: var(--radius);
+    }
+    & dt {
+      font-weight: 500;
+    }
+    & dd {
+      margin: 0;
+    }
+    & .figure {
+      font-size: var(--step-1);
+      font-weight: 650;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
   }
 
   .facts {

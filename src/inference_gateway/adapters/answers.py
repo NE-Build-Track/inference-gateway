@@ -201,6 +201,46 @@ class Page[T](BaseModel):
     next_page: str | None
 
 
+class Amount(BaseModel):
+    amount: str
+    currency: str
+
+
+class Total(BaseModel):
+    """Amounts have one entry for each currency. An `unknown` counts the requests they leave out.
+
+    `failed` includes the requests that a stopping gateway interrupted.
+    """
+
+    requests: int
+    failed: int
+    input_tokens: int
+    output_tokens: int
+    seconds: int
+    characters: int
+    images: int
+    charges: list[Amount]
+    charge_unknown: int
+    costs: list[Amount]
+    cost_unknown: int
+    margins: list[Amount]
+    margin_unknown: int
+
+
+class TotalRow(Total):
+    """One part of a total. It has the field that it was asked for by, and the others are null."""
+
+    start_time: int | None
+    model: str | None
+    user_id: str | None
+
+
+class Totals(BaseModel):
+    total: Total
+    data: list[TotalRow]
+    has_more: bool
+
+
 class Bucket[T](BaseModel):
     object: Literal["bucket"]
     start_time: int

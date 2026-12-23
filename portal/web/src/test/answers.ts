@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 
-type Answer = { status?: number; body?: unknown } | Error | Promise<never>
+type Reply = { status?: number; body?: unknown } | Error
+type Answer = Reply | Promise<Reply>
 export type Asked = { call: string; body: unknown }
 
 /**

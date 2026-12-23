@@ -1,7 +1,7 @@
 # The portal
 
 Web pages for the people who run a gateway and for its customers. **It isn't finished:** the staff pages
-lack an overview, and customers can only sign in. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
+are complete, but customers can only sign in. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
 
 One program runs as either portal. The **staff** portal belongs on a private network. The **customer** portal is meant for the internet, behind
 your HTTPS proxy.
@@ -36,6 +36,7 @@ customer seems to come from your proxy, and together they use up that limit.
 
 | Page | What it does |
 | --- | --- |
+| Overview | Shows requests, sales, network cost and margin for today, 7 days or 31 days, by model, user or day |
 | Users | Finds users by name, address or ID, or by a low balance, and adds one |
 | One user | Shows the balance and credits; adds credit or takes it back; creates, replaces and revokes keys; changes or disables the user |
 | Requests | Lists requests, the newest first, by time, model, outcome or user |
@@ -45,6 +46,8 @@ customer seems to come from your proxy, and together they use up that limit.
 
 - **Money, keys and prices ask first.** Each question shows what will change, such as the balance before and after. If an answer gets lost, trying again in the same dialog can't move
   the money twice.
+- **The overview says what it leaves out.** A network cost that isn't known yet can't be added, so the page counts the requests that are missing. Days start at midnight where
+  the reader is.
 - **A new key is shown once.** The page forgets it when the dialog closes.
 - **Keys made here call models, or read their owner's usage.** To make one with the `admin` or `portal` permission, use
   [the `gateway` command](../docs/product-specs/admin-api.md).

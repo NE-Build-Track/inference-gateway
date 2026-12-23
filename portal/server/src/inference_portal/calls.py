@@ -44,6 +44,7 @@ CALLS: dict[Kind, tuple[Call, ...]] = {
         _staff("GET", "/requests/{request_id}"),
         _staff("POST", "/requests/{request_id}/adjustments"),
         _staff("POST", "/requests/{request_id}/reconcile"),
+        _staff("GET", "/totals"),
         _staff("GET", "/usage"),
         _staff("GET", "/costs"),
         _staff("GET", "/wholesale"),
