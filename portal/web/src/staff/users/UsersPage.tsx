@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { PageHead } from '../../shared/ui/PageHead.view.tsx'
 import { Ready } from '../../shared/ui/Ready.tsx'
 import { AddUser } from './AddUser.view.tsx'
 import { FindUsers } from './FindUsers.view.tsx'
-import { UsersHead } from './UsersHead.view.tsx'
 import { UserTable } from './UserTable.view.tsx'
 import { addressOf, searchIn, userRow } from './users.model.ts'
 import { useAddUser, useUsers } from './users.queries.ts'
@@ -15,7 +15,7 @@ export function UsersPage() {
   const users = useUsers(search)
   return (
     <>
-      <UsersHead onAdd={() => setAdding(true)} />
+      <PageHead title="Users" action="Add a user" onAction={() => setAdding(true)} />
       <FindUsers search={search} onSearch={(wanted) => setAddress(addressOf(wanted))} />
       <Ready query={users}>
         {(found) => (

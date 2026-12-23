@@ -30,7 +30,10 @@ from inference_portal.settings import Settings  # noqa: E402
 PORTS = {"staff": 18102, "customer": 18103}
 MAIL, GATEWAY = 18104, 18105
 BROWSERS = ("chromium", "firefox", "webkit")
-STAFF = ("zoe", *(f"{n}-{b}" for n in ("staff-a", "staff-b", "staff-c") for b in BROWSERS))
+STAFF = (
+    "zoe",
+    *(f"{n}-{b}" for n in ("staff-a", "staff-b", "staff-c", "staff-d") for b in BROWSERS),
+)
 CUSTOMERS = (
     "ann",
     "bob",

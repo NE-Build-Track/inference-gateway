@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { addCredit, listCredits } from '../../../api/generated/staff.ts'
-import { useRefreshUsers, userKey } from '../users.queries.ts'
+import { useOperationId } from '../../../shared/operation.ts'
+import { useRefresh } from '../../../shared/refresh.ts'
+import { USERS, userKey } from '../users.queries.ts'
 import type { CreditDraft } from './credits.types.ts'
 
 export function useCredits(user: string) {
@@ -12,11 +13,10 @@ export function useCredits(user: string) {
   })
 }
 
-/** Every try carries the same ID, so the gateway adds the credit once however often it is sent. */
 export function useAddCredit(user: string) {
-  const [operation] = useState(() => crypto.randomUUID())
+  const operation = useOperationId()
   return useMutation({
     mutationFn: (draft: CreditDraft) => addCredit(user, { ...draft, operation_id: operation }),
-    onSettled: useRefreshUsers(),
+    onSettled: useRefresh(USERS),
   })
 }

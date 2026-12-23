@@ -1,13 +1,20 @@
 import { Route, Routes } from 'react-router'
 import { PortalApp } from '../shared/PortalApp.tsx'
 import { NotFound } from '../shared/ui/NotFound.view.tsx'
+import { ChangesPage } from './changes/ChangesPage.tsx'
 import { Overview } from './Overview.view.tsx'
+import { PricesPage } from './prices/PricesPage.tsx'
+import { RequestPage } from './requests/RequestPage.tsx'
+import { RequestsPage } from './requests/RequestsPage.tsx'
 import { UserPage } from './users/UserPage.tsx'
 import { UsersPage } from './users/UsersPage.tsx'
 
 const PLACES = [
   { to: '/', label: 'Overview' },
   { to: '/users', label: 'Users' },
+  { to: '/requests', label: 'Requests' },
+  { to: '/prices', label: 'Prices' },
+  { to: '/changes', label: 'Change log' },
 ] as const
 
 export function StaffApp() {
@@ -17,6 +24,10 @@ export function StaffApp() {
         <Route index element={<Overview />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="users/:id" element={<UserPage />} />
+        <Route path="requests" element={<RequestsPage />} />
+        <Route path="requests/:id" element={<RequestPage />} />
+        <Route path="prices" element={<PricesPage />} />
+        <Route path="changes" element={<ChangesPage />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </PortalApp>

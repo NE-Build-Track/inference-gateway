@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { User } from '../../../api/generated/staff.ts'
+import { moneyProblem } from '../../../shared/operation.ts'
 import { Ready } from '../../../shared/ui/Ready.tsx'
 import { Section } from '../../../shared/ui/Section.view.tsx'
 import { Balance } from './Balance.view.tsx'
 import { ConfirmCredit } from './ConfirmCredit.view.tsx'
 import { CreditForm } from './CreditForm.view.tsx'
-import { balanceOf, creditPlan, creditProblem } from './credits.model.ts'
+import { balanceOf, creditPlan } from './credits.model.ts'
 import { useAddCredit, useCredits } from './credits.queries.ts'
 
 export function BalanceSection({ user }: { user: User }) {
@@ -41,7 +42,7 @@ function AddingCredit({ user, onClose }: { user: User; onClose: () => void }) {
     <ConfirmCredit
       plan={creditPlan(user, draft)}
       busy={add.isPending}
-      problem={creditProblem(add.error)}
+      problem={moneyProblem(add.error)}
       onConfirm={() => add.mutate(draft, { onSuccess: onClose })}
       onBack={() => setReady(false)}
       onClose={onClose}

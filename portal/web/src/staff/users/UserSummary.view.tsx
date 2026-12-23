@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { Facts } from '../../shared/ui/Facts.view.tsx'
 import { Title } from '../../shared/ui/Title.view.tsx'
 import type { UserSummaryProps } from './users.types.ts'
 
@@ -15,20 +16,16 @@ export function UserSummary({ user, onChange }: UserSummaryProps) {
         </h1>
         {user.disabled && <span className="tag">Disabled</span>}
       </div>
-      <dl className="facts">
-        <div>
-          <dt>Email address</dt>
-          <dd>{user.email ?? 'None'}</dd>
-        </div>
-        <div>
-          <dt>Billing</dt>
-          <dd>{user.billing === 'prepaid' ? 'Prepaid' : 'Unlimited'}</dd>
-        </div>
-        <div>
-          <dt>ID</dt>
-          <dd translate="no">{user.id}</dd>
-        </div>
-      </dl>
+      <Facts
+        facts={[
+          { name: 'Email address', value: user.email ?? 'None' },
+          { name: 'Billing', value: user.billing === 'prepaid' ? 'Prepaid' : 'Unlimited' },
+          { name: 'ID', value: user.id },
+        ]}
+      />
+      <p>
+        <Link to={`/requests?user=${encodeURIComponent(user.id)}`}>Their requests</Link>
+      </p>
       <div className="actions start">
         <button type="button" className="second" onClick={() => onChange('details')}>
           Change name or address
