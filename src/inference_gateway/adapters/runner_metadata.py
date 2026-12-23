@@ -40,6 +40,18 @@ PROFILES = {
         "usage": "speech.characters.v1",
         "stream_usage": "none",
     },
+    "transcriptions": {
+        "path": "/v1/audio/transcriptions",
+        "profile": "openai.transcriptions.v1",
+        "usage": "audio.seconds.v1",
+        "stream_usage": "none",
+    },
+    "translations": {
+        "path": "/v1/audio/translations",
+        "profile": "openai.translations.v1",
+        "usage": "audio.seconds.v1",
+        "stream_usage": "none",
+    },
 }
 
 

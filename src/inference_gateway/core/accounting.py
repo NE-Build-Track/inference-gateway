@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any, Literal, Protocol
 
-from inference_gateway.core.models import Characters, Finished, Usage
+from inference_gateway.core.models import Characters, Finished, Seconds, Usage
 
 SCOPES = frozenset({"inference", "reports", "admin"})
 QUANTUM = Decimal("0.000000001")
@@ -13,6 +13,9 @@ QUANTUM = Decimal("0.000000001")
 SETTLED_STATUSES = frozenset({"none", "observed", "corrected", "unavailable"})
 # More tokens than any one request can use. A runner that reports more has miscounted.
 MAX_REQUEST_TOKENS = 10_000_000
+MAX_RECORDING_SECONDS = 86_400  # Likewise: no upload the gateway takes is a day long.
+# How a realtime session is recorded. Its seconds are time open, and any other request's are audio.
+REALTIME = "realtime"
 # What a running request sets aside from a prepaid balance, unless its price says otherwise.
 DEFAULT_HOLD = Decimal("0.05")
 REFRESH_FLOOR = 60.0
@@ -57,6 +60,8 @@ def believable(usage: Usage) -> bool:
     """Whether a runner's counts could be real. A count that can't be is never charged or kept."""
     if isinstance(usage, Characters):
         return True  # The gateway counted them itself.
+    if isinstance(usage, Seconds):
+        return usage.count <= MAX_RECORDING_SECONDS
     return max(usage.input_tokens, usage.output_tokens) <= MAX_REQUEST_TOKENS
 
 
@@ -91,7 +96,8 @@ SESSION_AHEAD = 60
 
 @dataclass(frozen=True)
 class Price:
-    """A model's retail rate: by tokens, by a session's open time, or by the characters spoken."""
+    """A model's retail rate: by tokens, by the characters spoken, or by the minute, which is of a
+    session's open time or of a recording."""
 
     version: str
     model: str
@@ -104,8 +110,10 @@ class Price:
     per_million_characters: Decimal | None = None
 
     @classmethod
-    def by_minute(cls, version: str, model: str, currency: str, rate: Decimal) -> "Price":
-        return cls(version, model, currency, Decimal(0), Decimal(0), None, rate)
+    def by_minute(
+        cls, version: str, model: str, currency: str, rate: Decimal, hold: Decimal = DEFAULT_HOLD
+    ) -> "Price":
+        return cls(version, model, currency, Decimal(0), Decimal(0), None, rate, hold)
 
     @classmethod
     def by_character(cls, version: str, model: str, currency: str, rate: Decimal) -> "Price":
@@ -123,14 +131,18 @@ class Price:
         )
         return not any(rates)
 
-    def set_aside(self, seconds: int = 0, characters: int = 0) -> Decimal:
+    def set_aside(
+        self, seconds: int = 0, characters: int = 0, *, recording: bool = False
+    ) -> Decimal:
         """What a running request holds: a session's time so far and one more minute, speech's whole
-        charge, which is known before it starts, or `hold`."""
+        charge, which is known before it starts, or `hold`. A recording's length isn't known."""
         if self.free:
             return Decimal(0)
         if self.unit == "character":
             return self.charge_characters(characters)
-        return self.hold if self.per_minute is None else self.charge_time(seconds + SESSION_AHEAD)
+        if self.per_minute is None or recording:
+            return self.hold
+        return self.charge_time(seconds + SESSION_AHEAD)
 
     @property
     def unit(self) -> Unit:
@@ -149,7 +161,7 @@ class Price:
 
     def charge_time(self, seconds: int) -> Decimal:
         if self.per_minute is None or seconds < 0:
-            raise ValueError("A session needs a minute price and a duration")
+            raise ValueError("Time needs a minute price and a duration")
         with localcontext() as context:
             context.prec = 50
             return (Decimal(seconds) * self.per_minute / 60).quantize(

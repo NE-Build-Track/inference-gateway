@@ -54,7 +54,8 @@ financial arithmetic. Anthropic cost amounts are decimal strings in USD cents.
 
 A [realtime session](../product-specs/realtime.md#what-it-costs) is charged by time instead: `seconds * per_minute / 60`,
 rounded the same way. [Speech](../product-specs/speech.md#what-it-costs) is charged by the text:
-`characters * per_million_characters / 1,000,000`. A price has one of these units, and serves only its own kind of model.
+`characters * per_million_characters / 1,000,000`. A [transcription](../product-specs/transcription.md#what-it-costs) is
+charged like a session, for the length of its recording. A price has one of these units, and serves only its own kind of model.
 
 The database holds the prices. The [catalog file](../product-specs/catalog.md) gives a model its first price, and
 `gateway prices set` or the admin API changes it. `gateway prices retire VERSION` stops selling a model: it isn't
@@ -108,7 +109,7 @@ Repeating an operation ID adds nothing, and reusing it for another amount, reaso
 amount corrects an earlier credit. Credits, like charges, are never edited.
 
 **While a request runs, it holds part of the balance**, because its cost isn't known until it ends. Without a hold, a
-hundred requests sent together could each see the same last few cents. The hold is $0.05, or the price's own `hold`.
+hundred requests sent together could each see the same last few cents. The hold is $0.05, or the price's own `hold`, for tokens and recordings.
 A request starts only if the balance, less every hold, covers its own. The check and the hold are one transaction.
 A price may hold 0: its requests then start while anything is left, however many run at once.
 

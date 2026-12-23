@@ -4,7 +4,7 @@ One JSON file lists every model the gateway sells: the runner app that serves it
 Set `GATEWAY_CATALOG_FILE` to its path. The gateway reads it **once, at startup**, so a change needs a restart.
 
 [catalog.example.json](../../deploy/livepeer/gateway/config/catalog/catalog.example.json) has a chat model, a
-speech model and a realtime model, at the [example prices](#example-prices) below.
+speech model, a transcription model and a realtime model, at the [example prices](#example-prices) below.
 
 ## A model
 
@@ -27,7 +27,7 @@ A `validated` model also takes the [translation settings](extended-generation.md
 | `currency` | Three letters; `usd` by default |
 | `input_per_million`, `output_per_million` | For tokens. Both are required, unless one of the next two replaces them |
 | `cached_input_per_million` | For cached input tokens; the input rate by default |
-| `per_minute` | For a realtime model, instead of the token rates |
+| `per_minute` | For a realtime or [transcription](transcription.md) model, instead of the token rates |
 | `per_million_characters` | For a [speech model](speech.md), instead of the token rates |
 | `hold` | What each running request sets aside from a [prepaid balance](../design-docs/accounting.md#prepaid-balances); 0.05 by default. With 0, requests run while any balance is left. Not for a realtime model, which holds its next minute, or a speech model, which holds its whole charge |
 
@@ -57,6 +57,9 @@ Speech is $0.80 for a million characters. Others ask [$0.62](https://openrouter.
 [$0.80](https://deepinfra.com/hexgrad/Kokoro-82M/api) for Kokoro, and OpenAI [$15](https://developers.openai.com/api/docs/models/tts-1)
 for its own `tts-1`.
 
+Transcription is $0.0018 a minute. Hosted Whisper large v3 [costs $0.0004 to $0.0018](https://openrouter.ai/openai/whisper-large-v3/providers),
+and OpenAI asks about $0.006 for its own `whisper-1`.
+
 **Compare them with what your runners charge you.** A runner may ask a flat price for each request, and the gateway has
 no minimum charge, so short requests can lose money at these rates. At $0.00012 a request, Gemma breaks even at about
 600 tokens in and 200 out. The [admin API's reports](admin-api.md) show the margin.
@@ -72,5 +75,5 @@ no minimum charge, so short requests can lose money at these rates. At $0.00012 
   model and app pair or one model with two modes, which give a general configuration error.
 - It holds no secrets, so it can be kept in version control. Keys and payment settings stay in the environment.
 
-Without the file, `GATEWAY_MODEL_ROUTES` and `gateway prices set` work as before. For a realtime model's price, use
+Without the file, `GATEWAY_MODEL_ROUTES` and `gateway prices set` work as before. For the price of a realtime or transcription model, use
 `gateway prices set --model NAME --version VERSION --per-minute RATE`, and for a speech model's, `--per-million-characters RATE`.

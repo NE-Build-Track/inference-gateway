@@ -16,7 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from inference_gateway.adapters.ledger import SQLiteLedger
-from inference_gateway.core.accounting import plain
+from inference_gateway.core.accounting import REALTIME, plain
 
 # Reports run in worker threads so a large read cannot stall inference on the event loop. Their
 # Python work still competes for the interpreter lock, so only this many run at once; the rest wait.
@@ -344,7 +344,14 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
                                 )
                                 if gateway:
                                     result["session_seconds"] = sum(
-                                        r["seconds"] or 0 for r in members
+                                        r["seconds"] or 0
+                                        for r in members
+                                        if r["protocol"] == REALTIME
+                                    )
+                                    result["audio_seconds"] = sum(
+                                        r["seconds"] or 0
+                                        for r in members
+                                        if r["protocol"] != REALTIME
                                     )
                                     result["characters"] = sum(
                                         r["characters"] or 0 for r in members

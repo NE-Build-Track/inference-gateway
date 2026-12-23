@@ -88,7 +88,13 @@ def _run(ledger: SQLiteLedger, args: argparse.Namespace) -> Any:
             ledger.retire_price(args.version)
         else:
             ledger.set_price(
-                Price.by_minute(args.version, args.model, args.currency, Decimal(args.per_minute))
+                Price.by_minute(
+                    args.version,
+                    args.model,
+                    args.currency,
+                    Decimal(args.per_minute),
+                    DEFAULT_HOLD if args.hold is None else Decimal(args.hold),
+                )
                 if args.per_minute is not None
                 else Price.by_character(
                     args.version, args.model, args.currency, Decimal(args.per_million_characters)
@@ -154,7 +160,9 @@ def main() -> None:
         price.add_argument("--" + field, required=True)
     for field in ["input-per-million", "output-per-million"]:
         price.add_argument("--" + field)
-    price.add_argument("--per-minute", help="For a realtime model, instead of the token rates")
+    price.add_argument(
+        "--per-minute", help="For a realtime or transcription model, instead of the token rates"
+    )
     price.add_argument(
         "--per-million-characters", help="For a speech model, instead of the token rates"
     )
@@ -177,8 +185,10 @@ def main() -> None:
                 "Give --input-per-million and --output-per-million, --per-minute, "
                 "or --per-million-characters"
             )
-        others = (*tokens, args.cached_input_per_million, args.hold)
-        if len(replaced) > 1 or (replaced and others != (None,) * 4):
+        others = (*tokens, args.cached_input_per_million)
+        if args.hold is not None and args.per_million_characters is not None:
+            parser.error("Speech holds its whole charge, so it takes no --hold")
+        if len(replaced) > 1 or (replaced and others != (None,) * 3):
             parser.error("--per-minute and --per-million-characters replace the token rates")
     try:
         ledger = SQLiteLedger(args.db)

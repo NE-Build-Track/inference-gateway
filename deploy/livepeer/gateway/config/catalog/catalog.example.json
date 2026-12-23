@@ -17,6 +17,11 @@
       "price": {"version": "kokoro-example-1", "currency": "usd", "per_million_characters": "0.80"}
     },
     {
+      "name": "whisper-large-v3",
+      "app": "blueclaw/audio/whisper-large-v3",
+      "price": {"version": "whisper-example-1", "currency": "usd", "per_minute": "0.0018"}
+    },
+    {
       "name": "voice-agent",
       "app": "live/voice-agent",
       "mode": "realtime",

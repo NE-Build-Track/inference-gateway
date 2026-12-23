@@ -71,7 +71,7 @@ process per database and keep the database volume across restarts.
 | `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` [whatever the client asks](../product-specs/sdk-alterations.md) |
 | `GATEWAY_APPROVED_ORCHESTRATORS` | Empty | Comma-separated HTTP(S) origins; empty trusts every orchestrator discovery lists, which can include [everyone registered on chain](../../deploy/livepeer/README.md#which-orchestrators-may-serve) |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Total generation limit; live backend maximum 3600 seconds |
-| `GATEWAY_FIRST_BYTE_TIMEOUT_SECONDS` | `60` | Engine opening/first-byte budget, capped by total |
+| `GATEWAY_FIRST_BYTE_TIMEOUT_SECONDS` | `60` | Engine opening/first-byte budget, capped by total. A [transcript](../product-specs/transcription.md) has the whole total |
 | `GATEWAY_IDLE_TIMEOUT_SECONDS` | `60` | Maximum upstream idle interval |
 | `GATEWAY_MAX_ATTEMPTS` | `3` | Runners Builder Core may try for one job, maximum 10; paid ones are also capped by `LPB_MAX_PAID_ATTEMPTS` |
 | `GATEWAY_MAX_EVENT_BYTES` | `1048576` | Maximum buffered SSE frame bytes, on validated routes; pass-through routes have a fixed 8 MiB |

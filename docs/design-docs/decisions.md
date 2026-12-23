@@ -313,6 +313,13 @@ Nothing is in production, so no record of an earlier release has to be read. A l
 number of its own and a step from 5 to it, tested on a database with data. Schema 6 added prepaid
 balances, schema 7 the change log, and schema 8 speech.
 
+## Transcripts in text and subtitles are made by the gateway
+
+Agreed with the owner on 23 December 2026. The network's Whisper runner reports a recording's length only in JSON. Ask it for JSON
+whatever the client wants, charge from that, and write `text`, `srt` and `vtt` here, rather than refuse them or measure audio
+files in the gateway. Read an upload's form strictly and forward its bytes, so that the gateway can't charge for one model while
+the runner reads another. Keep the 8 MiB limit, which is Builder Core's.
+
 ## Speech is charged by its text
 
 Decided 23 December 2026. The network's speech runner reports no usage, so the gateway counts the characters it was sent,

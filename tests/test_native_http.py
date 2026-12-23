@@ -29,8 +29,9 @@ USAGES = {
     "messages": {"input_tokens": 5, "output_tokens": 3},
     "systemone": {"input_tokens": 5, "output_tokens": 3},
 }
-# System One and speech have contracts of their own; see test_system_one.py and test_speech.py.
-GENERATION = [endpoint for endpoint in PATHS if endpoint not in {"systemone", "speech"}]
+# The others have contracts of their own; see test_system_one.py, test_speech.py and
+# test_recordings.py.
+GENERATION = ["chat_completions", "responses", "messages"]
 
 
 def setup(endpoint, reply, tmp_path=None, capacity=1, **gateway):

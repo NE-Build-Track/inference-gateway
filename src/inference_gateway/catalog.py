@@ -49,15 +49,16 @@ class CatalogPrice(BaseModel):
             raise ValueError("give per_minute or per_million_characters, not both")
         elif (*tokens, self.cached_input_per_million) != (None, None, None):
             raise ValueError(f"{next(iter(others))} replaces the token rates")
-        elif self.hold is not None:
-            raise ValueError(
-                "hold is for token rates; a session holds its next minute, and speech its charge"
-            )
+        elif self.hold is not None and self.per_minute is None:
+            raise ValueError("speech holds its whole charge, so it takes no hold")
         return self
 
     def of(self, model: str) -> Price:
         if self.per_minute is not None:
-            return Price.by_minute(self.version, model, self.currency.lower(), self.per_minute)
+            hold = DEFAULT_HOLD if self.hold is None else self.hold
+            return Price.by_minute(
+                self.version, model, self.currency.lower(), self.per_minute, hold
+            )
         if self.per_million_characters is not None:
             return Price.by_character(
                 self.version, model, self.currency.lower(), self.per_million_characters
@@ -108,12 +109,12 @@ def load_catalog(path: str) -> Catalog:
         except ValueError as exc:
             raise CatalogError(f"{where}: {exc}") from None
         if price is not None:
-            if (price.unit == "minute") != (route.mode == "realtime"):
-                raise CatalogError(
-                    f"{where}: a realtime model is priced per_minute, and no other model is"
-                )
-            if price.unit == "character" and route.mode != "native":
-                raise CatalogError(f"{where}: only a native model is priced per_million_characters")
+            if route.mode == "realtime" and price.unit != "minute":
+                raise CatalogError(f"{where}: a realtime model is priced per_minute")
+            if route.mode == "realtime" and entry["price"].get("hold") is not None:
+                raise CatalogError(f"{where}: a session holds its next minute, so it takes no hold")
+            if route.mode == "validated" and price.unit != "token":
+                raise CatalogError(f"{where}: a validated model is priced by tokens")
             # Two apps may serve one model, at one price.
             if prices.setdefault(route.name, price) != price:
                 raise CatalogError(f"{where} has two prices")

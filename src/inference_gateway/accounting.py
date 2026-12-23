@@ -10,9 +10,9 @@ import anyio
 
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
-from inference_gateway.core.accounting import AccountingSource, Ledger, believable
+from inference_gateway.core.accounting import REALTIME, AccountingSource, Ledger, believable
 from inference_gateway.core.backend import Backend, BackendError
-from inference_gateway.core.models import Characters, Event, Finished, Generate, Usage
+from inference_gateway.core.models import Characters, Event, Finished, Generate, Seconds, Usage
 from inference_gateway.core.service import GenerationService
 
 
@@ -78,6 +78,8 @@ async def reconcile_once(
             )
         elif row["characters"] is not None:
             usage = Characters(row["characters"])
+        elif row["seconds"] is not None and row["protocol"] != REALTIME:
+            usage = Seconds(row["seconds"])
         try:
             value = await asyncio.wait_for(
                 source.observe(row["id"], row["job_id"], usage, row["created"]), 10
