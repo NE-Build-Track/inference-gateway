@@ -14,6 +14,7 @@ from inference_gateway.adapters.alterations import (
     with_stream_usage,
     without_storage,
 )
+from inference_gateway.adapters.recording import read_recording
 from inference_gateway.adapters.runner_metadata import PROFILES
 from inference_gateway.core.native import NativeRequest, StreamUsage
 
@@ -58,6 +59,9 @@ def _inline_images(images: Any) -> bool:
     return True
 
 
+MAX_BODY_BYTES = 8 * 1024 * 1024  # Builder Core's own limit.
+RECORDINGS = frozenset({"transcriptions", "translations"})
+
 # OpenAI's own limit. It also bounds what one request can cost.
 MAX_SPEECH_CHARACTERS = 4096
 SPEECH_INPUT = f"input must be text of 1 to {MAX_SPEECH_CHARACTERS} characters."
@@ -100,7 +104,7 @@ def envelope(
     request_id: str,
     headers: Iterable[tuple[str, str]] = (),
     query: bytes = b"",
-    max_bytes: int = 8 * 1024 * 1024,
+    max_bytes: int = MAX_BODY_BYTES,
     alterations: Alterations = DEFAULTS,
     metered: bool = True,
 ) -> NativeRequest:
@@ -142,6 +146,52 @@ def envelope(
             body = text.encode("utf-8")
     except (ValueError, TypeError, RecursionError):
         raise InvalidNativeRequest("Invalid native routing or accounting envelope") from None
+    return NativeRequest(
+        request_id,
+        model,
+        endpoint,
+        path,
+        b"",
+        _forwarded(headers, query, endpoint),
+        body,
+        streaming,
+        stream_usage,
+        characters,
+    )
+
+
+def recording_envelope(
+    body: bytes,
+    *,
+    path: str,
+    request_id: str,
+    headers: Iterable[tuple[str, str]] = (),
+    query: bytes = b"",
+) -> NativeRequest:
+    """As `envelope`, for a form with a recording. Raises `RefusedRequest` for one it can't read."""
+    endpoint = next((k for k, v in PROFILES.items() if v["path"] == path), None)
+    if endpoint not in RECORDINGS:
+        raise InvalidNativeRequest("Unsupported endpoint")
+    forwarded = _forwarded(headers, query, endpoint)
+    types = [v for k, v in forwarded if k == "content-type"]
+    form = read_recording(body, types[0] if len(types) == 1 else "")
+    return NativeRequest(
+        request_id,
+        form.model,
+        endpoint,
+        path,
+        b"",
+        forwarded,
+        form.body,
+        streaming=False,
+        recording=True,
+        transcript=form.transcript,
+    )
+
+
+def _forwarded(
+    headers: Iterable[tuple[str, str]], query: bytes, endpoint: str
+) -> tuple[tuple[str, str], ...]:
     # Allowlist prevents credentials, Livepeer control headers and hop-by-hop fields leaking.
     allowed = {"content-type", "accept", "anthropic-version", "anthropic-beta"}
     entries = [(k.lower(), v) for k, v in headers]
@@ -158,15 +208,4 @@ def envelope(
         raise InvalidNativeRequest("Query parameters require an admitted profile")
     # Dropped: a job goes to the entry's own path, and `anthropic-beta`, which is forwarded, is what
     # names the features.
-    return NativeRequest(
-        request_id,
-        model,
-        endpoint,
-        path,
-        b"",
-        forwarded,
-        body,
-        streaming,
-        stream_usage,
-        characters,
-    )
+    return forwarded

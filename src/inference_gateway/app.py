@@ -33,7 +33,12 @@ from inference_gateway.adapters.model_catalog import (
     render,
 )
 from inference_gateway.adapters.native_http import NativeHTTPResponse
-from inference_gateway.adapters.native_request import envelope
+from inference_gateway.adapters.native_request import (
+    MAX_BODY_BYTES,
+    RECORDINGS,
+    envelope,
+    recording_envelope,
+)
 from inference_gateway.adapters.realtime_socket import SessionSlots, serve_realtime
 from inference_gateway.adapters.reports import PUBLIC_REPORTS, attach_reports
 from inference_gateway.adapters.responses import (
@@ -71,6 +76,8 @@ from inference_gateway.runtime import (
 )
 from inference_gateway.testing import FakeBackend, FakeRealtimeBackend
 
+TOO_LARGE = "The upload is over 8 MiB. Send a smaller or compressed recording, or split it."
+MAX_DROPPED_BYTES = 32 * 1024 * 1024  # OpenAI's clients may send up to 25 MB.
 UNAVAILABLE_ON_ENDPOINT = "Model is not available on this endpoint"
 # Anthropic's model list pages; this one is always complete, so a cursor would be meaningless.
 UNSUPPORTED_LIST_QUERY = frozenset({"limit", "after_id", "before_id"})
@@ -80,6 +87,19 @@ LIST_VARY = "anthropic-version, x-typesafe-sdk"
 
 class ClientDisconnected(Exception):
     pass
+
+
+async def upload(request: Request) -> bytes | None:
+    """The body, or None if it is over the limit. What is over is read and dropped, up to a point:
+    a client still sending wouldn't see the answer."""
+    body, size = bytearray(), 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size <= MAX_BODY_BYTES:
+            body.extend(chunk)
+        elif size > MAX_DROPPED_BYTES:
+            break
+    return bytes(body) if size <= MAX_BODY_BYTES else None
 
 
 async def while_connected[T](request: Request, work: Awaitable[T]) -> T:
@@ -127,6 +147,7 @@ def failure(
         402: "billing_error",
         403: "permission_error",
         409: "invalid_request_error",
+        413: "invalid_request_error",
         # OpenAI's quota error; Anthropic has no quota type at 429. x-should-retry stops either SDK.
         429: "insufficient_quota" if protocol != "anthropic" else "rate_limit_error",
         499: "api_error",
@@ -335,7 +356,7 @@ def create_app(
         protocol: Protocol,
         *,
         responses_api: bool = False,
-        native_only: Literal["systemone", "speech"] | None = None,
+        native_only: Literal["systemone", "speech", "recording"] | None = None,
     ) -> Response:
         request_id = "req_" + uuid4().hex
         started = time.monotonic()
@@ -355,7 +376,12 @@ def create_app(
         ):
             return failure(protocol, "Invalid API key", 401, request_id)
 
-        async def begin(model: str, recorded_protocol: str, characters: int | None = None) -> None:
+        async def begin(
+            model: str,
+            recorded_protocol: str,
+            characters: int | None = None,
+            recording: bool = False,
+        ) -> None:
             assert ledger is not None and writer is not None and principal is not None
             try:
                 await writer.write(
@@ -365,8 +391,9 @@ def create_app(
                     model,
                     config.backend,
                     recorded_protocol,
-                    "token" if characters is None else "character",
+                    "minute" if recording else "token" if characters is None else "character",
                     characters or 0,
+                    recording,
                 )
             except asyncio.CancelledError:
                 # If the begin committed, close it rather than leave it running until restart.
@@ -374,13 +401,28 @@ def create_app(
                 raise
 
         try:
-            data = await request.json()
+            raw = None
+            data: Any
+            if native_only == "recording":
+                form = await upload(request)
+                if form is None:
+                    return failure(protocol, TOO_LARGE, 413, request_id)
+                raw = recording_envelope(
+                    form,
+                    path=request.url.path,
+                    request_id=request_id,
+                    headers=request.headers.items(),
+                    query=request.scope.get("query_string", b""),
+                )
+                data = {"model": raw.model}
+            else:
+                data = await request.json()
             if (
                 native is not None
                 and isinstance(data, dict)
                 and native.accepts(data.get("model", ""))
             ):
-                raw = envelope(
+                raw = raw or envelope(
                     await request.body(),
                     path=request.url.path,
                     request_id=request_id,
@@ -394,7 +436,7 @@ def create_app(
                     return failure(protocol, UNAVAILABLE_ON_ENDPOINT, 400, request_id)
                 if ledger and principal:
                     recorded = "systemone" if native_only == "systemone" else protocol
-                    await begin(raw.model, recorded, raw.characters)
+                    await begin(raw.model, recorded, raw.characters, raw.recording)
                 return NativeHTTPResponse(
                     native,
                     raw,
@@ -586,13 +628,20 @@ def create_app(
             if native:
                 names.update(native.models_for(endpoints))
         sessions = set(realtime.models()) if realtime and family == "openai" else set()
-        speech = set(native.models_for(("speech",))) if native and family == "openai" else set()
+        speech: set[str] = set()
+        recordings: set[str] = set()
+        if native and family == "openai":
+            speech.update(native.models_for(("speech",)))
+            for endpoint in RECORDINGS:
+                recordings.update(native.models_for((endpoint,)))
         if ledger:
             active = [p for p in ledger.prices() if p["active"]]
             names &= {p["model"] for p in active if p["unit"] == "token"}
-            sessions &= {p["model"] for p in active if p["unit"] == "minute"}
+            by_minute = {p["model"] for p in active if p["unit"] == "minute"}
+            sessions &= by_minute
+            recordings &= by_minute
             speech &= {p["model"] for p in active if p["unit"] == "character"}
-        names |= sessions | speech
+        names |= sessions | speech | recordings
         return JSONResponse(
             render(
                 family,
@@ -651,5 +700,10 @@ def create_app(
     @app.post("/v1/audio/speech", response_model=None)
     async def speech(request: Request) -> Response:
         return await generate(request, "openai", native_only="speech")
+
+    @app.post("/v1/audio/transcriptions", response_model=None)
+    @app.post("/v1/audio/translations", response_model=None)
+    async def recording(request: Request) -> Response:
+        return await generate(request, "openai", native_only="recording")
 
     return app

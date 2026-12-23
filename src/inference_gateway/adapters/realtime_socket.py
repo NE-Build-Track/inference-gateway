@@ -27,6 +27,7 @@ from inference_gateway.core.accounting import (
     BALANCE_CODE,
     BALANCE_MESSAGE,
     NOT_FOR_SALE,
+    REALTIME,
     SESSION_AHEAD,
     BalanceTooLow,
     NoPrice,
@@ -42,7 +43,6 @@ from inference_gateway.core.realtime import (
     RealtimeSession,
 )
 
-PROTOCOL = "realtime"
 # A runner that takes no frame for this long has stopped reading. Waiting longer would hide that the
 # client has left.
 SEND_SECONDS = 10
@@ -148,7 +148,7 @@ async def serve_realtime(
                         principal,
                         request.model,
                         ledger_backend,
-                        PROTOCOL,
+                        REALTIME,
                         "minute",
                     )
                 except asyncio.CancelledError:

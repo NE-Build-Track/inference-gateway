@@ -71,8 +71,8 @@ def test_a_catalog_holds_routes_and_prices(tmp_path):
 def test_the_deployments_example_loads():
     root = Path(__file__).parents[1] / "deploy/livepeer/gateway/config/catalog"
     catalog = load_catalog(str(root / "catalog.example.json"))
-    assert [r.mode for r in catalog.routes] == ["native", "native", "realtime"]
-    assert [p.unit for p in catalog.prices] == ["token", "character", "minute"]
+    assert [r.mode for r in catalog.routes] == ["native", "native", "native", "realtime"]
+    assert [p.unit for p in catalog.prices] == ["token", "character", "minute", "minute"]
 
 
 def test_the_environment_names_the_file_and_its_routes_are_used(tmp_path):
@@ -93,15 +93,19 @@ def changed(model, **values):
         ([changed(CHAT, modle="x")], "'qwen'.*modle"),
         ([changed(CHAT, disable_thinking=True)], "'qwen'.*mode validated"),
         ([changed(CHAT, realtime={})], "'qwen'.*mode realtime"),
-        ([changed(CHAT, price={"version": "v", "per_minute": "1"})], "'qwen'.*priced per_minute"),
+        (
+            [changed(CHAT, mode="validated", price={"version": "v", "per_minute": "1"})],
+            "'qwen'.*priced by tokens",
+        ),
+        ([changed(VOICE, price={**VOICE["price"], "hold": "1"})], "takes no hold"),
         ([changed(VOICE, price=CHAT["price"])], "'voice'.*priced per_minute"),
         ([changed(CHAT, price={"version": "v"})], "'qwen'.*input_per_million"),
         ([changed(VOICE, price={**CHAT["price"], "per_minute": "1"})], "'voice'.*replaces"),
         ([changed(CHAT, price={**CHAT["price"], "input_per_million": "-1"})], "input_per_million"),
         ([changed(CHAT, price={**SPOKEN, "per_minute": "1"})], "not both"),
         ([changed(CHAT, price={**SPOKEN, "input_per_million": "1"})], "characters replaces"),
-        ([changed(CHAT, price={**SPOKEN, "hold": "1"})], "speech its charge"),
-        ([changed(CHAT, mode="validated", price=SPOKEN)], "only a native model"),
+        ([changed(CHAT, price={**SPOKEN, "hold": "1"})], "speech holds its whole charge"),
+        ([changed(CHAT, mode="validated", price=SPOKEN)], "priced by tokens"),
         ([changed(VOICE, price=SPOKEN)], "'voice'.*priced per_minute"),
         ([CHAT, changed(VOICE, price={"version": "qwen-1", "per_minute": "1"})], "used twice"),
         (

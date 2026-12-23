@@ -231,8 +231,8 @@ def test_llamacpp_is_admitted_from_metadata_but_not_rendered():
 
 def test_every_endpoint_fits_the_metadata_limit(tmp_path):
     raw = manifest("sglang")
-    # No runtime in the bundle makes speech.
-    served = [name for name in PROFILES if name != "speech"]
+    # No runtime in the bundle handles audio.
+    served = [name for name in PROFILES if "/audio/" not in PROFILES[name]["path"]]
     raw["endpoints"] = served
     assert set(render(Deployment.model_validate(raw), tmp_path)["endpoints"]) == set(served)
 

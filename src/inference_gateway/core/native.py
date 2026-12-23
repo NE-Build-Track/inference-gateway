@@ -11,6 +11,9 @@ from inference_gateway.core.models import Usage
 # answer carries usage in its own format.
 StreamUsage = Literal["deliver", "hide", "final", "absent"]
 
+# Transcripts the gateway makes from a runner's JSON.
+TranscriptFormat = Literal["text", "srt", "vtt"]
+
 
 @dataclass(frozen=True)
 class NativeRequest:
@@ -24,6 +27,8 @@ class NativeRequest:
     streaming: bool  # Deliver the answer as it arrives.
     stream_usage: StreamUsage = "deliver"
     characters: int | None = None  # For speech, which is charged by them.
+    recording: bool = False  # A transcript is charged by the length of its recording.
+    transcript: TranscriptFormat | None = None
 
 
 class NativeStream(Protocol):

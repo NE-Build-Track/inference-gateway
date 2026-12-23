@@ -169,4 +169,11 @@ class Characters:
     count: int
 
 
-Usage = Finished | Characters
+@dataclass(frozen=True)
+class Seconds:
+    """What a transcript is measured by: the length of the recording it was made from."""
+
+    count: int
+
+
+Usage = Finished | Characters | Seconds

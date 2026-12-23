@@ -10,6 +10,7 @@ import anyio
 
 from inference_gateway.adapters.alterations import StreamUsageFilter
 from inference_gateway.adapters.native_usage import SpeechObserver, UsageObserver
+from inference_gateway.adapters.recording import CONVERTED, TranscriptObserver
 from inference_gateway.core.accounting import believable
 from inference_gateway.core.backend import BackendError
 from inference_gateway.core.models import Usage
@@ -52,11 +53,14 @@ async def forward(
     body = None
     iterator = None
     recorded = False
-    observer = (
-        UsageObserver(request.endpoint, request.streaming, limit=8 * 1024 * 1024)
-        if request.characters is None
-        else SpeechObserver(request.characters)
-    )
+    limit = 8 * 1024 * 1024
+    observer: UsageObserver | SpeechObserver | TranscriptObserver
+    if request.characters is not None:
+        observer = SpeechObserver(request.characters)
+    elif request.recording:
+        observer = TranscriptObserver(request.transcript, limit)
+    else:
+        observer = UsageObserver(request.endpoint, request.streaming, limit)
 
     def persist() -> None:
         """Record the last measurement once: at the end, or when the delivery is cut short."""
@@ -104,11 +108,15 @@ async def forward(
                         observer.feed(raw)
                         if hidden is not None:
                             raw = hidden.feed(raw)
+                        if request.transcript is not None:
+                            raw = b""  # Sent whole below, in the format the client asked for.
                     if raw:
                         yield raw
                 if answered:
                     if hidden is not None and (rest := hidden.finish()):
                         yield rest
+                    if isinstance(observer, TranscriptObserver) and request.transcript is not None:
+                        yield observer.converted()
                     try:
                         observer.finish(
                             require_success=False, require_usage=request.stream_usage != "absent"
@@ -129,7 +137,11 @@ async def forward(
                 # Non-2xx bytes are passed through; transport owns paid failure settlement.
 
             body = chunks()
-            yield NativeDelivery(stream.status_code, response_headers(stream.headers), body)
+            answer = response_headers(stream.headers)
+            if request.transcript is not None and 200 <= stream.status_code < 300:
+                kept = tuple((k, v) for k, v in answer if k.lower() != "content-type")
+                answer = (*kept, ("content-type", CONVERTED[request.transcript][1]))
+            yield NativeDelivery(stream.status_code, answer, body)
     except (asyncio.CancelledError, GeneratorExit):
         outcome = "disconnected"
         raise

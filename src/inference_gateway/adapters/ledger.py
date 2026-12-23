@@ -27,6 +27,7 @@ from uuid import uuid4
 from inference_gateway.core.accounting import (
     DEFAULT_HOLD,
     QUANTUM,
+    REALTIME,
     SCOPES,
     SETTLED_STATUSES,
     BalanceTooLow,
@@ -41,7 +42,7 @@ from inference_gateway.core.accounting import (
     next_refresh,
     plain,
 )
-from inference_gateway.core.models import Characters, Finished
+from inference_gateway.core.models import Characters, Finished, Seconds, Usage
 
 SCHEMA = """
 CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT NOT NULL, disabled INTEGER NOT NULL DEFAULT 0);
@@ -591,6 +592,7 @@ class SQLiteLedger:
         protocol: str,
         unit: Unit = "token",
         characters: int = 0,
+        recording: bool = False,
     ) -> bool:
         """Admits a request, or raises. True: it holds part of a prepaid balance."""
         with self.connection() as db:
@@ -612,7 +614,7 @@ class SQLiteLedger:
                         f"This model is priced in {price['currency']}, "
                         f"and your balance is in {user['currency']}."
                     )
-                hold = _price(price).set_aside(characters=characters)
+                hold = _price(price).set_aside(characters=characters, recording=recording)
                 available = Decimal(user["balance"]) - self._held(db, principal.user_id)
                 # A price may hold nothing, but it still needs a balance to charge.
                 if available <= 0 or available < hold:
@@ -637,6 +639,15 @@ class SQLiteLedger:
                 ),
             )
             return bool(hold)
+
+    def record_measured(self, request_id: str, usage: Usage) -> None:
+        """Charges a request by whatever it was measured in."""
+        if isinstance(usage, Characters):
+            self.record_speech(request_id, usage)
+        elif isinstance(usage, Seconds):
+            self.record_session(request_id, usage.count, None, "audio time")
+        else:
+            self.record_usage(request_id, usage)
 
     def record_usage(self, request_id: str, usage: Finished) -> None:
         with self.connection() as db:
@@ -673,8 +684,10 @@ class SQLiteLedger:
                 ),
             )
 
-    def record_session(self, request_id: str, seconds: int, usage: Finished | None) -> None:
-        """Charges a session's time once. Tokens the runner reported are only kept."""
+    def record_session(
+        self, request_id: str, seconds: int, usage: Finished | None, reason: str = "session time"
+    ) -> None:
+        """Charges a session's or recording's time once. Tokens a runner reported are only kept."""
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
@@ -690,7 +703,7 @@ class SQLiteLedger:
                     raise ValueError("Conflicting duration; use an explicit adjustment")
                 return
             price = _price(row)
-            self._charge(db, request_id, row, price, price.charge_time(seconds), "session time")
+            self._charge(db, request_id, row, price, price.charge_time(seconds), reason)
             db.execute(
                 "UPDATE requests SET seconds=?,input_tokens=?,output_tokens=?,"
                 "cached_input_tokens=?,billing_status='charged',hold=NULL,updated=? WHERE id=?",
@@ -840,14 +853,20 @@ class SQLiteLedger:
         with self.connection() as db:
             now = time.time()
             row = db.execute(
-                "SELECT created,input_tokens,characters FROM requests WHERE id=?", (request_id,)
+                "SELECT created,input_tokens,characters,seconds,protocol FROM requests WHERE id=?",
+                (request_id,),
             ).fetchone()
             if not row:
                 raise Missing("Unknown request")
             # Nothing left to learn once the cost is final and the engine has the usage, or there
             # is no usage to give it.
             settled = value.status in SETTLED_STATUSES and (
-                value.usage_reported or (row["input_tokens"] is None and row["characters"] is None)
+                value.usage_reported
+                or (
+                    row["input_tokens"] is None
+                    and row["characters"] is None
+                    and (row["seconds"] is None or row["protocol"] == REALTIME)
+                )
             )
             db.execute(
                 "UPDATE requests SET "
