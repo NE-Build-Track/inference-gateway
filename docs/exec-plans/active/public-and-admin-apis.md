@@ -155,7 +155,7 @@ The payment provider should notify the server behind the customer's payment page
 checks the notification and calls `POST /admin/users/{id}/credits` with the ID of the payment session as the operation
 ID, so a repeated notification adds money once. The gateway then holds no payment-provider secrets, and its public
 port stays SDK-only. Customers need a page to pay on.
-The [card payments plan](card-payments.md) has the details and waits for the owner's answers, as does the plan for the [admin page](admin-ui.md).
+The owner has deferred [card payments](card-payments.md). The [portal](portal.md), with pages for staff and customers, comes first.
 
 ## Acceptance for release A
 

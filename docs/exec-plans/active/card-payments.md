@@ -1,15 +1,15 @@
 # Release C: customers top up by card
 
-Status: proposed on 23 December 2026. Nothing is built. The [questions](#questions-for-the-owner) need the owner's answers first.
+Status: deferred by the owner on 23 December 2026, until the [questions](#questions-for-the-owner) are settled. Nothing is built.
 It follows the [public and admin APIs plan](public-and-admin-apis.md#release-c-card-payments), and corrects one point in it.
 
 Customers [prepay](../../design-docs/accounting.md#prepaid-balances), but only an administrator can add to a balance. This plan lets a customer
-pay by card, and lets them manage their own keys.
+pay by card. It needs the [portal's customer pages](portal.md) first, which don't wait for it.
 
 ## Recommendation
 
 Use Stripe Checkout, where the customer types their card on Stripe's own page. Card details never reach this project. The pages and
-the payment code belong to the customer side of the [portal](admin-ui.md), so the gateway holds no payment secrets and its public port serves only SDKs.
+the payment code belong to the customer side of the [portal](portal.md), so the gateway holds no payment secrets and its public port serves only SDKs.
 
 ```text
 1. customer ──> portal: "add $20"
@@ -33,41 +33,30 @@ the payment code belong to the customer side of the [portal](admin-ui.md), so th
   below zero, and then the customer's requests stop.
 - **Limits:** a smallest and largest top-up, and a daily limit for a new customer, because stolen cards are often tried on prepaid services.
 
-## Customer pages
+## What the customer sees
 
-| Page | What it shows |
-| --- | --- |
-| Balance | What is available and what running requests hold; "add credit"; earlier top-ups with Stripe's receipts |
-| Keys | Create, rotate or revoke their own keys |
-| Usage | Their requests and charges, by day and model |
-| Models | What is for sale, and its price |
+The portal's home page gains "add credit", and a list of earlier top-ups with Stripe's receipts.
 
 ## What the gateway must add first
 
-| Gap today | Change |
+| Gap | Change |
 | --- | --- |
-| Only an `admin` key can add credit. If a public server's key were stolen, the thief could change every price and user | A narrower permission, `customers`: create users; read balances and usage; add credit; manage keys that have only customer permissions. No prices, corrections or reports on margin |
-| That key could still add any amount of credit | A daily limit on the credit it may add, set by the operator |
-| A user has only a name | An `external_id`, unique, which links the user to their sign-in account |
+| The customer portal's key can't add credit, on purpose | Let it add credit, up to a daily limit set by the operator |
 
-The portal needs a small database of its own, for sign-in accounts and Stripe customer IDs. Balances stay in the gateway.
+The portal also keeps each customer's Stripe ID. Balances stay in the gateway.
 
 ## Work
 
-1. Add the three gateway changes, with tests.
-2. Build the customer sign-in, and the balance, keys and usage pages.
-3. Add Checkout, the webhook, refunds and disputes, in Stripe's test mode.
-4. Add the daily check and the limits.
-5. Try it with one real card and a refund, then open it to customers.
-
-The first two steps are useful without Stripe. The [admin pages](admin-ui.md) should come first, because staff need them to help a customer whose payment went wrong.
+1. Add the gateway change, with tests.
+2. Add Checkout, the webhook, refunds and disputes, in Stripe's test mode.
+3. Add the daily check and the limits.
+4. Try it with one real card and a refund, then open it to customers.
 
 ## Acceptance
 
 - Paying once adds the money once, even when each webhook arrives twice, in any order, or while the gateway is down.
 - A webhook with a wrong signature, an unpaid session and a cancelled session add nothing.
 - A refund takes back its amount once.
-- One customer can't see or change another's balance, keys or usage.
 - The portal's gateway key can't set a price, read margins, create an `admin` key or go over its daily limit.
 - The totals in Stripe and in the gateway agree after a day of test payments.
 
@@ -76,7 +65,7 @@ The first two steps are useful without Stripe. The [admin pages](admin-ui.md) sh
 | Question | Recommendation |
 | --- | --- |
 | 1. Is Stripe the provider, and which company's account receives the money? | Stripe; the owner must open or name the account |
-| 2. Who may sign up: anyone, or people you invite? | Invited people first, which also limits stolen cards |
+| 2. Who may sign up? | Answered: invited people only |
 | 3. Which amounts? | $10, $25, $50 and $100; at most $100 a day for a new customer |
 | 4. Can a customer get unused credit back, and does credit expire? | Refund on request, by staff; no expiry. Have the terms checked by a lawyer |
 | 5. Who handles sales tax? | Ask an accountant before launch; Stripe can calculate it |
