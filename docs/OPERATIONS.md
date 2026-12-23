@@ -136,7 +136,7 @@ Before upgrading:
   `/v1/gateway/...`, moved to the [private port](product-specs/admin-api.md), the latter to `/admin/...`. Set
   `GATEWAY_ADMIN_PORT` to use them.
 - **Databases.** Both start empty: use a new volume for the gateway and a new one for Batteries. The
-  engine's schema is one first migration, `0100`, and the accounting database's starts at schema 5 and is now 7. An
+  engine's schema is one first migration, `0100`, and the accounting database's starts at schema 5 and is now 8. An
   accounting database made at schema 5 is upgraded with its data, and its users stay `unlimited`; earlier gateways then
   refuse it, so back it up first. Every other database is refused and left as it is: enter its users, keys and prices again.
 - **Costs.** The engine reads a job's cost 5 seconds after the job ends, again 5 and 30 minutes later while

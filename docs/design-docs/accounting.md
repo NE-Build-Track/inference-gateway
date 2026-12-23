@@ -53,7 +53,8 @@ are decimal strings without an exponent. OpenAI cost reports use JSON numbers; u
 financial arithmetic. Anthropic cost amounts are decimal strings in USD cents.
 
 A [realtime session](../product-specs/realtime.md#what-it-costs) is charged by time instead: `seconds * per_minute / 60`,
-rounded the same way. A price is by tokens or by the minute, never both, and serves only its own kind of model.
+rounded the same way. [Speech](../product-specs/speech.md#what-it-costs) is charged by the text:
+`characters * per_million_characters / 1,000,000`. A price has one of these units, and serves only its own kind of model.
 
 The database holds the prices. The [catalog file](../product-specs/catalog.md) gives a model its first price, and
 `gateway prices set` or the admin API changes it. `gateway prices retire VERSION` stops selling a model: it isn't
@@ -115,6 +116,7 @@ A price may hold 0: its requests then start while anything is left, however many
   in full, so a balance can go below zero.
 - A request that ends without usage gives its hold back. If usage is found later, it is charged then.
 - After a crash, the next start releases every hold.
+- Speech holds its exact charge, which the length of its text gives before it starts.
 - A realtime session holds its time so far plus one minute, and renews that every 30 seconds. When the balance can't
   cover it, the session ends, so up to a minute's money can be left over.
   If the database can't answer, the check is repeated until the time already held for runs out, and then the session
@@ -129,7 +131,7 @@ A refused request reaches no runner and leaves no request record. The
 
 The balance is stored beside its records. It always equals the user's credits less the entries of their prepaid
 requests. A client that [disconnects early](../product-specs/sdk-alterations.md#a-client-that-leaves-early)
-is charged for the tokens the runner had reported by then.
+is charged for the tokens the runner had reported by then, or for all of its speech once the audio starts.
 
 ## Durable lifecycle and recovery
 

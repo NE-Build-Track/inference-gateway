@@ -1,6 +1,7 @@
 # Public and admin APIs, with prepaid balances
 
-Status: accepted by the owner on 22 December 2026. Release A is built and tested live; releases B and C are not started.
+Status: accepted by the owner on 22 December 2026. Release A is built and tested live. Release B has
+begun with [speech](../../product-specs/speech.md); release C is not started.
 The sections on release A describe the gateway as it was before the work.
 
 The gateway has one port. It serves customers' SDKs and operator reports together, and users, keys and prices
@@ -139,7 +140,7 @@ What follows from it:
 - Builder Core refuses a request body over 8 MiB, and OpenAI takes audio files up to 25 MB. B1 keeps 8 MiB and says so;
   more needs a change in Builder Core.
 - The gateway ignores both runners today: their metadata has `stream_usage: "none"` and the runtime name `proxy`, which the
-  [contract](../../../live-runner/README.md) doesn't have. Add them.
+  [contract](../../../live-runner/README.md) didn't have. Speech is now in it; transcription and translation are not yet.
 - Each price unit ships with the first endpoint that charges by it, so no release has a price that nothing uses.
 
 Each endpoint needs a runner that serves it, an entry in the runner metadata, and a section in the

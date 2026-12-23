@@ -12,13 +12,24 @@ from inference_gateway.core.accounting import (
     believable,
     plain,
 )
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Characters, Finished, Usage
 
 TOKENS = frozenset({"prompt_tokens", "completion_tokens", "cached_prompt_tokens"})
 # Margins around the gateway's admission time for finding a job with no saved ID: clock skew
 # before it, and dispatch delay after it, including a repeat after a refused payment.
 SEARCH_BEFORE = 60.0
 SEARCH_AFTER = 600.0
+
+
+def quantities(usage: Usage) -> dict[str, int]:
+    """A request's usage as the engine keeps it."""
+    if isinstance(usage, Characters):
+        return {"characters": usage.count}
+    return {
+        "prompt_tokens": usage.input_tokens,
+        "completion_tokens": usage.output_tokens,
+        "cached_prompt_tokens": usage.cached_input_tokens,
+    }
 
 
 class LivepeerAccounting:
@@ -29,7 +40,7 @@ class LivepeerAccounting:
         self._logged: set[str] = set()
 
     async def observe(
-        self, request_id: str, job_id: str | None, usage: Finished | None, created: float
+        self, request_id: str, job_id: str | None, usage: Usage | None, created: float
     ) -> Observation:
         try:
             if job_id:
@@ -61,22 +72,14 @@ class LivepeerAccounting:
             # Usage reporting is idempotent by read-before-write; the engine owns its write guard.
             # A count saved before impossible ones were refused is not passed on.
             if usage and believable(usage) and job.usage is None and job.state == "succeeded":
-                job = await self.engine.jobs.report_usage(
-                    self.actor,
-                    job.id,
-                    {
-                        "prompt_tokens": usage.input_tokens,
-                        "completion_tokens": usage.output_tokens,
-                        "cached_prompt_tokens": usage.cached_input_tokens,
-                    },
-                )
+                job = await self.engine.jobs.report_usage(self.actor, job.id, quantities(usage))
             measured = None
-            quantities = dict(job.usage.quantities) if job.usage else {}
+            counted = dict(job.usage.quantities) if job.usage else {}
             if job.usage:
                 q = job.usage.quantities
                 # Each count is checked by itself: a report may lack the others.
                 if any(q.get(name, 0) > MAX_REQUEST_TOKENS for name in TOKENS):
-                    quantities = {k: v for k, v in q.items() if k not in TOKENS}
+                    counted = {k: v for k, v in q.items() if k not in TOKENS}
                     if request_id not in self._logged:
                         self._logged.add(request_id)
                         logging.getLogger("inference_gateway").warning(
@@ -115,7 +118,7 @@ class LivepeerAccounting:
                 attempts,
                 "ticket_expected_value",
                 job.usage is not None,
-                quantities,
+                counted,
                 job.usage.source if job.usage else None,
             )
         except NotFound:

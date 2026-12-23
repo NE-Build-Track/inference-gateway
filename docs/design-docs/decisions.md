@@ -311,4 +311,11 @@ schemas 1 to 4 are gone. A database with another number is refused and left as i
 
 Nothing is in production, so no record of an earlier release has to be read. A later schema change needs a
 number of its own and a step from 5 to it, tested on a database with data. Schema 6 added prepaid
-balances, and schema 7 the change log.
+balances, schema 7 the change log, and schema 8 speech.
+
+## Speech is charged by its text
+
+Decided 23 December 2026. The network's speech runner reports no usage, so the gateway counts the characters it was sent,
+as OpenAI does for `tts-1`. Hold the exact charge, because it is known before the request starts. Charge the whole text once audio
+arrives, even if the client then leaves: the runner has all of it, and doesn't say how much it has spoken. Charge nothing for
+audio that breaks off. Refuse `stream_format: "sse"`, which the runner ignores. Revisit when a runner supports it.

@@ -62,6 +62,10 @@ def iso(value: float) -> str:
     return datetime.fromtimestamp(value, UTC).isoformat().replace("+00:00", "Z")
 
 
+def unmeasured(row: dict[str, Any]) -> bool:
+    return row["input_tokens"] is None and row["seconds"] is None and row["characters"] is None
+
+
 def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -> None:
     """Adds reports to the public app, for a customer's own usage, or to the private one."""
     limiter: anyio.CapacityLimiter | None = None
@@ -342,8 +346,11 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
                                     result["session_seconds"] = sum(
                                         r["seconds"] or 0 for r in members
                                     )
+                                    result["characters"] = sum(
+                                        r["characters"] or 0 for r in members
+                                    )
                             result["gateway_unresolved_requests"] = sum(
-                                r["input_tokens"] is None and r["seconds"] is None for r in members
+                                unmeasured(r) for r in members
                             )
                         results.append(result)
                     unresolved = sum(
@@ -351,7 +358,7 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
                         if costs
                         else r.get("wholesale_amount") is None
                         if wholesale
-                        else r["input_tokens"] is None and r["seconds"] is None
+                        else unmeasured(r)
                         for r in buckets[index]
                     )
                     low, high = start + index * seconds, min(end, start + (index + 1) * seconds)

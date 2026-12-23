@@ -16,6 +16,7 @@ from livepeer_builder import (
 
 from inference_gateway.adapters.runner_metadata import PROFILES
 from inference_gateway.backends.discovery import NATIVE
+from inference_gateway.backends.livepeer_accounting import quantities
 from inference_gateway.backends.native_selection import NativeEligibility
 from inference_gateway.backends.recovery import job_error
 from inference_gateway.config import LivepeerSettings, ModelRoute
@@ -24,7 +25,7 @@ from inference_gateway.core.backend import (
     BackendError,
     BackendUnavailable,
 )
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Usage
 from inference_gateway.core.native import NativeRequest
 
 
@@ -77,16 +78,8 @@ class LivepeerNativeBackend:
             sorted({r.name for r in self.routes if any(self.eligible(r, e) for e in PROFILES)})
         )
 
-    async def report_usage(self, job_id: str, usage: Finished) -> None:
-        await self.engine.jobs.report_usage(
-            self.actor,
-            UUID(job_id),
-            {
-                "prompt_tokens": usage.input_tokens,
-                "completion_tokens": usage.output_tokens,
-                "cached_prompt_tokens": usage.cached_input_tokens,
-            },
-        )
+    async def report_usage(self, job_id: str, usage: Usage) -> None:
+        await self.engine.jobs.report_usage(self.actor, UUID(job_id), quantities(usage))
 
     async def open(self, request: NativeRequest) -> "LivepeerNativeStream":
         route = next(

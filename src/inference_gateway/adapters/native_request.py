@@ -9,6 +9,7 @@ from typing import Any
 from inference_gateway.adapters.alterations import (
     DEFAULTS,
     Alterations,
+    RefusedRequest,
     refuse_stored_state,
     with_stream_usage,
     without_storage,
@@ -57,6 +58,24 @@ def _inline_images(images: Any) -> bool:
     return True
 
 
+# OpenAI's own limit. It also bounds what one request can cost.
+MAX_SPEECH_CHARACTERS = 4096
+SPEECH_INPUT = f"input must be text of 1 to {MAX_SPEECH_CHARACTERS} characters."
+SPEECH_EVENTS = (
+    "Speech is returned as audio only here: leave out stream_format, or set it to audio."
+)
+
+
+def _speech_characters(data: dict[str, Any]) -> int:
+    """The characters to charge. A runner may answer a request for events with plain audio."""
+    text = data.get("input")
+    if not isinstance(text, str) or not 1 <= len(text) <= MAX_SPEECH_CHARACTERS:
+        raise RefusedRequest(SPEECH_INPUT)
+    if data.get("stream_format") not in (None, "audio"):
+        raise RefusedRequest(SPEECH_EVENTS)
+    return len(text)
+
+
 class InvalidNativeRequest(ValueError):
     pass
 
@@ -89,6 +108,7 @@ def envelope(
     if endpoint is None or len(body) > max_bytes:
         raise InvalidNativeRequest("Unsupported endpoint or oversized request")
     stream_usage: StreamUsage = "deliver"
+    characters: int | None = None
     try:
         sent = text = body.decode("utf-8")
         data = json.loads(
@@ -112,6 +132,9 @@ def envelope(
                 raise ValueError()
             if "images" in data and not _inline_images(data["images"]):
                 raise ValueError()
+        if endpoint == "speech":
+            characters = _speech_characters(data)
+            streaming = True  # Long audio is larger than an answer the gateway would keep.
         if endpoint == "chat_completions" and streaming:
             text, stream_usage = with_stream_usage(data, text, alterations, metered=metered)
         text = without_storage(endpoint, data, text, alterations)
@@ -136,5 +159,14 @@ def envelope(
     # Dropped: a job goes to the entry's own path, and `anthropic-beta`, which is forwarded, is what
     # names the features.
     return NativeRequest(
-        request_id, model, endpoint, path, b"", forwarded, body, streaming, stream_usage
+        request_id,
+        model,
+        endpoint,
+        path,
+        b"",
+        forwarded,
+        body,
+        streaming,
+        stream_usage,
+        characters,
     )

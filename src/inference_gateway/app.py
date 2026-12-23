@@ -9,7 +9,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import aclosing, asynccontextmanager, nullcontext, suppress
 from dataclasses import replace
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, WebSocket
@@ -238,9 +238,10 @@ def create_app(
                 logger.warning(
                     json.dumps({"event": "catalog_price_ignored", "model": model})
                 )  # The database decides once a model has had a price.
-            priced = {(p["model"], p["unit"]) for p in ledger.prices() if p["active"]}
+            # A route doesn't say what it sells, so only its first request finds a wrong unit.
+            priced = {(p["model"], p["unit"] == "minute") for p in ledger.prices() if p["active"]}
             for route in config.catalog_routes:
-                if (route.name, "minute" if route.mode == "realtime" else "token") not in priced:
+                if (route.name, route.mode == "realtime") not in priced:
                     logger.warning(json.dumps({"event": "model_not_for_sale", "model": route.name}))
             ledger.recover()
 
@@ -334,7 +335,7 @@ def create_app(
         protocol: Protocol,
         *,
         responses_api: bool = False,
-        native_only: bool = False,
+        native_only: Literal["systemone", "speech"] | None = None,
     ) -> Response:
         request_id = "req_" + uuid4().hex
         started = time.monotonic()
@@ -354,11 +355,18 @@ def create_app(
         ):
             return failure(protocol, "Invalid API key", 401, request_id)
 
-        async def begin(model: str, recorded_protocol: str) -> None:
+        async def begin(model: str, recorded_protocol: str, characters: int | None = None) -> None:
             assert ledger is not None and writer is not None and principal is not None
             try:
                 await writer.write(
-                    ledger.begin, request_id, principal, model, config.backend, recorded_protocol
+                    ledger.begin,
+                    request_id,
+                    principal,
+                    model,
+                    config.backend,
+                    recorded_protocol,
+                    "token" if characters is None else "character",
+                    characters or 0,
                 )
             except asyncio.CancelledError:
                 # If the begin committed, close it rather than leave it running until restart.
@@ -385,7 +393,8 @@ def create_app(
                     # Permanent until configuration changes, so unlike 503 it invites no retry.
                     return failure(protocol, UNAVAILABLE_ON_ENDPOINT, 400, request_id)
                 if ledger and principal:
-                    await begin(raw.model, "systemone" if native_only else protocol)
+                    recorded = "systemone" if native_only == "systemone" else protocol
+                    await begin(raw.model, recorded, raw.characters)
                 return NativeHTTPResponse(
                     native,
                     raw,
@@ -419,7 +428,7 @@ def create_app(
                 anthropic_body = AnthropicRequest.model_validate(data)
                 command, streaming = anthropic_request(anthropic_body), anthropic_body.stream
         except BalanceTooLow as exc:
-            return broke(protocol, exc, request_id, native_only)
+            return broke(protocol, exc, request_id, native_only == "systemone")
         except NoPrice:
             return failure(protocol, NOT_FOR_SALE, 400, request_id)
         except RefusedRequest as refused:
@@ -577,11 +586,13 @@ def create_app(
             if native:
                 names.update(native.models_for(endpoints))
         sessions = set(realtime.models()) if realtime and family == "openai" else set()
+        speech = set(native.models_for(("speech",))) if native and family == "openai" else set()
         if ledger:
             active = [p for p in ledger.prices() if p["active"]]
             names &= {p["model"] for p in active if p["unit"] == "token"}
             sessions &= {p["model"] for p in active if p["unit"] == "minute"}
-        names |= sessions
+            speech &= {p["model"] for p in active if p["unit"] == "character"}
+        names |= sessions | speech
         return JSONResponse(
             render(
                 family,
@@ -635,6 +646,10 @@ def create_app(
     @app.post("/v1/systemone", response_model=None)
     async def systemone(request: Request) -> Response:
         # System One clients send Bearer keys and parse this error envelope.
-        return await generate(request, "openai", native_only=True)
+        return await generate(request, "openai", native_only="systemone")
+
+    @app.post("/v1/audio/speech", response_model=None)
+    async def speech(request: Request) -> Response:
+        return await generate(request, "openai", native_only="speech")
 
     return app

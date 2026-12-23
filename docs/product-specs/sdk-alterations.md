@@ -16,6 +16,7 @@ the provider's own service here. Three have a flag for an operator who wants the
 | A Responses request, `store` missing, `null` or `true` | `store: false` | Unchanged; the answer may say `store: false` | `GATEWAY_FORCE_STORE_FALSE` |
 | A chat completion with `store: true` | `store: false` | Unchanged | `GATEWAY_FORCE_STORE_FALSE` |
 | Anthropic Messages | Unchanged | Unchanged | |
+| [Speech](speech.md) | Unchanged | Unchanged | |
 
 Only the named field changes. Every other byte of the request stays as the client sent it, including
 fields the gateway doesn't know. The gateway also never forwards the client's key; see
@@ -54,6 +55,7 @@ These get HTTP 400 before anything is paid, whatever the flags say:
   conversation, and there is none. Ignoring them would answer without the conversation. The client
   must send the whole conversation in `input`.
 - **`background: true`** on a Responses request, which needs the response stored until it is fetched.
+- **`stream_format: "sse"`**, and text over 4,096 characters, on a [speech](speech.md#what-is-refused) request.
 
 The [native contract](native-inference.md#routing-and-forwarding) lists the other requests a
 pass-through route refuses, such as ambiguous JSON.
@@ -79,6 +81,7 @@ charged for what the runner had reported by then:
 | Chat completions | The input, and the output tokens in the last running total the gateway read |
 | Anthropic Messages, passed through | The input reported at the start, if the runner reports it there. Output is reported only at the end |
 | Responses, passed through | Nothing: the runner reports usage only at the end |
+| [Speech](speech.md#what-it-costs) | The whole text, once the audio starts |
 | Any API on a translated route whose runner speaks chat completions | As for chat completions |
 
 With billing on, the gateway asks for running totals (`continuous_usage_stats`, which vLLM and SGLang read) on every

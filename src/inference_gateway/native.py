@@ -9,10 +9,10 @@ from dataclasses import dataclass
 import anyio
 
 from inference_gateway.adapters.alterations import StreamUsageFilter
-from inference_gateway.adapters.native_usage import UsageObserver
+from inference_gateway.adapters.native_usage import SpeechObserver, UsageObserver
 from inference_gateway.core.accounting import believable
 from inference_gateway.core.backend import BackendError
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Usage
 from inference_gateway.core.native import NativeBackend, NativeRequest
 
 
@@ -38,7 +38,7 @@ async def forward(
     request: NativeRequest,
     *,
     bind_job: Callable[[str, str], None],
-    record_usage: Callable[[str, Finished], None],
+    record_usage: Callable[[str, Usage], None],
     record_outcome: Callable[[str, str], None],
     deadline_seconds: float = 300,
 ) -> AsyncIterator[NativeDelivery]:
@@ -52,7 +52,11 @@ async def forward(
     body = None
     iterator = None
     recorded = False
-    observer = UsageObserver(request.endpoint, request.streaming, limit=8 * 1024 * 1024)
+    observer = (
+        UsageObserver(request.endpoint, request.streaming, limit=8 * 1024 * 1024)
+        if request.characters is None
+        else SpeechObserver(request.characters)
+    )
 
     def persist() -> None:
         """Record the last measurement once: at the end, or when the delivery is cut short."""
@@ -76,6 +80,14 @@ async def forward(
                 for k, v in stream.headers
             ):
                 raise BackendError("Encoded native responses require an admitted decoding profile")
+            if (
+                request.characters is not None
+                and 200 <= stream.status_code < 300
+                and any(
+                    k.lower() == "content-type" and "json" in v.lower() for k, v in stream.headers
+                )
+            ):
+                raise BackendError("Speech answer is not audio")  # So it isn't charged.
             iterator = stream.__aiter__()
 
             async def chunks() -> AsyncGenerator[bytes, None]:

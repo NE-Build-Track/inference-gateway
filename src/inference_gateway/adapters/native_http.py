@@ -91,6 +91,11 @@ class NativeHTTPResponse(Response):
         ledger = self.ledger
         persist_outcome = self.record(ledger.outcome if ledger else None)
 
+        record_usage: Callable[..., object] | None = None
+        if ledger:
+            speech = self.request.characters is not None
+            record_usage = ledger.record_speech if speech else ledger.record_usage
+
         def record_outcome(request_id: str, value: str) -> None:
             self.outcome = value
             persist_outcome(request_id, value)
@@ -100,7 +105,7 @@ class NativeHTTPResponse(Response):
                 self.backend,
                 self.request,
                 bind_job=self.record(ledger.bind_job if ledger else None),
-                record_usage=self.record(ledger.record_usage if ledger else None),
+                record_usage=self.record(record_usage),
                 record_outcome=record_outcome,
                 deadline_seconds=self.deadline_seconds,
             ) as delivery:

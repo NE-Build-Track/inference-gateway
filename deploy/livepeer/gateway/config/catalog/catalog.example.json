@@ -12,6 +12,11 @@
       }
     },
     {
+      "name": "kokoro",
+      "app": "blueclaw/speech/kokoro",
+      "price": {"version": "kokoro-example-1", "currency": "usd", "per_million_characters": "0.80"}
+    },
+    {
       "name": "voice-agent",
       "app": "live/voice-agent",
       "mode": "realtime",
