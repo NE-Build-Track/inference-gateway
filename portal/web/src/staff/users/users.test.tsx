@@ -348,6 +348,15 @@ test('a key is replaced or revoked after asking', async () => {
   ])
 })
 
+test('an ID in a link cannot lead a call somewhere else', async () => {
+  const { asked } = open('/users/..%2Fprices%3Fx', {
+    'GET /api/users/..%2Fprices%3Fx': refusal(404, 'There is no such page'),
+  })
+  const page = await render(<StaffApp />)
+  await expect.element(page.getByRole('alert')).toHaveTextContent('There is no such page')
+  expect(asked.map((a) => a.call)).toEqual(['GET /api/session', 'GET /api/users/..%2Fprices%3Fx'])
+})
+
 test('a user that does not exist is said to be unknown', async () => {
   open('/users/nobody', { 'GET /api/users/nobody': refusal(404, 'Unknown user') })
   const page = await render(<StaffApp />)
