@@ -97,7 +97,8 @@ v0.4.0 doesn't; see below. v0.3.0's own settings are in its tag's documentation.
 
 ## Upgrading from v0.3.0 to v0.4.0
 
-The package is `0.4.0`, on Builder Core `v0.4.3`. Its tag and images are not published yet. Don't mix it
+The package is `0.4.0`, on Builder Core `v0.4.3`. Its images are on Docker Hub, as
+`tztcloud/inference-gateway:v0.4.0` and four others ([how to use them](../deploy/livepeer/README.md)). Don't mix it
 with v0.3.0: the published v0.3.0 images need the shared-allocation settings that these files no longer
 have, and their discovery runs from the gateway image. Use v0.3.0 images only with the files at that tag.
 

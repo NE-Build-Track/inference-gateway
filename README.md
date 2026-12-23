@@ -232,10 +232,11 @@ reconciliation redrive. See [operations](docs/OPERATIONS.md) and the
 make check
 uv build
 scripts/build-images.sh gateway              # inference-gateway:local
-IMAGE_TAG=my-build scripts/build-images.sh   # All four images under one tag
+IMAGE_TAG=my-build scripts/build-images.sh   # All five images under one tag
 ```
 
-The script builds locally and never publishes. `main` is version 0.4.0 and needs other settings than
+The script builds locally and never publishes. To run a published release instead, see the
+[deployment guide](deploy/livepeer/README.md). `main` is version 0.4.0 and needs other settings than
 v0.3.0, so don't tag a build of it `v0.3.0` or run the published v0.3.0 images with its files; see
 [upgrading](docs/OPERATIONS.md#upgrading-from-v030-to-v040).
 

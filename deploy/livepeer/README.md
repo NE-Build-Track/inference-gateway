@@ -26,7 +26,7 @@ pinned in Compose, so a new tag on them does not imply a source change. Rebuildi
 `apt` packages and produces different bytes, so when only the gateway changed, build it alone and
 retag the images already tested with `docker tag`.
 
-To use published images instead of building, check out the files at that release's tag, then set `IMAGE_REGISTRY` and `IMAGE_TAG` in `.env`,
+To use published images instead of building, check out the files at that release's tag, then set `IMAGE_REGISTRY=tztcloud` (on Docker Hub) and `IMAGE_TAG=v0.4.0` in `.env`,
 then `docker compose -f deploy/livepeer/gateway/compose.yaml pull` and start services with
 `up --no-build`. Image names match the registry repositories: `inference-gateway`,
 `inference-node` (signer and orchestrator, livepeer/node `7fafb26`),
