@@ -61,7 +61,8 @@ capacity leaves the lists until capacity returns.
 The OpenAI row requires both endpoints because one SDK covers chat and Responses, and a list
 request does not say which the caller will use. A chat-only native model therefore leaves the
 OpenAI list but stays callable by name. [Realtime](realtime.md), [speech](speech.md),
-[transcription](transcription.md) and [image](images.md) models with a free runner also appear in the OpenAI list, and in no other.
+[transcription](transcription.md), [image](images.md),
+[embedding, decision and moderation](text-endpoints.md) models with a free runner also appear in the OpenAI list, and in no other.
 
 Validated routes appear for OpenAI and Anthropic, because the gateway translates them, and never
 for System One. If a runner's contract metadata does not declare the route's upstream endpoint, the

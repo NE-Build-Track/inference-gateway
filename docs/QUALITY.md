@@ -225,8 +225,8 @@ The same day [release B1](../live-runner/tests/release-b1-live-2026-12-23.md) wa
 speech, transcription, translation, voice and the model lookup, for one customer, with the charges matching the balance.
 Decisions weren't covered, as no Clef runner was available.
 
-The three image endpoints pass on [mock runners](../live-runner/mock/README.md), directly and through livepeer/node v1.0.13 running
-offchain: `make test-mock` ran 5 of 5 checks on 23 December. No paid request has made an image.
+The three image and seven [text endpoints](product-specs/text-endpoints.md) of release B2 pass on [mock runners](../live-runner/mock/README.md), directly and through livepeer/node v1.0.13 running
+offchain: `make test-mock` ran 10 of 10 checks on 23 December. No paid request has used any of them.
 
 On 20 December the local orchestrator project started on node v1.0.13 (`7fafb26`) for the first time,
 offchain, with a CPU stand-in for vLLM at its fixed address. Before, the node refused the rendered

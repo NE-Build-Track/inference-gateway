@@ -18,9 +18,11 @@ make test-mock   # About 15 seconds, on Linux. The first run downloads livepeer/
 
 ## How the mock stays close to the real thing
 
-- **Requests** are checked against the parameters in OpenAI's SDK. An unknown field or a wrong type is a 400.
+- **Requests** are checked against the parameters in OpenAI's and Anthropic's SDKs. An unknown field or a wrong type is a 400.
 - **Uploads** are read by Python's standard library, not by the gateway's own reader, so the two must agree.
 - **Answers** must match the SDK's response types. The mock checks them when it sends them, and the SDK when it receives them.
+  Two real answers don't match OpenAI's own types, so their checks use a less strict client: a vector in base64, and the null
+  `finish_reason` of a streamed completion.
 - **`mock-flux`** has the fields and limits that the network's FLUX.2 klein runner documents.
 
 A mock can't show how a real model behaves: its speed, its limits, or fields it ignores. Run a paid check when a runner appears.
@@ -32,10 +34,11 @@ Put one of these in the prompt:
 | Words | What happens |
 | --- | --- |
 | `[[fail]]` | HTTP 500 |
-| `[[none]]` | An answer with nothing in it |
+| `[[none]]` | An answer without its images, results or usage |
 | `[[fewer]]`, `[[extra]]` | One image fewer, or more, than asked for |
 | `[[large]]` | Images that don't compress, about 4 MB each |
-| `[[slow 2]]` | Waits 2 seconds |
+| `[[slow 2]]` | Waits 2 seconds, or 2 seconds between the words of a stream |
+| `[[refuse]]` | In a decision's question: the answer is a refusal |
 
 ## Adding an endpoint
 

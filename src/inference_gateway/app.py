@@ -26,6 +26,7 @@ from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
 from inference_gateway.adapters.model_catalog import (
     FAMILY_ENDPOINTS,
+    OPENAI_ALONE,
     TRANSLATED_ENDPOINTS,
     UNKNOWN_DATE,
     Listing,
@@ -36,8 +37,6 @@ from inference_gateway.adapters.model_catalog import (
 from inference_gateway.adapters.native_http import NativeHTTPResponse
 from inference_gateway.adapters.native_request import (
     MAX_BODY_BYTES,
-    PICTURES,
-    RECORDINGS,
     envelope,
     form_envelope,
 )
@@ -79,6 +78,7 @@ from inference_gateway.runtime import (
 )
 from inference_gateway.testing import FakeBackend, FakeRealtimeBackend
 
+NAME_A_MODEL = "Name a model. This gateway has no default one."
 TOO_LARGE = "The upload is over 8 MiB. Send a smaller or compressed file, or split a recording."
 MAX_DROPPED_BYTES = 32 * 1024 * 1024  # OpenAI's clients may send up to 25 MB.
 UNAVAILABLE_ON_ENDPOINT = "Model is not available on this endpoint"
@@ -360,7 +360,7 @@ def create_app(
         protocol: Protocol,
         *,
         responses_api: bool = False,
-        native_only: Literal["systemone", "speech", "images", "form"] | None = None,
+        native_only: Literal["json", "form", "systemone"] | None = None,
     ) -> Response:
         request_id = "req_" + uuid4().hex
         started = time.monotonic()
@@ -453,6 +453,8 @@ def create_app(
                 )
             if native_only:
                 # Never fall through: a chat body posted here must not run as chat.
+                if isinstance(data, dict) and data.get("model") is None:
+                    return failure(protocol, NAME_A_MODEL, 400, request_id)
                 return failure(protocol, UNAVAILABLE_ON_ENDPOINT, 400, request_id)
             if protocol == "anthropic" and request.headers.get("anthropic-version") != "2023-06-01":
                 return failure(protocol, "Use anthropic-version: 2023-06-01", 400, request_id)
@@ -634,24 +636,15 @@ def create_app(
             if native:
                 names.update(native.models_for(endpoints))
         sessions = set(realtime.models()) if realtime and family == "openai" else set()
-        speech: set[str] = set()
-        recordings: set[str] = set()
-        pictures: set[str] = set()
+        alone: dict[Unit, set[str]] = {"token": set(), "minute": sessions}
         if native and family == "openai":
-            speech.update(native.models_for(("speech",)))
-            for endpoint in RECORDINGS:
-                recordings.update(native.models_for((endpoint,)))
-            for endpoint in PICTURES:
-                pictures.update(native.models_for((endpoint,)))
+            for endpoint, unit in OPENAI_ALONE.items():
+                alone.setdefault(unit, set()).update(native.models_for((endpoint,)))
+        alone["token"] |= names
         if ledger:
-            active = [p for p in ledger.prices() if p["active"]]
-            names &= {p["model"] for p in active if p["unit"] == "token"}
-            by_minute = {p["model"] for p in active if p["unit"] == "minute"}
-            sessions &= by_minute
-            recordings &= by_minute
-            speech &= {p["model"] for p in active if p["unit"] == "character"}
-            pictures &= {p["model"] for p in active if p["unit"] == "image"}
-        names |= sessions | speech | recordings | pictures
+            active = {(p["model"], p["unit"]) for p in ledger.prices() if p["active"]}
+            alone = {u: {m for m in found if (m, u) in active} for u, found in alone.items()}
+        names = set().union(*alone.values())
         if model is not None and model not in names:
             return refuse("No such model is available to this SDK now", 404, "model_not_found")
         owned_by = "livepeer" if config.backend == "livepeer" else "gateway"
@@ -718,16 +711,29 @@ def create_app(
 
     @app.post("/v1/audio/speech", response_model=None)
     async def speech(request: Request) -> Response:
-        return await generate(request, "openai", native_only="speech")
+        return await generate(request, "openai", native_only="json")
 
     @app.post("/v1/audio/transcriptions", response_model=None)
     @app.post("/v1/audio/translations", response_model=None)
     async def recording(request: Request) -> Response:
         return await generate(request, "openai", native_only="form")
 
+    @app.post("/v1/embeddings", response_model=None)
+    @app.post("/v1/decisions", response_model=None)
+    @app.post("/v1/completions", response_model=None)
+    @app.post("/v1/moderations", response_model=None)
+    @app.post("/v1/responses/compact", response_model=None)
+    @app.post("/v1/responses/input_tokens", response_model=None)
+    async def other_openai(request: Request) -> Response:
+        return await generate(request, "openai", native_only="json")
+
+    @app.post("/v1/messages/count_tokens", response_model=None)
+    async def count_tokens(request: Request) -> Response:
+        return await generate(request, "anthropic", native_only="json")
+
     @app.post("/v1/images/generations", response_model=None)
     async def images(request: Request) -> Response:
-        return await generate(request, "openai", native_only="images")
+        return await generate(request, "openai", native_only="json")
 
     @app.post("/v1/images/edits", response_model=None)
     @app.post("/v1/images/variations", response_model=None)

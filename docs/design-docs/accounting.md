@@ -56,7 +56,7 @@ A [realtime session](../product-specs/realtime.md#what-it-costs) is charged by t
 rounded the same way. [Speech](../product-specs/speech.md#what-it-costs) is charged by the text:
 `characters * per_million_characters / 1,000,000`. A [transcription](../product-specs/transcription.md#what-it-costs) is
 charged like a session, for the length of its recording, and [images](../product-specs/images.md#what-it-costs) cost
-`images * per_image`. A price has one of these units, and serves only its own kind of model.
+`images * per_image`. Moderation is charged like speech, and [counting tokens](../product-specs/text-endpoints.md) is recorded as zero tokens. A price has one of these units, and serves only its own kind of model.
 
 The database holds the prices. The [catalog file](../product-specs/catalog.md) gives a model its first price, and
 `gateway prices set` or the admin API changes it. `gateway prices retire VERSION` stops selling a model: it isn't

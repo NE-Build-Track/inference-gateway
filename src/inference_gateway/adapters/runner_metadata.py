@@ -70,6 +70,48 @@ PROFILES = {
         "usage": "images.count.v1",
         "stream_usage": "none",
     },
+    "embeddings": {
+        "path": "/v1/embeddings",
+        "profile": "openai.embeddings.v1",
+        "usage": "embeddings.final.v1",
+        "stream_usage": "unsupported",
+    },
+    "decisions": {
+        "path": "/v1/decisions",
+        "profile": "openai.decisions.v1",
+        "usage": "decisions.final.v1",
+        "stream_usage": "unsupported",
+    },
+    "completions": {
+        "path": "/v1/completions",
+        "profile": "openai.completions.v1",
+        "usage": "completions.final.v1",
+        "stream_usage": "include_usage_required",
+    },
+    "responses_compact": {
+        "path": "/v1/responses/compact",
+        "profile": "openai.responses.compact.v1",
+        "usage": "responses.final.v1",
+        "stream_usage": "unsupported",
+    },
+    "moderations": {
+        "path": "/v1/moderations",
+        "profile": "openai.moderations.v1",
+        "usage": "moderations.characters.v1",
+        "stream_usage": "unsupported",
+    },
+    "responses_input_tokens": {
+        "path": "/v1/responses/input_tokens",
+        "profile": "openai.responses.input_tokens.v1",
+        "usage": "free.v1",
+        "stream_usage": "unsupported",
+    },
+    "messages_count_tokens": {
+        "path": "/v1/messages/count_tokens",
+        "profile": "anthropic.count_tokens.v1",
+        "usage": "free.v1",
+        "stream_usage": "unsupported",
+    },
 }
 
 

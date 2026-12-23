@@ -28,6 +28,11 @@ this renderer does not create them.
 | `speech` | `/v1/audio/speech` | None from the runner: the gateway counts the characters of `input`. The bundle has no runtime for it |
 | `transcriptions`, `translations` | `/v1/audio/transcriptions`, `/v1/audio/translations` | `usage` of type `duration`, in seconds, in `json` and `verbose_json` answers. The bundle has no runtime for them |
 | `image_generations`, `image_edits`, `image_variations` | `/v1/images/generations`, `/v1/images/edits`, `/v1/images/variations` | None from the runner: the gateway counts the images in `data`. The bundle has no runtime for them |
+| `embeddings` | `/v1/embeddings` | `usage.prompt_tokens`. The bundle doesn't render it |
+| `decisions`, `responses_compact` | `/v1/decisions`, `/v1/responses/compact` | `usage`, as in a response. The bundle doesn't render them |
+| `completions` | `/v1/completions` | `usage`, as in a chat completion, also streamed. The bundle doesn't render it |
+| `moderations` | `/v1/moderations` | None from the runner: the gateway counts the characters of `input`. The bundle doesn't render it |
+| `responses_input_tokens`, `messages_count_tokens` | `/v1/responses/input_tokens`, `/v1/messages/count_tokens` | Not charged; the answer needs `input_tokens`. The bundle doesn't render them |
 
 These profiles define test targets, not claims that a declared runtime passes. Native
 requests retain backend validation semantics. Profiles do not promise every provider

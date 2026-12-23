@@ -1,12 +1,12 @@
 """Requests for images, and the count of images they are charged by."""
 
-import json
 from typing import Any
 
 from inference_gateway.adapters.alterations import RefusedRequest
 from inference_gateway.adapters.form import fields, is_streamed, model_of, parts
+from inference_gateway.adapters.native_usage import WholeAnswerObserver
 from inference_gateway.core.backend import BackendError
-from inference_gateway.core.models import Images
+from inference_gateway.core.models import Images, Usage
 
 MAX_IMAGES = 10  # OpenAI's own limit. It also bounds what one request can cost.
 COUNT = f"n must be a whole number from 1 to {MAX_IMAGES}."
@@ -47,37 +47,18 @@ def read_pictures(body: bytes, content_type: str) -> tuple[str, int]:
     return model, _count(int(n) if n.isascii() and n.isdigit() and len(n) < 4 else n)
 
 
-class ImagesObserver:
-    """Counts the images in a whole answer, and never more than were asked for."""
-
-    failed = False
+class ImagesObserver(WholeAnswerObserver):
+    """Counts the images in an answer, and never more than were asked for."""
 
     def __init__(self, asked: int, limit: int) -> None:
+        super().__init__(limit)
         self.asked = asked
-        self.limit = limit
-        self.buffer = bytearray()
-        self.measured: Images | None = None
 
-    def feed(self, chunk: bytes) -> bytes:
-        if len(self.buffer) + len(chunk) > self.limit:
-            raise BackendError("Native response exceeds observation limit")
-        self.buffer.extend(chunk)
-        return chunk
-
-    def so_far(self) -> Images | None:
-        """Images arrive together at the end, so leaving before that costs nothing."""
-        return self.measured
-
-    def finish(self, *, require_success: bool = True, require_usage: bool = True) -> Images:
-        try:
-            data = json.loads(self.buffer)
-        except (ValueError, RecursionError):
-            raise BackendError("Image answer is not JSON") from None
-        made = data.get("data") if isinstance(data, dict) else None
+    def measure(self, data: dict[str, Any]) -> Usage:
+        made = data.get("data")
         if not isinstance(made, list) or not made or not all(map(_is_image, made)):
             raise BackendError("Image answer has no images")
-        self.measured = Images(min(len(made), self.asked))
-        return self.measured
+        return Images(min(len(made), self.asked))
 
 
 def _is_image(value: Any) -> bool:

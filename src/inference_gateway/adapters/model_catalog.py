@@ -4,6 +4,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from inference_gateway.core.accounting import Unit
+
 Family = Literal["openai", "anthropic", "systemone"]
 
 # A native model is listed only if it serves every endpoint the caller's SDK can reach. One OpenAI
@@ -12,6 +14,19 @@ FAMILY_ENDPOINTS: Mapping[Family, tuple[str, ...]] = {
     "openai": ("chat_completions", "responses"),
     "anthropic": ("messages",),
     "systemone": ("systemone",),
+}
+# OpenAI's SDK also reaches models that do one other thing. Each of these endpoints lists a model by
+# itself, if the model has a price in the unit the endpoint is charged by.
+OPENAI_ALONE: Mapping[str, Unit] = {
+    "speech": "character",
+    "transcriptions": "minute",
+    "translations": "minute",
+    "image_generations": "image",
+    "image_edits": "image",
+    "image_variations": "image",
+    "embeddings": "token",
+    "decisions": "token",
+    "moderations": "character",
 }
 # The gateway translates validated routes to these. Nothing translates decisions.
 TRANSLATED_ENDPOINTS = frozenset({"chat_completions", "responses", "messages"})

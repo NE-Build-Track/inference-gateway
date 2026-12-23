@@ -1,8 +1,8 @@
 # Public and admin APIs, with prepaid balances
 
 Status: accepted by the owner on 22 December 2026. Release A is built and tested live. Release B1 is
-[built and tested live](../../../live-runner/tests/release-b1-live-2026-12-23.md); of B2, [images](../../product-specs/images.md)
-are built and tested on [mock runners](../../../live-runner/mock/README.md). Release C is not started.
+[built and tested live](../../../live-runner/tests/release-b1-live-2026-12-23.md); B2 ([images](../../product-specs/images.md)
+and the [text endpoints](../../product-specs/text-endpoints.md)) is built and tested on [mock runners](../../../live-runner/mock/README.md). Release C is not started.
 The sections on release A describe the gateway as it was before the work.
 
 The gateway has one port. It serves customers' SDKs and operator reports together, and users, keys and prices

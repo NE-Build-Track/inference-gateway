@@ -10,6 +10,7 @@ and tests together when behavior changes. Verification status is in [Quality](QU
 - [Text to speech](product-specs/speech.md): `/v1/audio/speech`, limits and charges by the character.
 - [Transcription and translation](product-specs/transcription.md): `/v1/audio/transcriptions` and `/translations`, formats and charges by the minute.
 - [Images](product-specs/images.md): `/v1/images/generations`, `/edits` and `/variations`, limits and charges by the image.
+- [Embeddings, decisions, moderation and more](product-specs/text-endpoints.md): seven smaller endpoints, limits and charges.
 - [Mock runners](../live-runner/mock/README.md): testing endpoints that no runner on the network serves yet.
 - [The admin API](product-specs/admin-api.md): users, keys, balances, prices and requests, on a private port.
 - [Compatibility](product-specs/compatibility.md): translated requests, output, and exclusions.
