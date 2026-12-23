@@ -23,16 +23,17 @@ each interface uses the configured backend and model route.
 
 | SDK | Base URL | Inference endpoints | Authentication | Live evidence |
 | --- | --- | --- | --- | --- |
-| OpenAI (`openai` 3.52.0) | `http://host/v1` | `POST /v1/chat/completions`, `POST /v1/responses` | `Authorization: Bearer` | Paid, on vLLM |
-| OpenAI Realtime (`openai` 3.52.0, and its beta client) | `http://host/v1` | `GET /v1/realtime`, a WebSocket | `Authorization: Bearer` | Paid, on one runner |
-| OpenAI speech (`openai` 3.52.0) | `http://host/v1` | `POST /v1/audio/speech` | `Authorization: Bearer` | Paid, on one runner |
-| OpenAI transcription (`openai` 3.52.0) | `http://host/v1` | `POST /v1/audio/transcriptions`, `POST /v1/audio/translations` | `Authorization: Bearer` | Paid, on one runner |
-| OpenAI images (`openai` 3.52.0) | `http://host/v1` | `POST /v1/images/generations`, `/edits`, `/variations` | `Authorization: Bearer` | [Mock runners](live-runner/mock/README.md) only |
+| OpenAI (`openai` 3.74.1) | `http://host/v1` | `POST /v1/chat/completions`, `POST /v1/responses` | `Authorization: Bearer` | Paid, on vLLM |
+| OpenAI Realtime (`openai` 3.74.1, and its beta client) | `http://host/v1` | `GET /v1/realtime`, a WebSocket | `Authorization: Bearer` | Paid, on one runner |
+| OpenAI speech (`openai` 3.74.1) | `http://host/v1` | `POST /v1/audio/speech` | `Authorization: Bearer` | Paid, on one runner |
+| OpenAI transcription (`openai` 3.74.1) | `http://host/v1` | `POST /v1/audio/transcriptions`, `POST /v1/audio/translations` | `Authorization: Bearer` | Paid, on one runner |
+| OpenAI images (`openai` 3.74.1) | `http://host/v1` | `POST /v1/images/generations`, `/edits`, `/variations` | `Authorization: Bearer` | [Mock runners](live-runner/mock/README.md) only |
 | [Embeddings, decisions, moderation, completions, compaction, token counting](docs/product-specs/text-endpoints.md) | `http://host/v1` | `POST /v1/embeddings`, `/decisions`, `/moderations`, `/completions`, `/responses/compact`, `/responses/input_tokens`; Anthropic `/messages/count_tokens` | As the SDK sends | Mock runners only |
-| Anthropic (`anthropic` 2.23.0) | `http://host` | `POST /v1/messages` (translated routes require `anthropic-version: 2023-06-01` or `2026-10-21`) | `Authorization: Bearer` or `x-api-key` | Paid, on vLLM, with `anthropic` 0.125.0 |
-| TypeSafe System One (`typesafe-sdk` 0.7.5) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Paid, on SGLang |
+| Anthropic (`anthropic` 2.23.0) | `http://host` | `POST /v1/messages` (translated routes require `anthropic-version: 2023-06-01` or `2026-10-21`) | `Authorization: Bearer` or `x-api-key` | Paid, on vLLM |
+| TypeSafe System One (`typesafe-sdk` 0.7.6) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Paid, on SGLang |
 
-The versions are the ones the test suite runs against, recorded in `uv.lock`. Each API supports a
+The versions are the ones the test suite runs against, recorded in `uv.lock`. The paid runs used earlier ones:
+`openai` 3.52.0, `anthropic` 0.125.0 and `typesafe-sdk` 0.7.5. Each API supports a
 [documented subset](docs/product-specs/compatibility.md) of its provider's features. System One is
 for decision models such as Cloudflare Clef, which answer typed questions with probabilities and
 generate no text. It works only on [native routes](docs/product-specs/system-one.md), so the fake
