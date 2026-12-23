@@ -25,6 +25,7 @@ def main() -> None:
         + list((ROOT / "docs").rglob("*.md"))
         + list((ROOT / "deploy").rglob("*.md"))
         + list((ROOT / "live-runner").rglob("*.md"))
+        + list((ROOT / "portal").glob("*.md"))
     )
     for path in paths:
         for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", path.read_text()):

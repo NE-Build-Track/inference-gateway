@@ -1,7 +1,7 @@
 # The portal: web pages for staff and customers
 
 Status: in progress. The gateway changes are built and in review. The owner agreed to the main choices on 23 December 2026, listed [below](#agreed-with-the-owner), and to start that day.
-There are no pages yet.
+The portal server signs people in; there are no pages yet.
 
 Staff manage users, keys, balances and prices with `curl` or the `gateway` command, and customers can see nothing for themselves. The portal
 gives both of them web pages. Paying by card comes later, in [its own plan](card-payments.md).
@@ -144,7 +144,7 @@ version. `AGENTS.md` will say when to use each.
 | Rule | Why |
 | --- | --- |
 | A code works once, for 10 minutes, for 5 tries, and only in the browser that asked. A new code ends the old one | Guessing or stealing one is hard |
-| At most 5 codes an hour for one address, and a limit for each IP address | Nobody can flood a person's inbox or your Resend account |
+| At most 5 codes an hour for one address, and 20 for each IP address | Nobody can flood a person's inbox or your Resend account |
 | Codes and session tokens are stored as hashes, and never logged | A copied database signs nobody in |
 | Emails go only to addresses that are already known | The form can't be used to send mail to strangers |
 | Disabling a user, or removing a staff address, ends their sessions at the next page | Access stops at once |
@@ -152,7 +152,7 @@ version. `AGENTS.md` will say when to use each.
 Whoever can read a person's email can sign in as them. That is normal for this method, but it makes staff mailboxes important: they should have two-step sign-in.
 
 **Settings:** `RESEND_API_KEY`, `RESEND_API_URL` for your own base URL, and `PORTAL_EMAIL_FROM`, a sender that your Resend account may use. The
-SDK's address can be changed; this was tried with its version 2.61.1. The key is a secret and stays in `.env`.
+SDK's address can be changed; this is tested with its version 2.60.0. The key is a secret and stays in `.env`.
 
 ## Inviting a customer
 
@@ -204,10 +204,11 @@ admin port stays private, and only `portal-customer` holds that key.
 
 1. Dependabot, and the gateway's Python packages brought up to date (#68 and #69).
 2. The gateway changes above, with a database migration: first the addresses, permission, staff names and search, then the described answers.
-3. The portal's base: the server, both React apps, the skills, CI with the coverage gate, and email sign-in with a fake Resend.
-4. Staff pages.
-5. Customer pages and invitations.
-6. Compose services, documentation, and a trial with your Resend key.
+3. [The portal server](../../../portal/README.md): email sign-in with a fake Resend, the calls to the gateway, and its coverage gate in CI.
+4. Both React apps with their sign-in page, the skills, and their coverage gate.
+5. Staff pages.
+6. Customer pages and invitations.
+7. Compose services, documentation, and a trial with your Resend key.
 
 ## Acceptance
 

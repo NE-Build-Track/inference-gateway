@@ -13,6 +13,7 @@ and tests together when behavior changes. Verification status is in [Quality](QU
 - [Embeddings, decisions, moderation and more](product-specs/text-endpoints.md): seven smaller endpoints, limits and charges.
 - [Mock runners](../live-runner/mock/README.md): testing endpoints that no runner on the network serves yet.
 - [The admin API](product-specs/admin-api.md): users, keys, balances, prices and requests, on a private port.
+- [The portal](../portal/README.md): web pages for staff and customers, not finished yet.
 - [Compatibility](product-specs/compatibility.md): translated requests, output, and exclusions.
 - [Backend guide](design-docs/backends.md): implement and inject a backend.
 - [Decisions](design-docs/decisions.md): assumptions, tradeoffs, and revisit triggers.
