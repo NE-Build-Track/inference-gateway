@@ -1,7 +1,6 @@
 """Run every endpoint check against mock models behind a real livepeer/node, paying nothing.
 
-Needs Docker on Linux and the `inference-node` and `inference-discovery` images, which
-`scripts/build-images.sh signer discovery` builds.
+Needs Docker on Linux. The first run downloads livepeer/node's own image.
 """
 
 import asyncio

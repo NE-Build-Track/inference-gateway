@@ -38,8 +38,11 @@ from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
 from inference_gateway.core.accounting import Price
 from inference_gateway.runtime import admission, allot_actor
 
-NODE_IMAGE = os.environ.get("MOCK_NODE_IMAGE", "inference-node:7fafb26")
-DISCOVERY_IMAGE = os.environ.get("MOCK_DISCOVERY_IMAGE", "inference-discovery:7fafb26")
+# Compose pins the same release. It holds the orchestrator and the discovery service.
+NODE_IMAGE = os.environ.get(
+    "MOCK_NODE_IMAGE",
+    "livepeer/node:v1.0.13@sha256:f89b233d7ce5a8d392412e0d9b01e42ecce598f2d2954ed25cb190fe55a84a34",
+)
 CREDIT = Decimal(100)
 IMAGE_PRICE = Decimal("0.03")
 MILLIONTH = Decimal("0.000001")  # What an input token or a character costs. An output token is two.
@@ -224,9 +227,7 @@ async def real_node(runner: str, directory: Path) -> AsyncIterator[str]:
     )
     async with (
         container(name + "-node", NODE_IMAGE, "livepeer-orchestrator", directory / "node"),
-        container(
-            name + "-discovery", DISCOVERY_IMAGE, "livepeer-discovery", directory / "discovery"
-        ),
+        container(name + "-discovery", NODE_IMAGE, "livepeer-discovery", directory / "discovery"),
         httpx.AsyncClient() as client,
     ):
         url = f"http://127.0.0.1:{found}/discovery"
