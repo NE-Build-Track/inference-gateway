@@ -71,6 +71,20 @@ Browser code never gets the gateway's keys. The portal server adds them:
 - **Staff:** it passes a fixed list of calls to the admin API, and adds the staff member's address.
 - **Customers:** it has its own small API, such as "my balance". The customer comes from the session, never from the request.
 
+## Brand
+
+The portal belongs to **Relaywell, a made-up company**. The name, logo and colours sit in one place, so that an operator can put in their own.
+
+| Part | Choice |
+| --- | --- |
+| Logo | One line that branches into three: one key, many models |
+| Main colour | Blue `#1b3be0`, with white text on it |
+| Accent | Yellow `#ffcf33`, used sparingly and never for text |
+| Text | `#10131f` on white. The dark theme uses `#0d1024`, with the logo in `#8fa2ff` |
+| Type | Archivo, slightly wide, served from our own site |
+
+Pages, emails and search results must not suggest that Relaywell is a real business: no invented customers, reviews, addresses or legal claims.
+
 ## How the React code is arranged
 
 Each feature has the same files, and each file has one job:
@@ -212,6 +226,5 @@ admin port stays private, and only `portal-customer` holds that key.
 
 | Question | Where it stands |
 | --- | --- |
-| A name, logo and main colour | Three concepts are with the owner. Needed before the customer pages; the staff pages can start plain |
 | The customer site's address, and the email sender | Needed for the last step only |
 | GitHub or Google sign-in | Later |
