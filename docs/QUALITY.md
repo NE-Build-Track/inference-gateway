@@ -221,6 +221,10 @@ On 23 December [transcription and translation](../live-runner/tests/transcriptio
 every format and with recordings up to 508 seconds. The subtitles were the same as the runner's own, and every charge
 matched the balance.
 
+The same day [release B1](../live-runner/tests/release-b1-live-2026-12-23.md) was run live as a whole: chat, Responses, Messages,
+speech, transcription, translation, voice and the model lookup, for one customer, with the charges matching the balance.
+Decisions weren't covered, as no Clef runner was available.
+
 On 20 December the local orchestrator project started on node v1.0.13 (`7fafb26`) for the first time,
 offchain, with a CPU stand-in for vLLM at its fixed address. Before, the node refused the rendered
 `RunnerGrants = ["vllm"]`. The node marked the runner healthy, listed it in `/discovery`, and passed a
