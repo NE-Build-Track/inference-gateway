@@ -176,4 +176,11 @@ class Seconds:
     count: int
 
 
-Usage = Finished | Characters | Seconds
+@dataclass(frozen=True)
+class Images:
+    """What pictures are measured by: how many were made."""
+
+    count: int
+
+
+Usage = Finished | Characters | Seconds | Images

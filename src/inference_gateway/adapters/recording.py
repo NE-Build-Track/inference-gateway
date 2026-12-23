@@ -1,18 +1,17 @@
 """Requests that upload a recording, and the transcripts made from it.
 
-A form is read strictly, because the gateway must see the same model and settings as the runner that
-parses it again. Every byte is forwarded as sent, except for a `response_format` the runner would
+Every byte of the form is forwarded as sent, except for a `response_format` the runner would
 answer without saying how long the recording was, which is what it is charged by.
 """
 
 import json
 import math
-import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
 from inference_gateway.adapters.alterations import RefusedRequest
+from inference_gateway.adapters.form import fields, is_streamed, model_of, parts
 from inference_gateway.core.backend import BackendError
 from inference_gateway.core.models import Seconds
 from inference_gateway.core.native import TranscriptFormat
@@ -24,83 +23,12 @@ FORM = (
 NOT_STREAMED = "Transcripts aren't streamed here: leave out stream."
 NO_GRANULARITY = "timestamp_granularities needs response_format verbose_json."
 
-_BOUNDARY = re.compile(
-    r"multipart/form-data\s*;\s*boundary=(\"?)([0-9A-Za-z'()+_,./:=?-]{1,70})\1\s*", re.IGNORECASE
-)
-_DISPOSITION = re.compile(
-    r"form-data((?:\s*;\s*[A-Za-z*]+=(?:\"(?:[^\"\\]|\\.)*\"|[^\s;\"]+))+)\s*", re.IGNORECASE
-)
-_PARAMETER = re.compile(r"([A-Za-z*]+)=(\"(?:[^\"\\]|\\.)*\"|[^\s;\"]+)")
-_NAME = re.compile(r"[A-Za-z0-9_]+(?:\[\])?")
-_HEADER = re.compile(r"([A-Za-z0-9-]+):[ \t]*([^\r\n]*)")
-MAX_PART_HEADER = 4096
-MAX_PARTS = 100
-
 # What the runner is asked for, and what the client is then told it gets.
 CONVERTED: dict[TranscriptFormat, tuple[bytes, str]] = {
     "text": (b"json", "text/plain; charset=utf-8"),
     "srt": (b"verbose_json", "application/x-subrip"),
     "vtt": (b"verbose_json", "text/vtt; charset=utf-8"),
 }
-
-
-@dataclass(frozen=True)
-class Part:
-    name: str
-    is_file: bool
-    start: int
-    end: int
-
-
-def _parts(body: bytes, content_type: str) -> list[Part]:
-    match = _BOUNDARY.fullmatch(content_type)
-    if match is None:
-        raise ValueError("No boundary")
-    line = b"--" + match[2].encode("ascii")
-    if not body.startswith(line + b"\r\n"):
-        raise ValueError("Text before the first part")
-    found: list[Part] = []
-    at = len(line)
-    while body[at : at + 2] == b"\r\n":
-        at += 2
-        stop = body.find(b"\r\n\r\n", at, at + MAX_PART_HEADER)
-        end = body.find(b"\r\n" + line, stop + 4)
-        if stop < 0 or end < 0 or len(found) == MAX_PARTS:
-            raise ValueError("Unfinished part")
-        found.append(_part(body[at:stop], stop + 4, end))
-        at = end + 2 + len(line)
-    # Anything else after a boundary is one inside a value, or text that only some parsers read.
-    if body[at:] not in (b"--", b"--\r\n"):
-        raise ValueError("Unclear end")
-    return found
-
-
-def _part(header: bytes, start: int, end: int) -> Part:
-    named = None
-    for line in header.decode("utf-8").split("\r\n"):
-        match = _HEADER.fullmatch(line)
-        if match is None:
-            raise ValueError("Invalid part header")
-        field = match[1].lower()
-        if field == "content-transfer-encoding" and match[2].strip().lower() not in {
-            "binary",
-            "8bit",
-        }:
-            raise ValueError("Encoded part")
-        if field != "content-disposition":
-            continue
-        disposition = _DISPOSITION.fullmatch(match[2])
-        if named is not None or disposition is None:
-            raise ValueError("Invalid disposition")
-        pairs = [(k.lower(), v.strip('"')) for k, v in _PARAMETER.findall(disposition[1])]
-        settings = dict(pairs)
-        name = settings.get("name", "")
-        if len(settings) != len(pairs) or "name*" in settings or not _NAME.fullmatch(name):
-            raise ValueError("Unclear part name")
-        named = Part(name, bool(settings.keys() & {"filename", "filename*"}), start, end)
-    if named is None:
-        raise ValueError("Unnamed part")
-    return named
 
 
 @dataclass(frozen=True)
@@ -112,26 +40,21 @@ class Recording:
 
 def read_recording(body: bytes, content_type: str) -> Recording:
     try:
-        parts = _parts(body, content_type)
-        names = [p.name for p in parts if not p.name.endswith("[]")]
-        fields = {
-            p.name: (p, body[p.start : p.end].decode("utf-8")) for p in parts if not p.is_file
-        }
-        files = [p.name for p in parts if p.is_file]
-        model = fields["model"][1]
-        if len(names) != len(set(names)) or files.count("file") != 1:
-            raise ValueError()
-        if not model or model.strip() != model or {"response_format", "stream"} & set(files):
-            raise ValueError()
-    except (ValueError, KeyError):
+        found = parts(body, content_type)
+        values = fields(found, body, {"model", "response_format", "stream"})
+        model = model_of(values)
+        if [p.name for p in found if p.is_file].count("file") != 1:
+            raise ValueError("Not one file")
+    except ValueError:
         raise RefusedRequest(FORM) from None
-    if "stream" in fields and fields["stream"][1].lower() not in {"false", "0", ""}:
+    if is_streamed(values):
         raise RefusedRequest(NOT_STREAMED)
-    part, wanted = fields.get("response_format", (None, "json"))
+    part = next((p for p in found if p.name == "response_format"), None)
+    wanted = values.get("response_format", "json")
     for transcript, (asked, _) in CONVERTED.items():
         if part is not None and wanted == transcript:
             if transcript != "text" and any(
-                p.name.startswith("timestamp_granularities") for p in parts
+                p.name.startswith("timestamp_granularities") for p in found
             ):
                 raise RefusedRequest(NO_GRANULARITY)
             return Recording(model, body[: part.start] + asked + body[part.end :], transcript)

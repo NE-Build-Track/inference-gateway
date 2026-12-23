@@ -207,10 +207,10 @@ async def test_a_lost_usage_report_is_sent_again(tmp_path):
     shop = Shop(tmp_path)
     who = shop.ledger.authenticate(shop.key)
     shop.ledger.begin("r", who, "m", "livepeer", "openai", "character", 3)
-    shop.ledger.record_speech("r", Characters(3))
-    shop.ledger.record_speech("r", Characters(3))  # Repeating it charges nothing more.
+    shop.ledger.record_count("r", Characters(3))
+    shop.ledger.record_count("r", Characters(3))  # Repeating it charges nothing more.
     with pytest.raises(ValueError, match="Conflicting"):
-        shop.ledger.record_speech("r", Characters(4))
+        shop.ledger.record_count("r", Characters(4))
     shop.ledger.outcome("r", "succeeded")
     seen = []
 
@@ -227,7 +227,7 @@ async def test_a_lost_usage_report_is_sent_again(tmp_path):
 def test_a_character_price_charges_only_characters():
     price = Price.by_character("v", "tts", "usd", Decimal("0.80"))
     assert price.charge_characters(4096) == Decimal("0.003276800")
-    assert price.set_aside(characters=4096) == Decimal("0.003276800")
+    assert price.set_aside(count=4096) == Decimal("0.003276800")
     with pytest.raises(ValueError):
         price.charge(Finished("stop", 1, 1))
     with pytest.raises(ValueError):

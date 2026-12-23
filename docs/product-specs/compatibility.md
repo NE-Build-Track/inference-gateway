@@ -20,6 +20,7 @@ It does not mean every provider feature or every agent application is supported.
 | OpenAI Realtime | WebSocket `/v1/realtime` | Realtime routes only; Bearer authentication; see [realtime sessions](realtime.md) |
 | OpenAI speech | `POST /v1/audio/speech` | Native routes only; Bearer authentication; see [text to speech](speech.md) |
 | OpenAI transcription | `POST /v1/audio/transcriptions`, `/v1/audio/translations` | Native routes only; Bearer authentication; see [transcription](transcription.md) |
+| OpenAI images | `POST /v1/images/generations`, `/v1/images/edits`, `/v1/images/variations` | Native routes only; Bearer authentication; tested on mock runners only; see [images](images.md) |
 | Liveness | `GET /healthz` | Unauthenticated; returns `{"status":"ok"}` |
 | Readiness | `GET /readyz` | Backend/discovery readiness; 503 when unavailable |
 

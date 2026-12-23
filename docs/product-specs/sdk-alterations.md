@@ -57,7 +57,7 @@ These get HTTP 400 before anything is paid, whatever the flags say:
   must send the whole conversation in `input`.
 - **`background: true`** on a Responses request, which needs the response stored until it is fetched.
 - **`stream_format: "sse"`**, and text over 4,096 characters, on a [speech](speech.md#what-is-refused) request.
-- **`stream: true`, or an upload over 8 MiB**, on a [transcription](transcription.md#what-is-refused).
+- **`stream: true`, or an upload over 8 MiB**, on a [transcription](transcription.md#what-is-refused) or a request for [images](images.md#what-is-refused).
 
 The [native contract](native-inference.md#routing-and-forwarding) lists the other requests a
 pass-through route refuses, such as ambiguous JSON.

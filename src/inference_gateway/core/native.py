@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from inference_gateway.core.accounting import Unit
 from inference_gateway.core.models import Usage
 
 # What a streamed chat's answer holds: usage the client asked for, usage only the gateway asked for,
@@ -29,6 +30,31 @@ class NativeRequest:
     characters: int | None = None  # For speech, which is charged by them.
     recording: bool = False  # A transcript is charged by the length of its recording.
     transcript: TranscriptFormat | None = None
+    images: int | None = None  # How many are asked for. Pictures are charged by the image.
+
+    @property
+    def unit(self) -> Unit:
+        """What the request is charged by."""
+        if self.characters is not None:
+            return "character"
+        if self.images is not None:
+            return "image"
+        return "minute" if self.recording else "token"
+
+    @property
+    def count(self) -> int:
+        """The most of its unit it can be charged for, where that is known before it starts."""
+        return self.characters or self.images or 0
+
+    @property
+    def answered_at_once(self) -> bool:
+        """Nothing arrives until the whole answer is made, however long that takes."""
+        return self.recording or self.images is not None
+
+    @property
+    def answer_limit(self) -> int:
+        """How much of an answer is kept in memory. A 1024-pixel PNG is about 2 MB in base64."""
+        return (32 if self.images is not None else 8) * 1024 * 1024
 
 
 class NativeStream(Protocol):

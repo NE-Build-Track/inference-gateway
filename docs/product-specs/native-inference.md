@@ -51,7 +51,7 @@ version check. Response status and body are preserved, including backend HTTP er
 Only approved public response headers pass; gateway request IDs remain authoritative.
 Compressed backend responses fail closed because usage observers currently require identity
 encoding. Builder Core requests identity encoding. Unary response bodies are bounded to 8 MiB,
-and [speech](speech.md) is passed on as it arrives, without a bound;
+or 32 MiB for [images](images.md), and [speech](speech.md) is passed on as it arrives, without a bound;
 SSE observations have bounded frame storage. No wildcard management API is exposed.
 
 ## Accounting and lifecycle

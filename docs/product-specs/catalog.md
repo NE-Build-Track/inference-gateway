@@ -25,11 +25,12 @@ A `validated` model also takes the [translation settings](extended-generation.md
 | --- | --- |
 | `version` | A name for this price, never used for another. Required |
 | `currency` | Three letters; `usd` by default |
-| `input_per_million`, `output_per_million` | For tokens. Both are required, unless one of the next two replaces them |
+| `input_per_million`, `output_per_million` | For tokens. Both are required, unless one of the rates below replaces them |
 | `cached_input_per_million` | For cached input tokens; the input rate by default |
 | `per_minute` | For a realtime or [transcription](transcription.md) model, instead of the token rates |
 | `per_million_characters` | For a [speech model](speech.md), instead of the token rates |
-| `hold` | What each running request sets aside from a [prepaid balance](../design-docs/accounting.md#prepaid-balances); 0.05 by default. With 0, requests run while any balance is left. Not for a realtime model, which holds its next minute, or a speech model, which holds its whole charge |
+| `per_image` | For an [image model](images.md), instead of the token rates |
+| `hold` | What each running request sets aside from a [prepaid balance](../design-docs/accounting.md#prepaid-balances); 0.05 by default. With 0, requests run while any balance is left. Not for a realtime model, which holds its next minute, or a speech or image model, which holds its whole charge |
 
 Write rates as strings, so that no digit is lost.
 
@@ -76,4 +77,5 @@ no minimum charge, so short requests can lose money at these rates. At $0.00012 
 - It holds no secrets, so it can be kept in version control. Keys and payment settings stay in the environment.
 
 Without the file, `GATEWAY_MODEL_ROUTES` and `gateway prices set` work as before. For the price of a realtime or transcription model, use
-`gateway prices set --model NAME --version VERSION --per-minute RATE`, and for a speech model's, `--per-million-characters RATE`.
+`gateway prices set --model NAME --version VERSION --per-minute RATE`, for a speech model's, `--per-million-characters RATE`, and
+for an image model's, `--per-image RATE`.

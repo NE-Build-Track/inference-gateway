@@ -42,7 +42,7 @@ from inference_gateway.core.accounting import (
     next_refresh,
     plain,
 )
-from inference_gateway.core.models import Characters, Finished, Seconds, Usage
+from inference_gateway.core.models import Characters, Finished, Images, Seconds, Usage
 
 SCHEMA = """
 CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT NOT NULL, disabled INTEGER NOT NULL DEFAULT 0);
@@ -116,9 +116,15 @@ ALTER TABLE requests ADD COLUMN characters INTEGER;
 CREATE TRIGGER immutable_characters_price BEFORE UPDATE OF per_million_characters ON prices BEGIN
  SELECT RAISE(ABORT,'Price versions are immutable'); END;
 """
+PICTURES = """
+ALTER TABLE prices ADD COLUMN per_image TEXT;
+ALTER TABLE requests ADD COLUMN images INTEGER;
+CREATE TRIGGER immutable_image_price BEFORE UPDATE OF per_image ON prices BEGIN
+ SELECT RAISE(ABORT,'Price versions are immutable'); END;
+"""
 # SCHEMA is number 5. Each later number is one step, and an earlier database takes those it lacks.
 FIRST_VERSION = 5
-STEPS = {6: BALANCES, 7: AUDIT, 8: SPEECH}
+STEPS = {6: BALANCES, 7: AUDIT, 8: SPEECH, 9: PICTURES}
 SCHEMA_VERSION = max(STEPS)
 BUSY_SECONDS = 5  # How long a write waits for another one.
 REPORT_FILTERS = frozenset({"key_id", "user_id", "model", "outcome"})
@@ -157,6 +163,7 @@ def _price(row: sqlite3.Row) -> Price:
         rate("per_minute"),
         Decimal(row["price_hold"] if "price_hold" in row.keys() else row["hold"]),  # noqa: SIM118
         rate("per_million_characters"),
+        rate("per_image"),
     )
 
 
@@ -564,7 +571,8 @@ class SQLiteLedger:
 
         db.execute(
             "INSERT INTO prices(version,model,currency,input_rate,output_rate,active,cached_rate,"
-            "unit,per_minute,hold,per_million_characters) VALUES (?,?,?,?,?,1,?,?,?,?,?)",
+            "unit,per_minute,hold,per_million_characters,per_image) "
+            "VALUES (?,?,?,?,?,1,?,?,?,?,?,?)",
             (
                 price.version,
                 price.model,
@@ -576,6 +584,7 @@ class SQLiteLedger:
                 text(price.per_minute),
                 str(price.hold),
                 text(price.per_million_characters),
+                text(price.per_image),
             ),
         )
 
@@ -591,7 +600,7 @@ class SQLiteLedger:
         backend: str,
         protocol: str,
         unit: Unit = "token",
-        characters: int = 0,
+        count: int = 0,
         recording: bool = False,
     ) -> bool:
         """Admits a request, or raises. True: it holds part of a prepaid balance."""
@@ -614,7 +623,7 @@ class SQLiteLedger:
                         f"This model is priced in {price['currency']}, "
                         f"and your balance is in {user['currency']}."
                     )
-                hold = _price(price).set_aside(characters=characters, recording=recording)
+                hold = _price(price).set_aside(count=count, recording=recording)
                 available = Decimal(user["balance"]) - self._held(db, principal.user_id)
                 # A price may hold nothing, but it still needs a balance to charge.
                 if available <= 0 or available < hold:
@@ -642,8 +651,8 @@ class SQLiteLedger:
 
     def record_measured(self, request_id: str, usage: Usage) -> None:
         """Charges a request by whatever it was measured in."""
-        if isinstance(usage, Characters):
-            self.record_speech(request_id, usage)
+        if isinstance(usage, Characters | Images):
+            self.record_count(request_id, usage)
         elif isinstance(usage, Seconds):
             self.record_session(request_id, usage.count, None, "audio time")
         else:
@@ -654,7 +663,8 @@ class SQLiteLedger:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT r.*,p.version,p.currency,p.input_rate,p.output_rate,p.cached_rate,"
-                "p.per_minute,p.per_million_characters,p.hold AS price_hold FROM requests r "
+                "p.per_minute,p.per_million_characters,p.per_image,p.hold AS price_hold "
+                "FROM requests r "
                 "JOIN prices p ON p.version=r.price_version "
                 "WHERE r.id=?",
                 (request_id,),
@@ -719,26 +729,31 @@ class SQLiteLedger:
                 ),
             )
 
-    def record_speech(self, request_id: str, used: Characters) -> None:
-        """Charges speech once, for the characters of its text."""
+    def record_count(self, request_id: str, used: Characters | Images) -> None:
+        """Charges speech once for the characters of its text, or images once for their number."""
+        spoken = isinstance(used, Characters)
+        column = "characters" if spoken else "images"
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT r.characters,r.user_id,r.prepaid,p.* FROM requests r "
+                f"SELECT r.{column},r.user_id,r.prepaid,p.* FROM requests r "
                 "JOIN prices p ON p.version=r.price_version WHERE r.id=?",
                 (request_id,),
             ).fetchone()
             if not row:
                 raise Missing("Unknown request")
-            if row["characters"] is not None:
-                if row["characters"] != used.count:
-                    raise ValueError("Conflicting characters; use an explicit adjustment")
+            if row[column] is not None:
+                if row[column] != used.count:
+                    raise ValueError(f"Conflicting {column}; use an explicit adjustment")
                 return
             price = _price(row)
-            charge = price.charge_characters(used.count)
-            self._charge(db, request_id, row, price, charge, "characters spoken")
+            if spoken:
+                charge, reason = price.charge_characters(used.count), "characters spoken"
+            else:
+                charge, reason = price.charge_images(used.count), "images made"
+            self._charge(db, request_id, row, price, charge, reason)
             db.execute(
-                "UPDATE requests SET characters=?,billing_status='charged',hold=NULL,updated=? "
+                f"UPDATE requests SET {column}=?,billing_status='charged',hold=NULL,updated=? "
                 "WHERE id=?",
                 (used.count, time.time(), request_id),
             )
@@ -853,7 +868,8 @@ class SQLiteLedger:
         with self.connection() as db:
             now = time.time()
             row = db.execute(
-                "SELECT created,input_tokens,characters,seconds,protocol FROM requests WHERE id=?",
+                "SELECT created,input_tokens,characters,images,seconds,protocol "
+                "FROM requests WHERE id=?",
                 (request_id,),
             ).fetchone()
             if not row:
@@ -865,6 +881,7 @@ class SQLiteLedger:
                 or (
                     row["input_tokens"] is None
                     and row["characters"] is None
+                    and row["images"] is None
                     and (row["seconds"] is None or row["protocol"] == REALTIME)
                 )
             )
@@ -892,7 +909,8 @@ class SQLiteLedger:
             if value.status == "none":
                 db.execute(
                     "UPDATE requests SET billing_status='not_billable' WHERE id=? AND "
-                    "input_tokens IS NULL AND seconds IS NULL AND characters IS NULL",
+                    "input_tokens IS NULL AND seconds IS NULL AND characters IS NULL "
+                    "AND images IS NULL",
                     (request_id,),
                 )
 

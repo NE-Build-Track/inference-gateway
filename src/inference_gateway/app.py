@@ -36,9 +36,10 @@ from inference_gateway.adapters.model_catalog import (
 from inference_gateway.adapters.native_http import NativeHTTPResponse
 from inference_gateway.adapters.native_request import (
     MAX_BODY_BYTES,
+    PICTURES,
     RECORDINGS,
     envelope,
-    recording_envelope,
+    form_envelope,
 )
 from inference_gateway.adapters.realtime_socket import SessionSlots, serve_realtime
 from inference_gateway.adapters.reports import PUBLIC_REPORTS, attach_reports
@@ -61,6 +62,7 @@ from inference_gateway.core.accounting import (
     AccountingSource,
     BalanceTooLow,
     NoPrice,
+    Unit,
 )
 from inference_gateway.core.backend import Backend, BackendError
 from inference_gateway.core.models import Event
@@ -77,7 +79,7 @@ from inference_gateway.runtime import (
 )
 from inference_gateway.testing import FakeBackend, FakeRealtimeBackend
 
-TOO_LARGE = "The upload is over 8 MiB. Send a smaller or compressed recording, or split it."
+TOO_LARGE = "The upload is over 8 MiB. Send a smaller or compressed file, or split a recording."
 MAX_DROPPED_BYTES = 32 * 1024 * 1024  # OpenAI's clients may send up to 25 MB.
 UNAVAILABLE_ON_ENDPOINT = "Model is not available on this endpoint"
 # Anthropic's model list pages; this one is always complete, so a cursor would be meaningless.
@@ -358,7 +360,7 @@ def create_app(
         protocol: Protocol,
         *,
         responses_api: bool = False,
-        native_only: Literal["systemone", "speech", "recording"] | None = None,
+        native_only: Literal["systemone", "speech", "images", "form"] | None = None,
     ) -> Response:
         request_id = "req_" + uuid4().hex
         started = time.monotonic()
@@ -381,7 +383,8 @@ def create_app(
         async def begin(
             model: str,
             recorded_protocol: str,
-            characters: int | None = None,
+            unit: Unit = "token",
+            count: int = 0,
             recording: bool = False,
         ) -> None:
             assert ledger is not None and writer is not None and principal is not None
@@ -393,8 +396,8 @@ def create_app(
                     model,
                     config.backend,
                     recorded_protocol,
-                    "minute" if recording else "token" if characters is None else "character",
-                    characters or 0,
+                    unit,
+                    count,
                     recording,
                 )
             except asyncio.CancelledError:
@@ -405,11 +408,11 @@ def create_app(
         try:
             raw = None
             data: Any
-            if native_only == "recording":
+            if native_only == "form":
                 form = await upload(request)
                 if form is None:
                     return failure(protocol, TOO_LARGE, 413, request_id)
-                raw = recording_envelope(
+                raw = form_envelope(
                     form,
                     path=request.url.path,
                     request_id=request_id,
@@ -438,7 +441,7 @@ def create_app(
                     return failure(protocol, UNAVAILABLE_ON_ENDPOINT, 400, request_id)
                 if ledger and principal:
                     recorded = "systemone" if native_only == "systemone" else protocol
-                    await begin(raw.model, recorded, raw.characters, raw.recording)
+                    await begin(raw.model, recorded, raw.unit, raw.count, raw.recording)
                 return NativeHTTPResponse(
                     native,
                     raw,
@@ -633,10 +636,13 @@ def create_app(
         sessions = set(realtime.models()) if realtime and family == "openai" else set()
         speech: set[str] = set()
         recordings: set[str] = set()
+        pictures: set[str] = set()
         if native and family == "openai":
             speech.update(native.models_for(("speech",)))
             for endpoint in RECORDINGS:
                 recordings.update(native.models_for((endpoint,)))
+            for endpoint in PICTURES:
+                pictures.update(native.models_for((endpoint,)))
         if ledger:
             active = [p for p in ledger.prices() if p["active"]]
             names &= {p["model"] for p in active if p["unit"] == "token"}
@@ -644,7 +650,8 @@ def create_app(
             sessions &= by_minute
             recordings &= by_minute
             speech &= {p["model"] for p in active if p["unit"] == "character"}
-        names |= sessions | speech | recordings
+            pictures &= {p["model"] for p in active if p["unit"] == "image"}
+        names |= sessions | speech | recordings | pictures
         if model is not None and model not in names:
             return refuse("No such model is available to this SDK now", 404, "model_not_found")
         owned_by = "livepeer" if config.backend == "livepeer" else "gateway"
@@ -716,6 +723,15 @@ def create_app(
     @app.post("/v1/audio/transcriptions", response_model=None)
     @app.post("/v1/audio/translations", response_model=None)
     async def recording(request: Request) -> Response:
-        return await generate(request, "openai", native_only="recording")
+        return await generate(request, "openai", native_only="form")
+
+    @app.post("/v1/images/generations", response_model=None)
+    async def images(request: Request) -> Response:
+        return await generate(request, "openai", native_only="images")
+
+    @app.post("/v1/images/edits", response_model=None)
+    @app.post("/v1/images/variations", response_model=None)
+    async def changed_images(request: Request) -> Response:
+        return await generate(request, "openai", native_only="form")
 
     return app

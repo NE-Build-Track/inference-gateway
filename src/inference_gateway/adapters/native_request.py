@@ -14,6 +14,7 @@ from inference_gateway.adapters.alterations import (
     with_stream_usage,
     without_storage,
 )
+from inference_gateway.adapters.pictures import images_asked, read_pictures
 from inference_gateway.adapters.recording import read_recording
 from inference_gateway.adapters.runner_metadata import PROFILES
 from inference_gateway.core.native import NativeRequest, StreamUsage
@@ -61,6 +62,8 @@ def _inline_images(images: Any) -> bool:
 
 MAX_BODY_BYTES = 8 * 1024 * 1024  # Builder Core's own limit.
 RECORDINGS = frozenset({"transcriptions", "translations"})
+PICTURES = frozenset({"image_generations", "image_edits", "image_variations"})
+FORMS = RECORDINGS | PICTURES - {"image_generations"}
 
 # OpenAI's own limit. It also bounds what one request can cost.
 MAX_SPEECH_CHARACTERS = 4096
@@ -109,10 +112,11 @@ def envelope(
     metered: bool = True,
 ) -> NativeRequest:
     endpoint = next((k for k, v in PROFILES.items() if v["path"] == path), None)
-    if endpoint is None or len(body) > max_bytes:
+    if endpoint is None or endpoint in FORMS or len(body) > max_bytes:
         raise InvalidNativeRequest("Unsupported endpoint or oversized request")
     stream_usage: StreamUsage = "deliver"
     characters: int | None = None
+    images: int | None = None
     try:
         sent = text = body.decode("utf-8")
         data = json.loads(
@@ -139,6 +143,8 @@ def envelope(
         if endpoint == "speech":
             characters = _speech_characters(data)
             streaming = True  # Long audio is larger than an answer the gateway would keep.
+        if endpoint in PICTURES:
+            images = images_asked(data)
         if endpoint == "chat_completions" and streaming:
             text, stream_usage = with_stream_usage(data, text, alterations, metered=metered)
         text = without_storage(endpoint, data, text, alterations)
@@ -157,10 +163,11 @@ def envelope(
         streaming,
         stream_usage,
         characters,
+        images=images,
     )
 
 
-def recording_envelope(
+def form_envelope(
     body: bytes,
     *,
     path: str,
@@ -168,13 +175,27 @@ def recording_envelope(
     headers: Iterable[tuple[str, str]] = (),
     query: bytes = b"",
 ) -> NativeRequest:
-    """As `envelope`, for a form with a recording. Raises `RefusedRequest` for one it can't read."""
+    """As `envelope`, for a form with an upload. Raises `RefusedRequest` for one it can't read."""
     endpoint = next((k for k, v in PROFILES.items() if v["path"] == path), None)
-    if endpoint not in RECORDINGS:
+    if endpoint not in FORMS:
         raise InvalidNativeRequest("Unsupported endpoint")
     forwarded = _forwarded(headers, query, endpoint)
     types = [v for k, v in forwarded if k == "content-type"]
-    form = read_recording(body, types[0] if len(types) == 1 else "")
+    content_type = types[0] if len(types) == 1 else ""
+    if endpoint in PICTURES:
+        model, images = read_pictures(body, content_type)
+        return NativeRequest(
+            request_id,
+            model,
+            endpoint,
+            path,
+            b"",
+            forwarded,
+            body,
+            streaming=False,
+            images=images,
+        )
+    form = read_recording(body, content_type)
     return NativeRequest(
         request_id,
         form.model,

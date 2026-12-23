@@ -96,8 +96,8 @@ class LivepeerNativeBackend:
         headers = dict(request.headers)
         content_type = headers.pop("content-type", "application/json")
         whole, first_byte = self.settings.timeout_seconds, self.settings.first_byte_timeout_seconds
-        if request.recording:
-            first_byte = whole  # A transcript sends nothing until all of it is written.
+        if request.answered_at_once:
+            first_byte = whole
         job = JobRequest(
             app=route.app,
             path=request.path,

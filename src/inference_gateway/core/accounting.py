@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any, Literal, Protocol
 
-from inference_gateway.core.models import Characters, Finished, Seconds, Usage
+from inference_gateway.core.models import Characters, Finished, Images, Seconds, Usage
 
 SCOPES = frozenset({"inference", "reports", "admin"})
 QUANTUM = Decimal("0.000000001")
@@ -58,7 +58,7 @@ def plain(amount: Decimal) -> str:
 
 def believable(usage: Usage) -> bool:
     """Whether a runner's counts could be real. A count that can't be is never charged or kept."""
-    if isinstance(usage, Characters):
+    if isinstance(usage, Characters | Images):
         return True  # The gateway counted them itself.
     if isinstance(usage, Seconds):
         return usage.count <= MAX_RECORDING_SECONDS
@@ -87,7 +87,7 @@ class Principal:
         return scope in self.scopes or "admin" in self.scopes
 
 
-Unit = Literal["token", "minute", "character"]
+Unit = Literal["token", "minute", "character", "image"]
 Billing = Literal["prepaid", "unlimited"]
 
 # How many seconds a session holds money for, beyond its time so far.
@@ -96,8 +96,8 @@ SESSION_AHEAD = 60
 
 @dataclass(frozen=True)
 class Price:
-    """A model's retail rate: by tokens, by the characters spoken, or by the minute, which is of a
-    session's open time or of a recording."""
+    """A model's retail rate: by tokens, by the characters spoken, by the image, or by the minute,
+    which is of a session's open time or of a recording."""
 
     version: str
     model: str
@@ -108,6 +108,7 @@ class Price:
     per_minute: Decimal | None = None
     hold: Decimal = DEFAULT_HOLD
     per_million_characters: Decimal | None = None
+    per_image: Decimal | None = None
 
     @classmethod
     def by_minute(
@@ -120,6 +121,10 @@ class Price:
         zero = Decimal(0)
         return cls(version, model, currency, zero, zero, per_million_characters=rate)
 
+    @classmethod
+    def by_image(cls, version: str, model: str, currency: str, rate: Decimal) -> "Price":
+        return cls(version, model, currency, Decimal(0), Decimal(0), per_image=rate)
+
     @property
     def free(self) -> bool:
         rates = (
@@ -128,18 +133,20 @@ class Price:
             self.cached_input_per_million,
             self.per_minute,
             self.per_million_characters,
+            self.per_image,
         )
         return not any(rates)
 
-    def set_aside(
-        self, seconds: int = 0, characters: int = 0, *, recording: bool = False
-    ) -> Decimal:
-        """What a running request holds: a session's time so far and one more minute, speech's whole
-        charge, which is known before it starts, or `hold`. A recording's length isn't known."""
+    def set_aside(self, seconds: int = 0, count: int = 0, *, recording: bool = False) -> Decimal:
+        """What a running request holds: a session's time so far and one more minute, the whole
+        charge for speech and images, which is known before they start, or `hold`. A recording's
+        length isn't known."""
         if self.free:
             return Decimal(0)
         if self.unit == "character":
-            return self.charge_characters(characters)
+            return self.charge_characters(count)
+        if self.unit == "image":
+            return self.charge_images(count)
         if self.per_minute is None or recording:
             return self.hold
         return self.charge_time(seconds + SESSION_AHEAD)
@@ -148,6 +155,8 @@ class Price:
     def unit(self) -> Unit:
         if self.per_million_characters is not None:
             return "character"
+        if self.per_image is not None:
+            return "image"
         return "token" if self.per_minute is None else "minute"
 
     def charge_characters(self, characters: int) -> Decimal:
@@ -158,6 +167,13 @@ class Price:
             return (Decimal(characters) * self.per_million_characters / 1000000).quantize(
                 QUANTUM, rounding=ROUND_HALF_EVEN
             )
+
+    def charge_images(self, images: int) -> Decimal:
+        if self.per_image is None or images < 0:
+            raise ValueError("Images need an image price and a count")
+        with localcontext() as context:
+            context.prec = 50
+            return (images * self.per_image).quantize(QUANTUM, rounding=ROUND_HALF_EVEN)
 
     def charge_time(self, seconds: int) -> Decimal:
         if self.per_minute is None or seconds < 0:
@@ -183,6 +199,7 @@ class Price:
             self.cached_input_per_million or self.input_per_million,
             self.per_minute or Decimal(0),
             self.per_million_characters or Decimal(0),
+            self.per_image or Decimal(0),
             self.hold,
         ):
             if not rate.is_finite() or rate < 0 or rate > Decimal("1000000000"):

@@ -63,7 +63,7 @@ def iso(value: float) -> str:
 
 
 def unmeasured(row: dict[str, Any]) -> bool:
-    return row["input_tokens"] is None and row["seconds"] is None and row["characters"] is None
+    return all(row[c] is None for c in ("input_tokens", "seconds", "characters", "images"))
 
 
 def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -> None:
@@ -356,6 +356,7 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
                                     result["characters"] = sum(
                                         r["characters"] or 0 for r in members
                                     )
+                                    result["images"] = sum(r["images"] or 0 for r in members)
                             result["gateway_unresolved_requests"] = sum(
                                 unmeasured(r) for r in members
                             )
