@@ -10,9 +10,9 @@ the provider's own service here. Three have a flag for an operator who wants the
 
 | The client sends | The runner receives | The client gets back | Flag |
 | --- | --- | --- | --- |
-| A streamed chat completion, `include_usage` missing, `null` or `false` | `stream_options.include_usage: true` | The stream without token usage | `GATEWAY_ADD_STREAM_USAGE` |
-| A streamed chat completion with `include_usage: true` | Unchanged | Unchanged, with token usage | |
-| Any streamed chat completion, with billing on | `stream_options.continuous_usage_stats: true` as well | The same stream, [without the running totals](#a-client-that-leaves-early) | `GATEWAY_ADD_RUNNING_USAGE` |
+| A streamed chat or [older](text-endpoints.md) completion, `include_usage` missing, `null` or `false` | `stream_options.include_usage: true` | The stream without token usage | `GATEWAY_ADD_STREAM_USAGE` |
+| A streamed completion with `include_usage: true` | Unchanged | Unchanged, with token usage | |
+| Any streamed completion, with billing on | `stream_options.continuous_usage_stats: true` as well | The same stream, [without the running totals](#a-client-that-leaves-early) | `GATEWAY_ADD_RUNNING_USAGE` |
 | A Responses request, `store` missing, `null` or `true` | `store: false` | Unchanged; the answer may say `store: false` | `GATEWAY_FORCE_STORE_FALSE` |
 | A chat completion with `store: true` | `store: false` | Unchanged | `GATEWAY_FORCE_STORE_FALSE` |
 | Anthropic Messages | Unchanged | Unchanged | |
@@ -53,11 +53,12 @@ route's `allow_mcp` lets them through.
 These get HTTP 400 before anything is paid, whatever the flags say:
 
 - **`previous_response_id` and `conversation`** on a Responses request. They refer to a stored
-  conversation, and there is none. Ignoring them would answer without the conversation. The client
+  conversation, and there is none. Compacting and counting refuse them too. Ignoring them would answer without the conversation. The client
   must send the whole conversation in `input`.
 - **`background: true`** on a Responses request, which needs the response stored until it is fetched.
 - **`stream_format: "sse"`**, and text over 4,096 characters, on a [speech](speech.md#what-is-refused) request.
 - **`stream: true`, or an upload over 8 MiB**, on a [transcription](transcription.md#what-is-refused) or a request for [images](images.md#what-is-refused).
+- **A link to an image in a decision, an image to moderate, and `stream: true`** on the [endpoints that answer whole](text-endpoints.md#what-is-refused).
 
 The [native contract](native-inference.md#routing-and-forwarding) lists the other requests a
 pass-through route refuses, such as ambiguous JSON.

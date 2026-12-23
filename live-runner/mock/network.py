@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import anthropic
 import httpx
 import openai
 import uvicorn
@@ -41,7 +42,15 @@ NODE_IMAGE = os.environ.get("MOCK_NODE_IMAGE", "inference-node:7fafb26")
 DISCOVERY_IMAGE = os.environ.get("MOCK_DISCOVERY_IMAGE", "inference-discovery:7fafb26")
 CREDIT = Decimal(100)
 IMAGE_PRICE = Decimal("0.03")
-PRICES = [Price.by_image(f"{m}-1", m, "usd", IMAGE_PRICE) for m in ("mock-image", "mock-flux")]
+MILLIONTH = Decimal("0.000001")  # What an input token or a character costs. An output token is two.
+PRICES = [
+    *(Price.by_image(f"{m}-1", m, "usd", IMAGE_PRICE) for m in ("mock-image", "mock-flux")),
+    *(
+        Price(f"{m}-1", m, "usd", Decimal(1), Decimal(2))
+        for m in ("mock-text", "mock-embedding", "mock-decision")
+    ),
+    Price.by_character("mock-moderation-1", "mock-moderation", "usd", Decimal(1)),
+]
 
 
 def metadata(model: str, endpoints: tuple[str, ...]) -> str:
@@ -65,11 +74,22 @@ class Network:
     ledger: SQLiteLedger
     calls: list[str]  # The paths of the requests the runner received.
 
-    def client(self, **options: Any) -> openai.AsyncOpenAI:
-        """OpenAI's client, which here refuses an answer that doesn't match its own types."""
+    def client(self, *, strict: bool = True, **options: Any) -> openai.AsyncOpenAI:
+        """OpenAI's client, which here refuses an answer that doesn't match its own types. Two real
+        answers don't: a vector in base64, and a null `finish_reason` in a streamed completion."""
         settings = {"api_key": self.key, "max_retries": 0, "timeout": 60, **options}
         return openai.AsyncOpenAI(
-            base_url=self.base + "/v1", _strict_response_validation=True, **settings
+            base_url=self.base + "/v1", _strict_response_validation=strict, **settings
+        )
+
+    def anthropic(self, **options: Any) -> anthropic.AsyncAnthropic:
+        return anthropic.AsyncAnthropic(
+            base_url=self.base,
+            api_key=self.key,
+            max_retries=0,
+            timeout=60,
+            _strict_response_validation=True,
+            **options,
         )
 
     def http(self) -> httpx.AsyncClient:

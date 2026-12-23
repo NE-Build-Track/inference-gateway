@@ -28,7 +28,7 @@ A `validated` model also takes the [translation settings](extended-generation.md
 | `input_per_million`, `output_per_million` | For tokens. Both are required, unless one of the rates below replaces them |
 | `cached_input_per_million` | For cached input tokens; the input rate by default |
 | `per_minute` | For a realtime or [transcription](transcription.md) model, instead of the token rates |
-| `per_million_characters` | For a [speech model](speech.md), instead of the token rates |
+| `per_million_characters` | For a [speech](speech.md) or [moderation](text-endpoints.md) model, instead of the token rates |
 | `per_image` | For an [image model](images.md), instead of the token rates |
 | `hold` | What each running request sets aside from a [prepaid balance](../design-docs/accounting.md#prepaid-balances); 0.05 by default. With 0, requests run while any balance is left. Not for a realtime model, which holds its next minute, or a speech or image model, which holds its whole charge |
 
@@ -60,6 +60,14 @@ for its own `tts-1`.
 
 Transcription is $0.0018 a minute. Hosted Whisper large v3 [costs $0.0004 to $0.0018](https://openrouter.ai/openai/whisper-large-v3/providers),
 and OpenAI asks about $0.006 for its own `whisper-1`.
+
+An image is $0.014. For one megapixel from FLUX.2 klein, others ask [$0.005](https://fal.ai/models/fal-ai/flux-2/klein/4b/llms.txt) to
+[$0.014](https://openrouter.ai/black-forest-labs/flux.2-klein-4b/api). On 23 December the one image runner on the network asked $0.02 for each
+job, so this price would lose money there.
+
+Embeddings are $0.01 for a million tokens, as [others ask](https://openrouter.ai/qwen/qwen3-embedding-8b/providers) for Qwen3 Embedding 8B; OpenAI
+asks [$0.02](https://developers.openai.com/api/docs/models/text-embedding-3-small) for its small model. Moderation is
+[free at OpenAI](https://developers.openai.com/api/docs/guides/moderation), so set its price to 0 or cover your cost.
 
 **Compare them with what your runners charge you.** A runner may ask a flat price for each request, and the gateway has
 no minimum charge, so short requests can lose money at these rates. At $0.00012 a request, Gemma breaks even at about

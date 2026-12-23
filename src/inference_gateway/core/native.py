@@ -54,7 +54,8 @@ class NativeRequest:
     @property
     def answer_limit(self) -> int:
         """How much of an answer is kept in memory. A 1024-pixel PNG is about 2 MB in base64."""
-        return (32 if self.images is not None else 8) * 1024 * 1024
+        large = self.images is not None or self.endpoint == "embeddings"
+        return (32 if large else 8) * 1024 * 1024
 
 
 class NativeStream(Protocol):

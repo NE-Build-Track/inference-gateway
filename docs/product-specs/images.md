@@ -57,7 +57,7 @@ Give the model its runner app and a price, in the [catalog file](catalog.md):
 {
   "name": "flux",
   "app": "your-team/image/flux",
-  "price": {"version": "flux-1", "per_image": "0.03"}
+  "price": {"version": "flux-1", "per_image": "0.014"}
 }
 ```
 

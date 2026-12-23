@@ -9,7 +9,12 @@ from dataclasses import dataclass
 import anyio
 
 from inference_gateway.adapters.alterations import StreamUsageFilter
-from inference_gateway.adapters.native_usage import SpeechObserver, UsageObserver
+from inference_gateway.adapters.native_usage import (
+    ModerationObserver,
+    SpeechObserver,
+    UsageObserver,
+    WholeAnswerObserver,
+)
 from inference_gateway.adapters.pictures import ImagesObserver
 from inference_gateway.adapters.recording import CONVERTED, TranscriptObserver
 from inference_gateway.core.accounting import believable
@@ -55,9 +60,11 @@ async def forward(
     iterator = None
     recorded = False
     limit = request.answer_limit
-    observer: UsageObserver | SpeechObserver | TranscriptObserver | ImagesObserver
-    if request.characters is not None:
-        observer = SpeechObserver(request.characters)
+    observer: UsageObserver | SpeechObserver | TranscriptObserver | WholeAnswerObserver
+    if request.endpoint == "moderations":
+        observer = ModerationObserver(request.count, limit)
+    elif request.endpoint == "speech":
+        observer = SpeechObserver(request.count)
     elif request.images is not None:
         observer = ImagesObserver(request.images, limit)
     elif request.recording:
@@ -88,7 +95,7 @@ async def forward(
             ):
                 raise BackendError("Encoded native responses require an admitted decoding profile")
             if (
-                request.characters is not None
+                request.endpoint == "speech"
                 and 200 <= stream.status_code < 300
                 and any(
                     k.lower() == "content-type" and "json" in v.lower() for k, v in stream.headers

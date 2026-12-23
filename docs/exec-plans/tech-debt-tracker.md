@@ -95,3 +95,8 @@ and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open 
 - `backends/discovery.py` and `backends/native_selection.py` import `DiscoverySource` and `SelectionPolicy` from
   `livepeer_builder.protocols`, and `backends/realtime_livepeer.py` imports `SessionSocket` from
   `livepeer_builder.api`. The package root exports none of them.
+- A runner's metadata may be 1,024 bytes, and each endpoint takes about 125. A typical vLLM runner that declares chat, Responses and
+  Messages already uses about 800, so it has room for one more, though vLLM also serves completions and token counting. A second runner entry can declare the
+  rest. A shorter form for declaring endpoints would fix it, and every gateway must read that form before runners use it.
+- The [image](../product-specs/images.md) and [text endpoints](../product-specs/text-endpoints.md) of release B2 have run only on mock runners. Run a paid check
+  of each when a runner on the network declares it.

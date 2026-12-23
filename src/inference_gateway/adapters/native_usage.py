@@ -27,12 +27,21 @@ def _cached(details: Any) -> int:
     return _count(details.get("cached_tokens", 0))
 
 
+REPORTS_LIKE_RESPONSES = frozenset({"responses", "responses_compact", "systemone", "decisions"})
+FREE = frozenset({"responses_input_tokens", "messages_count_tokens"})
+
+
 def usage(endpoint: str, data: dict[str, Any]) -> Finished:
+    if endpoint in FREE:
+        _count(data["input_tokens"])  # The answer itself, and nothing a customer is charged for.
+        return Finished("stop", 0, 0)
     u = data["usage"]
+    if endpoint == "embeddings":
+        return Finished("stop", _count(u["prompt_tokens"]), 0)
     if endpoint == "chat_completions":
         i, o = _count(u["prompt_tokens"]), _count(u["completion_tokens"])
         cached = _cached(u.get("prompt_tokens_details"))
-    elif endpoint in {"responses", "systemone"}:
+    elif endpoint in REPORTS_LIKE_RESPONSES:
         i, o = _count(u["input_tokens"]), _count(u["output_tokens"])
         cached = _cached(u.get("input_tokens_details"))
     else:
@@ -46,7 +55,10 @@ def usage(endpoint: str, data: dict[str, Any]) -> Finished:
 
 class UsageObserver:
     def __init__(self, endpoint: str, streaming: bool, limit: int = 1048576) -> None:
-        if endpoint not in {"chat_completions", "responses", "messages", "systemone"}:
+        if endpoint == "completions":
+            endpoint = "chat_completions"  # The older endpoint reports and streams usage alike.
+        known = REPORTS_LIKE_RESPONSES | FREE | {"chat_completions", "messages", "embeddings"}
+        if endpoint not in known:
             raise ValueError("Unknown endpoint")
         self.endpoint = endpoint
         self.streaming = streaming
@@ -172,6 +184,53 @@ class UsageObserver:
         ):
             raise BackendError("Native response lacks successful terminal usage")
         return self.measured
+
+
+class WholeAnswerObserver:
+    """Keeps an answer that reports no usage, and measures it by what it holds."""
+
+    failed = False
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.buffer = bytearray()
+        self.measured: Usage | None = None
+
+    def feed(self, chunk: bytes) -> bytes:
+        if len(self.buffer) + len(chunk) > self.limit:
+            raise BackendError("Native response exceeds observation limit")
+        self.buffer.extend(chunk)
+        return chunk
+
+    def so_far(self) -> Usage | None:
+        """Everything arrives together at the end, so leaving before that costs nothing."""
+        return self.measured
+
+    def finish(self, *, require_success: bool = True, require_usage: bool = True) -> Usage | None:
+        try:
+            data = json.loads(self.buffer)
+        except (ValueError, RecursionError):
+            raise BackendError("Native answer is not JSON") from None
+        self.measured = self.measure(data if isinstance(data, dict) else {})
+        return self.measured
+
+    def measure(self, data: dict[str, Any]) -> Usage:
+        """Raises `BackendError` for an answer without what was asked for."""
+        raise NotImplementedError
+
+
+class ModerationObserver(WholeAnswerObserver):
+    """Charged for its text, which the gateway counted, once there are results."""
+
+    def __init__(self, characters: int, limit: int) -> None:
+        super().__init__(limit)
+        self.characters = Characters(characters)
+
+    def measure(self, data: dict[str, Any]) -> Usage:
+        results = data.get("results")
+        if not isinstance(results, list) or not results:
+            raise BackendError("Moderation answer has no results")
+        return self.characters
 
 
 class SpeechObserver:

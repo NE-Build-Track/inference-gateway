@@ -21,6 +21,8 @@ It does not mean every provider feature or every agent application is supported.
 | OpenAI speech | `POST /v1/audio/speech` | Native routes only; Bearer authentication; see [text to speech](speech.md) |
 | OpenAI transcription | `POST /v1/audio/transcriptions`, `/v1/audio/translations` | Native routes only; Bearer authentication; see [transcription](transcription.md) |
 | OpenAI images | `POST /v1/images/generations`, `/v1/images/edits`, `/v1/images/variations` | Native routes only; Bearer authentication; tested on mock runners only; see [images](images.md) |
+| OpenAI embeddings, decisions, moderation, completions, compaction and token counting | `POST /v1/embeddings`, `/v1/decisions`, `/v1/moderations`, `/v1/completions`, `/v1/responses/compact`, `/v1/responses/input_tokens` | Native routes only; Bearer authentication; tested on mock runners only; see [text endpoints](text-endpoints.md) |
+| Anthropic token counting | `POST /v1/messages/count_tokens` | Native routes only; `x-api-key`; tested on mock runners only; see [text endpoints](text-endpoints.md) |
 | Liveness | `GET /healthz` | Unauthenticated; returns `{"status":"ok"}` |
 | Readiness | `GET /readyz` | Backend/discovery readiness; 503 when unavailable |
 

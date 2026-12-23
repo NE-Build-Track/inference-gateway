@@ -18,7 +18,7 @@ STORED_FOLLOW_UP = (
 )
 BACKGROUND = "This gateway doesn't store responses, so background responses aren't available."
 USAGE_REQUIRED = (
-    "Streamed chat completions are billed by token usage here: "
+    "Streamed completions are billed by token usage here: "
     'set stream_options to {"include_usage": true}.'
 )
 
@@ -111,7 +111,7 @@ def without_storage(endpoint: str, data: dict[str, Any], text: str, flags: Alter
 def with_stream_usage(
     data: dict[str, Any], text: str, flags: Alterations, *, metered: bool
 ) -> tuple[str, StreamUsage]:
-    """A streamed chat's body, and what its answer holds (`StreamUsage`)."""
+    """A streamed completion's body, and what its answer holds (`StreamUsage`)."""
     options = data.get("stream_options")
     if options is not None and not isinstance(options, dict):
         raise ValueError("stream_options must be an object")
@@ -140,7 +140,7 @@ def with_stream_usage(
 
 
 class StreamUsageFilter:
-    """Takes the usage the gateway asked for out of a chat stream whose client didn't.
+    """Takes the usage the gateway asked for out of a completion stream whose client didn't.
 
     The chunk that holds only usage goes, and so does a `usage` member on any other chunk. An event
     with neither passes byte for byte. Events are held until they are whole.

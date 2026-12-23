@@ -83,6 +83,48 @@ def _speech_characters(data: dict[str, Any]) -> int:
     return len(text)
 
 
+# These answer whole. `systemone` too, but it has its own checks.
+WHOLE = frozenset(
+    {
+        "embeddings",
+        "decisions",
+        "responses_compact",
+        "moderations",
+        "responses_input_tokens",
+        "messages_count_tokens",
+    }
+)
+STATELESS = frozenset({"responses", "responses_compact", "responses_input_tokens"})
+NOT_STREAMED = "This endpoint isn't streamed: leave out stream."
+INLINE_IMAGES = "Send each image inside the request, as a data URL. Links aren't fetched here."
+MODERATED = "input must be text, or a list of texts. Images can't be moderated here."
+
+
+def _linked_image(value: Any) -> bool:
+    """Whether an image part anywhere in a decision is a location rather than an image."""
+    if isinstance(value, list):
+        return any(map(_linked_image, value))
+    if not isinstance(value, dict):
+        return False
+    if value.get("type") == "input_image":
+        url = value.get("image_url")
+        return not (isinstance(url, str) and url.startswith("data:") and _inline_image(url))
+    return any(map(_linked_image, value.values()))
+
+
+def _moderated_characters(data: dict[str, Any]) -> int:
+    """The characters to charge: a moderation answer reports no usage."""
+    sent = data.get("input")
+    texts = [
+        part["text"] if isinstance(part, dict) and part.keys() == {"type", "text"} else part
+        for part in (sent if isinstance(sent, list) else [sent])
+    ]
+    count = sum(len(text) for text in texts if isinstance(text, str))
+    if not texts or not all(isinstance(text, str) and text for text in texts):
+        raise RefusedRequest(MODERATED)
+    return count
+
+
 class InvalidNativeRequest(ValueError):
     pass
 
@@ -132,7 +174,9 @@ def envelope(
             raise ValueError()
         if type(streaming) is not bool:
             raise ValueError()
-        if endpoint == "responses":
+        if endpoint in WHOLE and streaming:
+            raise RefusedRequest(NOT_STREAMED)
+        if endpoint in STATELESS:
             refuse_stored_state(data)
         if endpoint == "systemone":
             # Decisions have no stream: some backends ignore the flag and answer with plain JSON.
@@ -143,9 +187,13 @@ def envelope(
         if endpoint == "speech":
             characters = _speech_characters(data)
             streaming = True  # Long audio is larger than an answer the gateway would keep.
+        if endpoint == "moderations":
+            characters = _moderated_characters(data)
+        if endpoint == "decisions" and _linked_image(data):
+            raise RefusedRequest(INLINE_IMAGES)
         if endpoint in PICTURES:
             images = images_asked(data)
-        if endpoint == "chat_completions" and streaming:
+        if endpoint in {"chat_completions", "completions"} and streaming:
             text, stream_usage = with_stream_usage(data, text, alterations, metered=metered)
         text = without_storage(endpoint, data, text, alterations)
         if text is not sent:
@@ -224,7 +272,8 @@ def _forwarded(
         raise InvalidNativeRequest("Invalid protocol headers")
     if any(k == "content-encoding" and v.lower() != "identity" for k, v in entries):
         raise InvalidNativeRequest("Encoded request bodies are unsupported")
-    if query and (endpoint, query) != ("messages", ANTHROPIC_BETA_QUERY):
+    beta = endpoint in {"messages", "messages_count_tokens"} and query == ANTHROPIC_BETA_QUERY
+    if query and not beta:
         # Never forward an alternative auth/model source.
         raise InvalidNativeRequest("Query parameters require an admitted profile")
     # Dropped: a job goes to the entry's own path, and `anthropic-beta`, which is forwarded, is what

@@ -28,6 +28,7 @@ each interface uses the configured backend and model route.
 | OpenAI speech (`openai` 3.52.0) | `http://host/v1` | `POST /v1/audio/speech` | `Authorization: Bearer` | Paid, on one runner |
 | OpenAI transcription (`openai` 3.52.0) | `http://host/v1` | `POST /v1/audio/transcriptions`, `POST /v1/audio/translations` | `Authorization: Bearer` | Paid, on one runner |
 | OpenAI images (`openai` 3.52.0) | `http://host/v1` | `POST /v1/images/generations`, `/edits`, `/variations` | `Authorization: Bearer` | [Mock runners](live-runner/mock/README.md) only |
+| [Embeddings, decisions, moderation, completions, compaction, token counting](docs/product-specs/text-endpoints.md) | `http://host/v1` | `POST /v1/embeddings`, `/decisions`, `/moderations`, `/completions`, `/responses/compact`, `/responses/input_tokens`; Anthropic `/messages/count_tokens` | As the SDK sends | Mock runners only |
 | Anthropic (`anthropic` 0.125.0) | `http://host` | `POST /v1/messages` (translated routes require `anthropic-version: 2023-06-01`) | `x-api-key` | Paid, on vLLM |
 | TypeSafe System One (`typesafe-sdk` 0.7.5) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Paid, on SGLang |
 

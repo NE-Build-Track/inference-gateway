@@ -340,3 +340,10 @@ Decided 23 December 2026. The network's speech runner reports no usage, so the g
 as OpenAI does for `tts-1`. Hold the exact charge, because it is known before the request starts. Charge the whole text once audio
 arrives, even if the client then leaves: the runner has all of it, and doesn't say how much it has spoken. Charge nothing for
 audio that breaks off. Refuse `stream_format: "sse"`, which the runner ignores. Revisit when a runner supports it.
+
+## Moderation is charged by the character, and counting tokens is free
+
+Decided 23 December 2026. A moderation answer reports no usage. The gateway already sells speech by characters it counts itself, so
+moderation uses the same price and needs no new unit. That covers text only, so images are refused. A price of 0 makes it free, as at OpenAI.
+OpenAI and Anthropic count tokens for free, so the gateway does too, although the operator pays the runner. Revisit if customers
+ask to moderate images, or if free counting costs the operator too much.

@@ -4,10 +4,11 @@ import asyncio
 import base64
 import struct
 from decimal import Decimal
+from typing import Any
 
 import openai
 import pytest
-from network import IMAGE_PRICE, Network
+from network import IMAGE_PRICE, MILLIONTH, Network
 from runner import picture
 
 SMALL = ("small.png", picture("64x64"), "image/png")
@@ -127,7 +128,141 @@ async def what_cant_be_served_is_refused_before_a_job(net: Network) -> None:
     assert net.rows == []
 
 
+async def texts_are_embedded(net: Network) -> None:
+    async with net.client(strict=False) as sdk:
+        # The SDK asks for base64 and decodes it, unless told which form to use.
+        packed = await sdk.embeddings.create(
+            model="mock-embedding", input=["two words", "and three words"], dimensions=8
+        )
+        assert [(e.index, e.embedding) for e in packed.data] == [(0, [0.5] * 8), (1, [0.5] * 8)]
+        plain = await sdk.embeddings.create(
+            model="mock-embedding", input=[5, 6, 7], encoding_format="float"
+        )
+        assert len(plain.data[0].embedding) == 1024
+        # 2,000 texts of 1,024 numbers come to 11 MB, more than most answers may be.
+        many = await sdk.embeddings.create(model="mock-embedding", input=["word"] * 2000)
+        assert len(many.data) == 2000
+        with pytest.raises(openai.InternalServerError) as unmeasured:
+            await sdk.embeddings.create(model="mock-embedding", input="[[none]]")
+        assert unmeasured.value.status_code == 502
+        assert "mock-embedding" in {m.id async for m in sdk.models.list()}
+    assert await settled(net, 4) == [5 * MILLIONTH, 3 * MILLIONTH, 2000 * MILLIONTH, 0]
+
+
+async def questions_are_decided(net: Network) -> None:
+    dot = "data:image/png;base64," + base64.b64encode(SMALL[1]).decode()
+    ask: Any = {"model": "mock-decision"}
+    async with net.client() as sdk:
+        made = await sdk.decisions.create(
+            **ask,
+            input="Is the harbour busy?",
+            questions=[
+                {"type": "predicate", "name": "busy", "instructions": "Is it?"},
+                {
+                    "type": "choice",
+                    "instructions": "Which?",
+                    "choices": [{"value": "yes"}, {"value": False}],
+                },
+                {"type": "score", "instructions": "How?", "levels": [{"label": "a"}]},
+                {"type": "predicate", "instructions": "[[refuse]]"},
+            ],
+        )
+        assert [a.type for a in made.answers] == ["predicate", "choice", "score", "refusal"]
+        predicate: Any = {"type": "predicate", "instructions": "Is it a boat?"}
+
+        def seen(url: str) -> Any:
+            return [{"role": "user", "content": [{"type": "input_image", "image_url": url}]}]
+
+        await sdk.decisions.create(**ask, input=seen(dot), questions=[predicate])
+        for link in ("https://images.example/a.png", "/etc/passwd", "data:text/plain;base64,aA=="):
+            with pytest.raises(openai.BadRequestError, match="data URL"):
+                await sdk.decisions.create(**ask, input=seen(link), questions=[predicate])
+        assert "mock-decision" in {m.id async for m in sdk.models.list()}
+    charges = await settled(net, 2)
+    assert charges[0] == (4 + 4 * 2) * MILLIONTH
+
+
+async def text_is_moderated_by_the_character(net: Network) -> None:
+    async with net.client() as sdk:
+        one = await sdk.moderations.create(model="mock-moderation", input="kill")
+        assert one.results[0].flagged and one.results[0].categories.violence
+        two = await sdk.moderations.create(
+            model="mock-moderation", input=[{"type": "text", "text": "héllo"}]
+        )
+        assert not two.results[0].flagged
+        both = await sdk.moderations.create(model="mock-moderation", input=["one", "three"])
+        assert len(both.results) == 2
+        with pytest.raises(openai.InternalServerError):
+            await sdk.moderations.create(model="mock-moderation", input="[[none]]")
+        picture_url: Any = [{"type": "image_url", "image_url": {"url": "https://a.example/b"}}]
+        for unusable in (picture_url, [], "", ["one", ""]):
+            with pytest.raises(openai.BadRequestError, match="list of texts"):
+                await sdk.moderations.create(model="mock-moderation", input=unusable)
+        with pytest.raises(openai.BadRequestError, match="Name a model"):
+            await sdk.moderations.create(input="kill")
+        assert "mock-moderation" in {m.id async for m in sdk.models.list()}
+    assert await settled(net, 4) == [4 * MILLIONTH, 5 * MILLIONTH, 8 * MILLIONTH, 0]
+
+
+async def older_completions_work(net: Network) -> None:
+    ask: Any = {"model": "mock-text", "prompt": "How is the harbour"}
+    async with net.client(strict=False) as sdk:
+        whole = await sdk.completions.create(**ask)
+        assert whole.choices[0].text == "All is well"
+        plain = [e async for e in await sdk.completions.create(**ask, stream=True)]
+        assert "".join(e.choices[0].text for e in plain) == "All is well"
+        assert all(e.usage is None for e in plain)  # It asked for none, so it sees none.
+        counted = [
+            e
+            async for e in await sdk.completions.create(
+                **ask, stream=True, stream_options={"include_usage": True}
+            )
+        ]
+        assert [e.usage.total_tokens for e in counted if e.usage] == [7]
+        async for _ in await sdk.completions.create(
+            model="mock-text", prompt="[[slow 1]] please", stream=True
+        ):
+            break  # A client that leaves after one word.
+        with pytest.raises(openai.InternalServerError, match="The model failed"):
+            await sdk.completions.create(model="mock-text", prompt="[[fail]]")
+        assert "mock-text" not in {m.id async for m in sdk.models.list()}
+    full = (4 + 3 * 2) * MILLIONTH
+    charges = await settled(net, 5)
+    assert charges[:3] == [full] * 3 and charges[4] == 0
+    assert charges[3] in {(3 + n * 2) * MILLIONTH for n in (1, 2)}
+
+
+async def conversations_are_compacted_and_counted(net: Network) -> None:
+    async with net.client() as sdk, net.anthropic() as claude:
+        short = await sdk.responses.compact(model="mock-text", input="a long story")
+        assert short.output[0].type == "compaction"
+        counted = await sdk.responses.input_tokens.count(model="mock-text", input="a long story")
+        assert counted.input_tokens == 3
+        message: Any = [{"role": "user", "content": "a long story"}]
+        assert (
+            await claude.messages.count_tokens(model="mock-text", messages=message)
+        ).input_tokens == 3
+        assert (
+            await claude.beta.messages.count_tokens(model="mock-text", messages=message)
+        ).input_tokens == 3
+        for call in (sdk.responses.compact, sdk.responses.input_tokens.count):
+            with pytest.raises(openai.BadRequestError, match="doesn't store responses"):
+                await call(model="mock-text", previous_response_id="resp_1")
+        with pytest.raises(openai.BadRequestError, match="isn't streamed"):
+            await sdk.responses.compact(
+                model="mock-text", input="a story", extra_body={"stream": True}
+            )
+    # Compaction is charged like a response. Counting is free.
+    assert await settled(net, 4) == [(3 + 2 * 2) * MILLIONTH, 0, 0, 0]
+    assert all(row["billing_status"] == "charged" for row in net.rows)
+
+
 CHECKS = [
+    texts_are_embedded,
+    questions_are_decided,
+    text_is_moderated_by_the_character,
+    older_completions_work,
+    conversations_are_compacted_and_counted,
     images_are_made_and_charged_by_the_image,
     pictures_are_edited_and_varied,
     a_runner_with_its_own_fields_works,
