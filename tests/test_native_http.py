@@ -615,7 +615,12 @@ async def test_native_image_input_preserves_bytes_and_accounts(endpoint, streami
             )
     assert result.status_code == 200
     assert result.content == response
-    assert engine.jobs.requests[0][1].raw_body == raw
+    sent = raw
+    if endpoint == "chat_completions" and streaming:  # Billed, so it asks for running totals.
+        sent = raw.replace(
+            b'"stream_options": {', b'"stream_options": {"continuous_usage_stats":true,'
+        )
+    assert engine.jobs.requests[0][1].raw_body == sent
     assert len(engine.jobs.usage_reports) == 1
     rows = ledger.rows(ledger.authenticate(secret), 0, time.time() + 1)
     assert len(rows) == 1

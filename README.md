@@ -71,9 +71,9 @@ take card payments or replay generated responses. See the
 ## Pass-through by default
 
 A Livepeer route forwards the SDK's own message to a runner that supports that SDK's format, on
-**vLLM, Ollama or SGLang**. The gateway [changes two things on purpose](docs/product-specs/sdk-alterations.md):
-it asks for token usage on streamed chats so they can be billed, and it tells runners not to store
-responses. Both have a flag. For a runner that speaks only OpenAI chat, a route with
+**vLLM, Ollama or SGLang**. The gateway [changes three things on purpose](docs/product-specs/sdk-alterations.md):
+it asks for token usage on streamed chats so they can be billed, asks for running totals so a client that leaves
+early is billed too, and tells runners not to store responses. Each has a flag. For a runner that speaks only OpenAI chat, a route with
 `"mode":"validated"` translates instead.
 [System One decisions](docs/product-specs/system-one.md) use this path. The gateway uses any runner of the
 route's app that declares System One, so set `GATEWAY_APPROVED_ORCHESTRATORS` to the operators you trust.
@@ -179,7 +179,7 @@ One gateway process owns a durable SQLite identity/retail database. Builder Core
 its separate job/payment database. Retail charges use configured price versions;
 wholesale costs retain backend evidence and uncertainty. Reconciliation never retries
 inference. Validated routes translate requests through the generation service; native routes
-forward the client's message, with [two documented changes](docs/product-specs/sdk-alterations.md), and read usage. See [architecture](ARCHITECTURE.md) and
+forward the client's message, with [three documented changes](docs/product-specs/sdk-alterations.md), and read usage. See [architecture](ARCHITECTURE.md) and
 [accounting](docs/design-docs/accounting.md).
 
 ## Configuration
@@ -197,7 +197,7 @@ forward the client's message, with [two documented changes](docs/product-specs/s
 | `GATEWAY_REALTIME_SESSIONS_PER_USER`, `GATEWAY_REALTIME_MAX_SESSIONS` | [Realtime sessions](docs/product-specs/realtime.md) open at once, for one customer (1) and in all (16) |
 | `GATEWAY_MODEL_ROUTES` | Public model names, each with the `app` its runners register under, `mode` and optional list details |
 | `GATEWAY_MODEL_NAME`, `GATEWAY_CHAT_APP` | The single route's model and runner app, used when `GATEWAY_MODEL_ROUTES` is empty |
-| `GATEWAY_ADD_STREAM_USAGE`, `GATEWAY_FORCE_STORE_FALSE` | Turn off a [change to SDK requests](docs/product-specs/sdk-alterations.md); both default to `true` |
+| `GATEWAY_ADD_STREAM_USAGE`, `GATEWAY_ADD_RUNNING_USAGE`, `GATEWAY_FORCE_STORE_FALSE` | Turn off a [change to SDK requests](docs/product-specs/sdk-alterations.md); all default to `true` |
 | `GATEWAY_TIMEOUT_SECONDS` | Generation deadline; defaults to 300 seconds |
 | `GATEWAY_APPROVED_ORCHESTRATORS` | Orchestrators whose runners may serve requests; empty trusts every one discovery lists |
 | `LPB_DISCOVERY_URL` | Runner inventory endpoint, separate from the signer; required unless `LPB_ROLE=work`, which defaults to the clearinghouse's list |

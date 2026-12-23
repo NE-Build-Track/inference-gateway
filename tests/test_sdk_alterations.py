@@ -23,14 +23,14 @@ from inference_gateway.adapters.alterations import (
 from inference_gateway.adapters.native_request import envelope
 from inference_gateway.app import create_app
 from inference_gateway.config import Settings
-from inference_gateway.runtime import load_settings
+from inference_gateway.runtime import load_livepeer_settings, load_settings
 from inference_gateway.testing import FakeBackend
 
 CHAT, RESPONSES = PATHS["chat_completions"], PATHS["responses"]
 
 
 def sent(body, path=CHAT, **options):
-    return envelope(body, path=path, request_id="r", **options)
+    return envelope(body, path=path, request_id="r", **{"metered": False, **options})
 
 
 def chunk(**fields):
@@ -83,6 +83,40 @@ UNMETERED = TEXT + event(b"[DONE]")
 def test_a_stream_without_usage_asks_for_it_and_hides_it(body, forwarded):
     request = sent(body)
     assert request.body == forwarded and request.stream_usage == "hide"
+
+
+@pytest.mark.parametrize(
+    "options,forwarded,shown",
+    [
+        (None, {"include_usage": True, "continuous_usage_stats": True}, "hide"),
+        ({"include_usage": False}, {"include_usage": True, "continuous_usage_stats": True}, "hide"),
+        ({"include_usage": True}, {"include_usage": True, "continuous_usage_stats": True}, "final"),
+        (
+            {"include_usage": True, "continuous_usage_stats": False, "x": 1},
+            {"include_usage": True, "continuous_usage_stats": True, "x": 1},
+            "final",
+        ),
+        # The client asked for running totals itself, so it sees them.
+        (
+            {"include_usage": True, "continuous_usage_stats": True},
+            {"include_usage": True, "continuous_usage_stats": True},
+            "deliver",
+        ),
+    ],
+)
+def test_a_billed_stream_asks_for_running_totals(options, forwarded, shown):
+    body = {"model": "m", "stream": True, "t": 1.5}
+    if options is not None:
+        body["stream_options"] = options
+    request = sent(json.dumps(body).encode(), metered=True)
+    assert json.loads(request.body) == {**body, "stream_options": forwarded}
+    assert request.stream_usage == shown
+
+
+def test_the_running_usage_flag_leaves_a_stream_that_asks_for_usage_as_sent():
+    body = b'{"model":"m","stream":true,"stream_options":{"include_usage":true}}'
+    request = sent(body, metered=True, alterations=Alterations(add_running_usage=False))
+    assert request.body is body and request.stream_usage == "deliver"
 
 
 @pytest.mark.parametrize(
@@ -160,6 +194,10 @@ def test_the_flags_default_to_the_documented_behaviour():
     assert load_settings({"GATEWAY_ADD_STREAM_USAGE": ""}).alterations.add_stream_usage
     env = {"GATEWAY_ADD_STREAM_USAGE": "false", "GATEWAY_FORCE_STORE_FALSE": "False"}
     assert load_settings(env).alterations == Alterations(False, False)
+    off = load_settings({"GATEWAY_ADD_RUNNING_USAGE": "false"})
+    assert not off.alterations.add_running_usage
+    assert not load_livepeer_settings(off, {}).running_usage
+    assert load_livepeer_settings(load_settings({}), {}).running_usage
     with pytest.raises(ValueError, match="GATEWAY_FORCE_STORE_FALSE must be true or false"):
         load_settings({"GATEWAY_FORCE_STORE_FALSE": "off"})
 
@@ -202,6 +240,49 @@ def test_an_event_cut_off_at_the_end_is_still_filtered():
     assert hidden.feed(TEXT + last) + hidden.finish() == TEXT
 
 
+def running(count):
+    return {"prompt_tokens": 5, "completion_tokens": count, "total_tokens": 5 + count}
+
+
+RUNNING = (
+    event(chunk(choices=[choice("hel")], usage=running(1)))
+    + event(chunk(choices=[choice("lo", "stop")], usage=running(3)))
+    + event(chunk(choices=[], usage=TOTAL))
+    + event(b"[DONE]")
+)
+
+
+@pytest.mark.parametrize("size", [1, 7, 10_000])
+def test_running_totals_go_and_the_total_the_client_asked_for_stays(size):
+    def through(stream, **options):
+        shown = StreamUsageFilter(**options)
+        parts = [shown.feed(stream[i : i + size]) for i in range(0, len(stream), size)]
+        return b"".join(parts) + shown.finish()
+
+    assert through(RUNNING, keep_total=True) == STREAM
+    assert through(RUNNING) == UNMETERED
+    # A runner that ignores the request for running totals.
+    assert through(STREAM, keep_total=True) == STREAM
+    # One whose only total is on the finishing chunk, with a comment before the end.
+    last = event(chunk(choices=[choice("lo", "stop")], usage=TOTAL))
+    for end in (event(b"[DONE]"), b": ping\n\n" + event(b"[DONE]"), b""):
+        got = through(last + end, keep_total=True)
+        assert last in got and len(got) == len(last + end)
+    # `usage: null` and an error's usage are the runner's own.
+    other = event(chunk(choices=[choice("a")], usage=None)) + event(
+        {"error": {"message": "x"}, "usage": TOTAL}
+    )
+    assert through(other, keep_total=True) == other
+
+
+def test_several_answers_keep_only_the_final_total():
+    first, second = choice("a", "stop"), {**choice("b", "stop"), "index": 1}
+    stream = b"".join(event(chunk(choices=[c], usage=running(2))) for c in (first, second))
+    end = event(chunk(choices=[], usage=TOTAL)) + event(b"[DONE]")
+    cut = b"".join(event(chunk(choices=[c])) for c in (first, second))
+    assert StreamUsageFilter(keep_total=True).feed(stream + end) == cut + end
+
+
 def test_member_edits_keep_the_object_valid():
     assert set_member("{}", "a", "1") == '{"a":1}'
     assert drop_member('{"a":1}', "a") == "{}"
@@ -234,14 +315,14 @@ async def chunks_of(client, **options):
 
 @pytest.mark.parametrize("asked", [None, False, True])
 async def test_an_sdk_stream_is_billed_and_shows_usage_only_when_asked(tmp_path, asked):
-    app, engine, ledger, secret = setup("chat_completions", stream_reply(), tmp_path)
+    app, engine, ledger, secret = setup("chat_completions", stream_reply(RUNNING), tmp_path)
     options = {} if asked is None else {"stream_options": {"include_usage": asked}}
     received = await call(app, lambda client: chunks_of(client, **options), secret)
     assert "".join(c.choices[0].delta.content or "" for c in received if c.choices) == "hello"
     assert [c.usage.completion_tokens for c in received if c.usage] == ([3] if asked else [])
     assert len(received) == (3 if asked else 2)
     body = json.loads(engine.jobs.requests[0][1].raw_body)
-    assert body["stream_options"] == {"include_usage": True}
+    assert body["stream_options"] == {"include_usage": True, "continuous_usage_stats": True}
     (row,) = ledger.rows(ledger.authenticate(secret), 0, time.time() + 1)
     assert (row["input_tokens"], row["output_tokens"], row["outcome"]) == (5, 3, "succeeded")
 

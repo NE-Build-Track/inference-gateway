@@ -256,14 +256,18 @@ class CompletionDecoder:
 
     def _measured(self) -> Finished | None:
         """The usage of a finished answer, when the runner reported it and it adds up."""
-        if self._finish is None or self._usage is None:
+        return None if self._finish is None else self.so_far()
+
+    def so_far(self) -> Finished | None:
+        """The last usage reported, finished or not, when it adds up."""
+        if self._usage is None:
             return None
         details = self._usage.prompt_tokens_details
         cached = details.cached_tokens if details else 0
         if cached > self._usage.prompt_tokens:
             return None
         return Finished(
-            self._finish, self._usage.prompt_tokens, self._usage.completion_tokens, cached
+            self._finish or "stop", self._usage.prompt_tokens, self._usage.completion_tokens, cached
         )
 
     def _end(self) -> list[Event]:

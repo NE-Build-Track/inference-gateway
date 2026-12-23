@@ -47,7 +47,7 @@ Both on Gemma, translated and streamed, with a prepaid customer.
 | The killed request's network cost | $0.00012, reported about 5 minutes later. The customer wasn't charged |
 
 An answer cut off before its usage arrives is free to the customer and paid for by the operator. That is a
-[known gap](../../docs/product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged).
+[known gap](../../docs/product-specs/sdk-alterations.md#a-client-that-leaves-early).
 
 ## Cost
 

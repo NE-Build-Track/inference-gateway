@@ -7,8 +7,9 @@ from typing import Literal, Protocol
 from inference_gateway.core.models import Finished
 
 # What a streamed chat's answer holds: usage the client asked for, usage only the gateway asked for,
-# or none. Every other answer carries usage in its own format.
-StreamUsage = Literal["deliver", "hide", "absent"]
+# a total the client asked for among running totals only the gateway asked for, or none. Every other
+# answer carries usage in its own format.
+StreamUsage = Literal["deliver", "hide", "final", "absent"]
 
 
 @dataclass(frozen=True)

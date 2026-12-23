@@ -57,14 +57,15 @@ async def forward(
     def persist() -> None:
         """Record the last measurement once: at the end, or when the delivery is cut short."""
         nonlocal recorded
-        if observer.measured is not None and not recorded:
+        measured = observer.so_far() if outcome == "disconnected" else observer.measured
+        if measured is not None and not recorded:
             recorded = True
-            if not believable(observer.measured):
+            if not believable(measured):
                 logging.getLogger("inference_gateway").warning(
                     "impossible_token_count request_id=%s", request.request_id
                 )
                 return
-            record_usage(request.request_id, observer.measured)
+            record_usage(request.request_id, measured)
 
     try:
         async with asyncio.timeout(deadline_seconds):
@@ -81,7 +82,11 @@ async def forward(
                 nonlocal outcome
                 assert stream is not None and iterator is not None
                 answered = 200 <= stream.status_code < 300
-                hidden = StreamUsageFilter() if request.stream_usage == "hide" else None
+                hidden = (
+                    StreamUsageFilter(keep_total=request.stream_usage == "final")
+                    if request.stream_usage in {"hide", "final"}
+                    else None
+                )
                 async for raw in iterator:
                     if answered:
                         observer.feed(raw)
