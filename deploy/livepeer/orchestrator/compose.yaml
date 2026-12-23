@@ -1,12 +1,7 @@
 name: inference-orchestrator
 services:
   orchestrator:
-    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-node:${IMAGE_TAG:-7fafb26}
-    build:
-      context: https://github.com/livepeer/node.git#7fafb26d98e8d767645896ca5b585e8b33e89ee7
-      dockerfile: docker/Dockerfile
-      args:
-        COMMIT: 7fafb26d98e8d767645896ca5b585e8b33e89ee7
+    image: livepeer/node:v1.0.13@sha256:f89b233d7ce5a8d392412e0d9b01e42ecce598f2d2954ed25cb190fe55a84a34
     # Bind-mounted operator secrets can be owner-only; host/container UID mapping is operator-owned.
     user: "0:0"
     command: [orchestrator, --config, /etc/livepeer/orchestrator.toml]
