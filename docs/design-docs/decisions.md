@@ -347,3 +347,10 @@ Decided 23 December 2026. A moderation answer reports no usage. The gateway alre
 moderation uses the same price and needs no new unit. That covers text only, so images are refused. A price of 0 makes it free, as at OpenAI.
 OpenAI and Anthropic count tokens for free, so the gateway does too, although the operator pays the runner. Revisit if customers
 ask to moderate images, or if free counting costs the operator too much.
+
+## Other projects' images come from their publishers
+
+Agreed with the owner on 23 December 2026. Compose used to build livepeer/node and Clearinghouse from pinned commits, and the release
+plan published those builds under our names. Both projects publish images of the same commits, for more platforms, so Compose pulls theirs, pinned by
+digest. This project publishes only the gateway and `livepeer-onchain-discovery`, which nobody else publishes. If a needed commit has no
+upstream image, build it for a test, but don't release on it.

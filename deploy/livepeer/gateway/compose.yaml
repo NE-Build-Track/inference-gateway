@@ -3,12 +3,7 @@ name: inference-gateway
 services:
   clearinghouse:
     profiles: [payment-stack]
-    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-clearinghouse:${IMAGE_TAG:-3ce0471}
-    build:
-      context: https://github.com/livepeer/clearinghouse-batteries.git#3ce0471c638571129558f1a4a645a395c32093d2
-      dockerfile: examples/compose/Dockerfile
-      args:
-        COMMIT: 3ce0471c638571129558f1a4a645a395c32093d2
+    image: livepeer/clearinghouse:sha-3ce0471c638571129558f1a4a645a395c32093d2@sha256:bf652832227f95c24c015e2aebc71a84fd865b864caaa662c83472df6a20f8a7
     command: [serve, --config-file, /etc/clearinghouse.toml]
     volumes:
       - paid-state:/data
@@ -22,12 +17,7 @@ services:
 
   signer:
     profiles: [payment-stack]
-    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-node:${IMAGE_TAG:-7fafb26}
-    build:
-      context: https://github.com/livepeer/node.git#7fafb26d98e8d767645896ca5b585e8b33e89ee7
-      dockerfile: docker/Dockerfile
-      args:
-        COMMIT: 7fafb26d98e8d767645896ca5b585e8b33e89ee7
+    image: livepeer/node:v1.0.13@sha256:f89b233d7ce5a8d392412e0d9b01e42ecce598f2d2954ed25cb190fe55a84a34
     user: "0:0"  # dev only: lets the container read bind-mounted secrets regardless of host uid
     network_mode: service:clearinghouse  # Kafka and the webhook listen on this namespace's loopback
     entrypoint: ["/usr/local/bin/livepeer-signer"]
@@ -42,16 +32,11 @@ services:
     restart: unless-stopped
 
   # livepeer/node's livepeer-discovery in static mode, as Builder Core expects (its D63): the
-  # list is config/discovery.toml, and the signer only signs payments. Built from the node commit the
-  # engine's discovery reader is tested against, not the signer's. No healthcheck: its /readyz is on a
+  # list is config/discovery.toml, and the signer only signs payments. The engine's discovery reader is
+  # tested against this node release. No healthcheck: its /readyz is on a
   # loopback metrics port, says only that the process listens, and the image has no HTTP client.
   discovery:
-    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-discovery:${IMAGE_TAG:-7fafb26}
-    build:
-      context: https://github.com/livepeer/node.git#7fafb26d98e8d767645896ca5b585e8b33e89ee7
-      dockerfile: docker/Dockerfile
-      args:
-        COMMIT: 7fafb26d98e8d767645896ca5b585e8b33e89ee7
+    image: livepeer/node:v1.0.13@sha256:f89b233d7ce5a8d392412e0d9b01e42ecce598f2d2954ed25cb190fe55a84a34
     entrypoint: ["/usr/local/bin/livepeer-discovery"]
     command: [--config, /etc/livepeer/discovery.toml]
     environment:
@@ -66,14 +51,12 @@ services:
     restart: unless-stopped
 
   # Optional: finds the orchestrators registered on chain, for `discovery` to merge with its own list.
-  # Uncomment its two lines in config/discovery.toml too. It is built from the
-  # commit that uses the same livepeer/node. It doesn't share discovery's network namespace: that is lost
+  # Uncomment its two lines in config/discovery.toml too. This
+  # version uses the same livepeer/node. It doesn't share discovery's network namespace: that is lost
   # when discovery restarts alone. Its scratch image has no healthcheck client.
   onchain-discovery:
     profiles: [onchain]
-    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-onchain-discovery:${IMAGE_TAG:-75a71b5}
-    build:
-      context: https://github.com/NE-Build-Track/livepeer-onchain-discovery.git#75a71b51cace81d614cca15c9d2b199b4065245c
+    image: tztcloud/livepeer-onchain-discovery:sha-75a71b51cace81d614cca15c9d2b199b4065245c@sha256:b9570d6c6618f4cc4c554c54d0cb746c0be63ed3c7abb9460f7fbec9e64877a0
     command: [--listen, "0.0.0.0:8939", --refresh-interval, 30s]
     environment:
       LIVEPEER_ONCHAIN_DISCOVERY_RPC_URL: ${LIVEPEER_ONCHAIN_DISCOVERY_RPC_URL:-}
