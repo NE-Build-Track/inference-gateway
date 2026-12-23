@@ -11,8 +11,7 @@ These test endpoints that no runner on the network serves yet. The models are fa
 | Payment on the network | None | None |
 
 ```sh
-scripts/build-images.sh signer discovery   # Once: livepeer/node's two images
-make test-mock                             # About 15 seconds, on Linux
+make test-mock   # About 15 seconds, on Linux. The first run downloads livepeer/node's image
 ```
 
 `make test-mock` listens on loopback only, and removes its containers.
