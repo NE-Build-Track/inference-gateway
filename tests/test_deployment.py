@@ -217,10 +217,11 @@ GATEWAY = ROOT / "deploy/livepeer/gateway"
 
 
 def test_shutdown_is_bounded_and_compose_waits_for_it(monkeypatch):
-    """Docker kills after `stop_grace_period`; uvicorn and then the engine must fit inside it."""
+    """Docker kills after `stop_grace_period`; both ports and then the engine must fit inside it."""
     from livepeer_builder import EngineSettings
 
     from inference_gateway import __main__ as entry
+    from inference_gateway.listener import CLOSE_SECONDS
 
     started = {}
     monkeypatch.setattr(entry.uvicorn, "run", lambda app, **options: started.update(options))
@@ -230,7 +231,7 @@ def test_shutdown_is_bounded_and_compose_waits_for_it(monkeypatch):
     assert graceful == entry.GRACEFUL_SHUTDOWN_SECONDS > 0
     engine = EngineSettings()
     needed = graceful + engine.stream_drain_timeout_s + 2 * engine.stream_finalize_timeout_s
-    needed += engine.session_drain_timeout_s
+    needed += engine.session_drain_timeout_s + CLOSE_SECONDS
     [grace] = re.findall(
         r"^    stop_grace_period: (\d+)s$", (GATEWAY / "compose.yaml").read_text(), re.M
     )

@@ -1,6 +1,7 @@
 # Quality status
 
-Verification: 2026-10-25. Re-run `make check` after changes; CI runs the same
+First verified 2026-10-25; the latest paid run of every suite was on
+[23 December 2026](../live-runner/tests/release-a-main-2026-12-23.md), and the dated entries below are the record. Re-run `make check` after changes; CI runs the same
 checks with the lockfile. These are behavior checks, not a claim of complete API parity.
 
 | Area | Evidence | Remaining scope |
@@ -174,7 +175,7 @@ On 29 October the gateway moved to the later `releases/m3` commit `d3df806`, whi
 and brings the upstream SDK `2017a80`, and moved Node and Batteries builds to `livepeer/` `main`.
 Paid failover stays on (`LPB_MAX_PAID_ATTEMPTS=2`). `make check` passes 532 tests. On 2 November
 the gateway moved to the M3 merge `1514212` (repeat rules D57, payment failure reasons D58, paged
-job history D59), and a spent allowance became 429 `insufficient_quota`; `make check` passes 644
+job history D59), and a spent allowance became 429 `insufficient_quota` (since 22 December a 503 or 502); `make check` passes 644
 tests. Paid
 native vLLM acceptance passed on the rebuilt images with exact wholesale reconciliation; see the
 [repin evidence](../live-runner/tests/m3-upstream-2026-10-29.md). The
@@ -198,16 +199,20 @@ role ran against a payment clearinghouse on Railway: the first start allotted, a
 See the [plan](exec-plans/active/engine-recovery-repin.md).
 
 On 17 December Builder Core published its M4 final release, `v0.3.0` (tag at `55cbce8`), and the
-gateway repinned to it from the `0.3.0rc3` candidate. `make check` passes on the new lockfile;
-no paid run has happened on the final yet.
+gateway repinned to it from the `0.3.0rc3` candidate. `make check` passes on the new lockfile.
 
 On 19 December the gateway repinned to Builder Core `v0.4.0` (tag at `898d4c6`), costs by payment id. One test
-fixture changed; `make check` passes. No paid run has happened on it.
+fixture changed; `make check` passes.
 
 On 22 December the gateway moved to the candidate for Builder Core `v0.4.3` (`1b26324`), and every database starts
 empty. `make check` passes, and [every paid suite](../live-runner/tests/one-schema-2026-12-22.md) gave the results of
 20 December. The same day the pin moved from that commit to the release, `livepeer-builder==0.4.3` (`357f8fe`), whose
 code is the same. `make check` passes on it.
+
+On 22 and 23 December release A was run live: prepaid balances, prices in the database, the admin API and Builder Core's API on
+a private port. Every paid suite passed on [the merged code](../live-runner/tests/release-a-main-2026-12-23.md), except for the
+tool-call cases that native vLLM is known not to meet. The run also met a dropped runner connection and a signer that
+didn't answer.
 
 On 20 December the local orchestrator project started on node v1.0.13 (`7fafb26`) for the first time,
 offchain, with a CPU stand-in for vLLM at its fixed address. Before, the node refused the rendered

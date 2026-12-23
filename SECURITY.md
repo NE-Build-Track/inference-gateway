@@ -23,7 +23,8 @@ revision and monitor repository advisories.
 
 Local fake mode may intentionally have no authentication. Public deployments should use
 registry authentication, TLS termination, restricted management interfaces and appropriate
-request/concurrency limits. The key-management CLI trusts filesystem access to the accounting
+request/concurrency limits. The [admin API](docs/product-specs/admin-api.md) has a port of its own, off by default: never
+expose it to the internet, because an admin key can add credit and create keys. The key-management CLI trusts filesystem access to the accounting
 database; treat it as administrative access. Secrets and state backups require access controls.
 
 Keep gateway retail records and backend payment records separate. Unknown wholesale costs

@@ -43,4 +43,4 @@ Use a short task note for small edits.
 - [Upstream repin and publication](active/upstream-repin-publication.md): repin done; publishing the next release's four images is pending.
 - [Builder Core `releases/m4` repin and failure recovery](active/engine-recovery-repin.md): one allotted engine actor and answers read from `recovery`; run live, migrating the deployed gateway is pending.
 - [Realtime sessions](completed/realtime.md): OpenAI Realtime over WebSocket, per-minute prices and a catalog file; phase 1 built and run live, later phases described.
-- [Public and admin APIs](active/public-and-admin-apis.md): a private admin port, prepaid balances and new SDK endpoints; release A in progress.
+- [Public and admin APIs](active/public-and-admin-apis.md): a private admin port, prepaid balances and new SDK endpoints; release A done, B and C to come.

@@ -47,7 +47,8 @@ backend rejects it.
 - Decision models through the System One API, with text and inline images.
 - [Live voice sessions](docs/product-specs/realtime.md) through OpenAI's Realtime API, charged by the minute.
 - [One catalog file](docs/product-specs/catalog.md) for models, runner apps and prices.
-- Multiple users and scoped API keys, administered through a local CLI.
+- Multiple users and scoped API keys, with [prepaid balances](docs/design-docs/accounting.md#prepaid-balances).
+- [An admin API](docs/product-specs/admin-api.md) on a private port, and a local CLI, for users, keys, balances and prices.
 - Versioned retail rates, cached-input accounting, append-only charges and adjustments.
 - Backend wholesale evidence, correlated jobs and durable accounting reconciliation.
 - Provider-shaped usage/cost reports with user isolation and administrative reporting.
@@ -64,7 +65,7 @@ A [stateless Responses subset and per-SDK model lists](docs/product-specs/models
 are also implemented. A pass-through route needs the runner's full `inference_contract: 1` metadata, and a translated
 one only its `model_name`.
 The gateway does not execute tools,
-collect customer payments or replay generated responses. See the
+take card payments or replay generated responses. See the
 [compatibility contract](docs/product-specs/compatibility.md).
 
 ## Pass-through by default
