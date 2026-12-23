@@ -127,6 +127,21 @@ The owner agreed on 23 December 2026 to build this in two parts, because only au
 - **B2, as runners appear:** images first ([issue 40](https://github.com/NE-Build-Track/inference-gateway/issues/40)), then
   embeddings, decisions and the rest.
 
+On 23 December 2026 the network's two audio runners were asked directly, with a 5.5-second recording:
+
+| Runner | What it returns | How to charge |
+| --- | --- | --- |
+| Whisper, transcription and translation | `json` and `verbose_json` report `usage` as a duration, in whole seconds (6). `text` and `srt` report nothing. `stream` is ignored | Those seconds, at a price per minute, as realtime sessions have |
+| Kokoro, speech | `mp3` and `wav` audio, with no usage. `stream_format: "sse"` is ignored. One `pcm` request failed; the cause isn't known | The characters of `input`, which the gateway counts, at a new price per million characters |
+
+What follows from it:
+
+- Builder Core refuses a request body over 8 MiB, and OpenAI takes audio files up to 25 MB. B1 keeps 8 MiB and says so;
+  more needs a change in Builder Core.
+- The gateway ignores both runners today: their metadata has `stream_usage: "none"` and the runtime name `proxy`, which the
+  [contract](../../../live-runner/README.md) doesn't have. Add them.
+- Each price unit ships with the first endpoint that charges by it, so no release has a price that nothing uses.
+
 Each endpoint needs a runner that serves it, an entry in the runner metadata, and a section in the
 [compatibility contract](../../product-specs/compatibility.md). Audio and images also need multipart requests and
 a review of the 8 MiB body limit. Decisions accept only inline images, as System One does.
