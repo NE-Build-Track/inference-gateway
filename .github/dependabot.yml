@@ -1,0 +1,29 @@
+# Routine updates wait three days, because a hijacked release is usually found within days.
+# Security updates don't wait: turn them on in the repository's settings.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    ignore:
+      # Paid requests go through it, so each new version is chosen and tested by hand.
+      - dependency-name: livepeer-builder
+    groups:
+      # An SDK can change what customers send, so each one gets its own pull request.
+      python:
+        patterns: ["*"]
+        exclude-patterns: [openai, anthropic, typesafe-sdk]
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directories: [/deploy/livepeer/gateway, /deploy/railway/gateway]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    groups:
+      images: { patterns: ["*"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    groups:
+      actions: { patterns: ["*"] }

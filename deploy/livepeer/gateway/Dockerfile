@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Python-only Inference Gateway image.
-FROM python:3.12-slim-bookworm AS python
-COPY --from=ghcr.io/astral-sh/uv:0.12.12 /uv /uvx /bin/
+FROM python:3.12-slim-trixie AS python
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/app/.venv
 COPY pyproject.toml uv.lock .python-version ./
@@ -12,7 +12,7 @@ RUN chmod -R a+rX src
 COPY LICENSE ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
-FROM python:3.12-slim-bookworm AS app
+FROM python:3.12-slim-trixie AS app
 RUN groupadd --gid 10001 gateway && useradd --uid 10001 --gid gateway --no-create-home gateway \
     && mkdir -p /data && chown 10001:10001 /data
 WORKDIR /app

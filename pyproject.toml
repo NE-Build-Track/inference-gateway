@@ -12,7 +12,7 @@ dependencies = [
     "anyio>=4,<5",
     "livepeer-builder==0.4.3",
     # Uvicorn serves /v1/realtime with it.
-    "websockets>=14,<17",
+    "websockets>=14,<18",
 ]
 
 [project.urls]

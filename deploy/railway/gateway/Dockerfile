@@ -6,8 +6,8 @@
 # Railway builds with BuildKit but its cache mounts need an id, and it refuses a Docker
 # VOLUME (use Railway volumes for /data). Both differ from the Compose Dockerfile, which
 # stays the source of truth for the local payment stack.
-FROM python:3.12-slim-bookworm AS python
-COPY --from=ghcr.io/astral-sh/uv:0.12.12 /uv /uvx /bin/
+FROM python:3.12-slim-trixie AS python
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/app/.venv
 COPY pyproject.toml uv.lock .python-version ./
@@ -16,7 +16,7 @@ COPY src ./src
 COPY LICENSE ./
 RUN uv sync --frozen --no-dev
 
-FROM python:3.12-slim-bookworm AS app
+FROM python:3.12-slim-trixie AS app
 # Railway mounts its volume at /data owned by root, and the process must be able to create
 # the SQLite databases there. The Compose image runs as a non-root user with a named Docker
 # volume that inherits /data's ownership; a Railway bind mount does not, so this image runs
