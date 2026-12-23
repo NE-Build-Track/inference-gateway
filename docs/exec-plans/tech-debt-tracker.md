@@ -4,7 +4,7 @@ Repository maintainers own these entries. None is represented as implemented beh
 
 | Item | Trigger / next action |
 | --- | --- |
-| Live operational coverage | The inference and multi-user accounting black-box suites pass; load, live disconnects, and provider-failure drills remain outside that matrix |
+| Live operational coverage | The inference and multi-user accounting black-box suites pass; load and provider-failure drills remain outside that matrix. A disconnect and a crash [were run by hand](../../live-runner/tests/release-a-live-2026-12-22.md) |
 | OpenAPI request bodies | Expose request schemas with protocol-specific validation errors preserved |
 | Production resource controls | Before shared hosting: request-body limits, per-tenant concurrency quotas, proxy TLS |
 | Observability | Define SLOs, then add metrics, tracing, and validation/failure counters |
@@ -15,6 +15,7 @@ Repository maintainers own these entries. None is represented as implemented beh
 | A renewal the signer can't check ends a session | A signer that fails to read the chain answers `payer funds unavailable`, and Builder Core stops paying for good ([seen once](../../live-runner/tests/realtime-live-2026-12-17.md)). Raise it with Builder Core and the node |
 | A freed slot looks busy | Discovery reads each orchestrator every 30 seconds and Builder Core trusts its list, so a one-slot runner is refused for about that long after a session ends ([seen live](../../live-runner/tests/realtime-live-2026-12-22.md)). Open: try the runner anyway, or ask discovery sooner |
 | A charge can be lost to a locked ledger | A write waits 5 seconds for the database, then is logged as `ledger_write_failed` and dropped. If that happens as a voice session ends, its time isn't charged and its hold stays until a restart. Read from the code, not seen. Open: keep the write and try again |
+| A charge can belong to no job | When the signer doesn't answer in time, the clearinghouse can still charge the allowance. Builder Core then can't match the charge, and reports the job's cost as 0 ([seen once](../../live-runner/tests/release-a-main-2026-12-23.md#a-signer-that-didnt-answer), $0.00014). Compare the spent allowance with the reported costs to find it. Raise it with Builder Core |
 | Early disconnects aren't charged | A client that leaves a stream before the runner reports usage is charged nothing, while the network charges the operator ([contract](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged)). [Live](../../live-runner/tests/sdk-live-2026-12-17.md), open-pool's vLLM honors `continuous_usage_stats`, and a disconnect was then charged. Asking for it on every chat stream, and hiding it, would close the gap there; other runtimes may refuse the field |
 | Live-runner node lock | The bundle still pins the node built from `dfcf033`, which reads `Listen = "0.0.0.0:8935"` and refuses `unsafe@`. v1.0.13 needs `unsafe@0.0.0.0:8935`: change `render.py` with the lock ([node integration](../../live-runner/orchestrator/README.md)) |
 | Client idempotency | Requests are distinct paid operations; add a replay/duplicate-request contract before enabling transparent retries |
@@ -76,8 +77,8 @@ and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open 
 
 - The first start that allots and paid jobs on both route modes
   [passed against Batteries](../../live-runner/tests/sdk-live-2026-12-17.md) on 17 December.
-- The gateway has no command to top up, re-allot or revoke its actor's allocation. A spent
-  allowance answers 503 until the allocation is topped up at Batteries. After a
+- A spent allowance answers 503 until an operator [adds to it](../product-specs/admin-api.md#add-to-the-gateways-allowance)
+  through the private port. Nothing warns before it runs out. After a
   lost engine database, an unchanged allotment should find the same allocation again
   [at Batteries](../OPERATIONS.md#the-engine-database-with-batteries): try that on a real Batteries, since
   only a fake provider has shown it. With a payment clearinghouse the gateway doesn't start until an

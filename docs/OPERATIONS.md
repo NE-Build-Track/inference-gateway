@@ -6,7 +6,7 @@ Use a different port per worktree. Stop with Ctrl-C; requests and generator reso
 are closed by the server's shutdown and cancellation paths. On SIGTERM, open responses get 30 seconds
 to finish; the rest are cancelled, and the engine then records how their jobs ended. Realtime sessions are
 closed at once and charged for their time. All of it can take up to
-95 seconds, so Compose waits 120 (`stop_grace_period`) before it kills the container. Killed sooner, a
+100 seconds, so Compose waits 120 (`stop_grace_period`) before it kills the container. Killed sooner, a
 paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=120`.
 
 | Setting | Default | Behavior |
@@ -43,13 +43,14 @@ collects them. Metrics, traces, and validation-error counters are not yet implem
 For HTTP 400, compare the request with the [compatibility contract](product-specs/compatibility.md).
 On translated routes, unknown fields fail deliberately and Anthropic needs its version header. For 401,
 check the key, its expiry/revocation, user status and the protocol's authentication header.
-A 403 means the key lacks the required scope. A 429 `rate_limit_exceeded` means the customer has as many realtime sessions as they may. On a
+A 403 means the key lacks the required scope. A 429 `credit_balance_exhausted`, or a 402 `billing_error`, means the
+customer's [prepaid balance](design-docs/accounting.md#prepaid-balances) is too low. A 429 `rate_limit_exceeded` means the customer has as many realtime sessions as they may. On a
 pass-through route a 429 can also be the runner's own. For 502,
 check the backend implementation and its event contract. For 504, inspect backend latency
 before changing the deadline. A stream error after HTTP 200 means the generation failed;
 clients must not treat partial content as a completed response.
 
-The log line `livepeer_allowance_exhausted` means the gateway's own allocation is spent and needs funds. Customers get
+The log line `livepeer_allowance_exhausted` means the gateway's own allocation is spent: [add to it](product-specs/admin-api.md#add-to-the-gateways-allowance). Customers get
 503, or 502 if an earlier attempt was paid. The line `impossible_token_count` names a request whose runner reported
 more than 10 million tokens: it is [not charged](design-docs/accounting.md#retail-is-independent-of-wholesale).
 Reconciliation logs it too when it finds such a count in the engine, once for each request until the gateway restarts.
@@ -128,6 +129,9 @@ Before upgrading:
   [add credit](design-docs/accounting.md#prepaid-balances), or pass `--unlimited`.
 - **Prices.** The catalog file now sets only a model's first price. Change later prices with `gateway prices set`:
   editing the file no longer does, and logs `catalog_price_ignored`.
+- **Reports.** Only the two that the OpenAI SDK calls stay on the public port. The Anthropic-shaped reports, and those at
+  `/v1/gateway/...`, moved to the [private port](product-specs/admin-api.md), the latter to `/admin/...`. Set
+  `GATEWAY_ADMIN_PORT` to use them.
 - **Databases.** Both start empty: use a new volume for the gateway and a new one for Batteries. The
   engine's schema is one first migration, `0100`, and the accounting database's starts at schema 5 and is now 7. An
   accounting database made at schema 5 is upgraded with its data, and its users stay `unlimited`; earlier gateways then
@@ -160,7 +164,7 @@ Before upgrading:
   used to mean the default; delete the line to get the default. In `.env`, move any comment that
   follows an empty value to its own line, because Compose reads it as the value.
 
-New, and needing nothing from you: a [catalog file](product-specs/catalog.md) can hold models and prices together, and
+New, and off until you set it: [the admin API](product-specs/admin-api.md). New, and needing nothing from you: a [catalog file](product-specs/catalog.md) can hold models and prices together, and
 [realtime sessions](product-specs/realtime.md) work once a realtime model is configured.
 
 What clients and reports show:
@@ -168,6 +172,7 @@ What clients and reports show:
 - Requests are no longer checked against a published schema before payment. The gateway's own checks
   stay, but a native request the runner refuses has been paid for. System One forwards top-level
   fields it doesn't know.
+- A spent allowance is a 503 or 502. It was a 429, which told customers that their own quota was spent.
 - A failed job is answered from the engine's `recovery`, which changes some 503s to 502 or 400; see the
   [compatibility contract](product-specs/compatibility.md#livepeer-backend).
 - `LPB_ROLE=work` pays through a payment clearinghouse.
@@ -184,6 +189,10 @@ What clients and reports show:
 `GATEWAY_BACKEND=livepeer` and the settings in the [Livepeer guide](design-docs/livepeer.md#configuration-and-ownership),
 and reach the signer and payment services by URL. The image uses issued keys unless
 `GATEWAY_ACCOUNTING_DB` is set empty.
+
+For [the admin API](product-specs/admin-api.md), set `GATEWAY_ADMIN_PORT` to a port other than 8080, and `GATEWAY_ADMIN_HOST=::` so
+that other services on the private network can reach it. Never give that port a public domain. This hasn't been run on
+Railway.
 
 ## The engine database with a payment clearinghouse
 

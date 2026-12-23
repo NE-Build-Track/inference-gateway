@@ -70,8 +70,8 @@ content block start/delta/stop, message delta, and message stop events. Tool JSO
 span several fragments. Backends may emit sequential text and multiple tool blocks;
 the fake selects one tool unless parallel calls are explicitly enabled.
 
-Before the stream starts, a failure returns the status its cause maps to: 400, 409, 429, 502, 503 or 504
-([table](#livepeer-backend)). Generation deadline expiry before response commit returns 504. After headers commit, failures emit an error frame and close
+Before the stream starts, a failure returns the status its cause maps to: 400, 409, 502, 503 or 504
+([table](#livepeer-backend)). A balance that is too low is a [429 or 402](#when-a-prepaid-balance-is-too-low). Generation deadline expiry before response commit returns 504. After headers commit, failures emit an error frame and close
 without a success terminator. OpenAI midstream error framing is a gateway convention,
 not a claim of universal provider behavior. Cancellation closes the backend generator.
 The gateway never automatically retries a failed or partial generation.
@@ -101,7 +101,7 @@ Guarded sampling, reasoning effort/budget and audio input controls remain unveri
 paid dispatch.
 
 See [Models and Responses](models-and-responses.md) for their separate stateless contract.
-Embeddings, stored conversations, and customer payment collection remain outside this slice. Registry mode provides persistent usage and retail/wholesale accounting. The server's generated OpenAPI page lists routes but does not yet describe the
+Embeddings, stored conversations, and card payments remain outside this slice. Registry mode provides prepaid balances and persistent usage and retail/wholesale accounting. The server's generated OpenAPI page lists routes but does not yet describe the
 manually parsed request bodies; this document and request models define the contract.
 
 ## When a prepaid balance is too low
@@ -141,9 +141,9 @@ both kinds of route. On a pass-through route a runner's own error is forwarded w
 | `final`: it ran and failed, or was given up | 502 | `api_error` | `api_error` |
 
 Only a 503 written by the gateway says that nothing ran; a runner's forwarded 503 may follow a paid attempt. A `check` job is never a 503, and its 502 has the same body as a
-`final` one: the response does not yet say which of the two it is. A 429 for a spent allowance is
-how OpenAI reports a spent quota; `x-should-retry: false` stops SDK retries until the allowance is
-funded. Public errors omit upstream details. See the [Livepeer contract](../design-docs/livepeer.md)
+`final` one: the response does not yet say which of the two it is. A spent allowance is the operator's, so it is an
+`admin` failure and never a 429; `livepeer_allowance_exhausted` in the log names it. A 429 from the gateway is about
+the customer: [their balance](#when-a-prepaid-balance-is-too-low), or their realtime sessions. Public errors omit upstream details. See the [Livepeer contract](../design-docs/livepeer.md)
 for cancellation, tool-result translation, request correlation, and engine-owned accounting.
 
 See [accounting and reporting](../design-docs/accounting.md) for API-key permissions,

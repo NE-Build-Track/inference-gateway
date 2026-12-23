@@ -43,7 +43,8 @@ engine keeps the payment key in its encrypted secret store, and no setting holds
 part of the command's reference, so a restart is answered from the engine's own record without
 reaching Batteries, and a changed amount finds the actor already allotted. Neither moves money
 again. A failed allotment stops the engine and the gateway doesn't start; the error names the
-settings to check and no value. Topping up or revoking the allocation has no gateway command yet.
+settings to check and no value. The `gateway` command can't top up or revoke the allocation;
+[Builder Core's API](../product-specs/admin-api.md#add-to-the-gateways-allowance) on the private port can.
 
 `LPB_MAX_PAID_ATTEMPTS` (default 2, Compose sets it explicitly) bounds the paid attempts a job may
 fail over from; `1` turns paid failover off and keeps unpaid failover.
@@ -171,8 +172,8 @@ A 503 says nothing ran, so a repeat is safe; that is why a job that may have run
 engine decides from the job's whole record, so the same failure kind can answer differently: a
 `refused` job is `retry` when every runner refused before the app ran, `check` when an earlier
 unpaid attempt lost its connection after the request went out, and `final` after a paid attempt.
-The kind and reason choose only between answers that give the same advice: a timeout is a 504, and
-a spent allowance a 429. An engine error raised before any job exists is unchanged by the repin: on validated routes a 503
+The kind chooses only between answers that give the same advice: a timeout is a 504. A spent allowance is
+an `admin` failure like any other, and `livepeer_allowance_exhausted` in the log names it. An engine error raised before any job exists is unchanged by the repin: on validated routes a 503
 for the engine's admission limit, a missing allocation or an unavailable payment provider and a 502
 otherwise; on native routes always a 503, since no job exists and nothing was paid.
 After headers commit, an error frame ends the response without a success terminator.

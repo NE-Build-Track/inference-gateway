@@ -1,6 +1,7 @@
 # Public and admin APIs, with prepaid balances
 
-Status: accepted by the owner on 22 December 2026. Release A is in progress; the work list shows what is done.
+Status: accepted by the owner on 22 December 2026. Release A is built and tested live; releases B and C are not started.
+The sections on release A describe the gateway as it was before the work.
 
 The gateway has one port. It serves customers' SDKs and operator reports together, and users, keys and prices
 can be changed only from the command line. Nothing stops a customer who spends more than they can pay for.
@@ -166,6 +167,8 @@ port stays SDK-only. Customers need a page to pay on, which is a separate projec
       ([22 December](../../../live-runner/tests/release-a-live-2026-12-22.md)).
 - [x] Run the paid check on a realtime route, until the balance ran out
       ([22 December](../../../live-runner/tests/realtime-live-2026-12-22.md)).
+- [x] Run every paid suite on the merged code
+      ([23 December](../../../live-runner/tests/release-a-main-2026-12-23.md)).
 
 ## Checked so far
 

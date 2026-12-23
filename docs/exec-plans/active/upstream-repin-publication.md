@@ -1,6 +1,7 @@
 # Upstream repin and image publication
 
-Status, 17 December 2026: the repin is done and has moved on, to Builder Core `v0.4.0` from PyPI (19 December). What remains is
+Status, 23 December 2026: the repin is done and has moved on, to Builder Core `v0.4.3` from PyPI (22 December), Node
+`7fafb26` and Batteries `3ce0471`. What remains is
 publishing the next release, `v0.4.0`: the package says 0.4.0 since 19 December, and `main` is incompatible with
 v0.3.0's images ([upgrading](../../OPERATIONS.md#upgrading-from-v030-to-v040)). The unticked items below are the open work; the rest is
 the record of October's repin, with that month's versions.
@@ -38,7 +39,7 @@ infrastructure only; nothing is pushed to upstream Livepeer repositories.
 - [x] Compose image names match the registry repositories; `IMAGE_REGISTRY` and `IMAGE_TAG`
       select a published release.
 - [ ] Push all four images under one release tag to `registry.livepeer.tools/ne-build-track/`: gateway, node,
-      Clearinghouse and, since Builder Core `v0.2.0`, `inference-discovery` (livepeer/node `f45d83f`). Record the
+      Clearinghouse and, since Builder Core `v0.2.0`, `inference-discovery` (livepeer/node `7fafb26`). Record the
       manifest digests here. October's history:
       The `m3-upstream-20261029` tag was never pushed. Releases moved to version tags instead:
       the gateway was published as `v0.2.0` (`sha256:1dc05620…`) and `v0.2.1` (`sha256:e145772b…`),
@@ -51,7 +52,7 @@ infrastructure only; nothing is pushed to upstream Livepeer repositories.
       statements in `docs/product-specs/native-inference.md` and `live-runner/contract/README.md`.
 - [x] On-chain ticket terms are configurable; rendering rejects a face value below the capped
       redemption gas cost (the previous fixed values cost 9.6 times the ticket to redeem).
-- [ ] Pin the example orchestrator's vLLM image by digest, or mark it untested.
+- [x] Pin the example orchestrator's vLLM image by digest.
 - [x] Advertise capacity 8 in the supported vLLM manifest; the renderer sets `--max-num-seqs`
       from capacity. A paid check passed at 8 concurrent streams; see the
       [capacity benchmark](../../../live-runner/tests/vllm-capacity-2026-10-29.md).

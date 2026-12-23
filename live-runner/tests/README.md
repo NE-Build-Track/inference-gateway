@@ -43,6 +43,7 @@ with prepaid customers, and adds a crash and a disconnect during a paid answer.
 The [second realtime run](realtime-live-2026-12-22.md) holds paid voice sessions with prepaid customers, until the balance
 runs out, and pays for sessions of a second app.
 The [rerun after review](release-a-rerun-2026-12-22.md) repeats both, and adds zero holds and a locked ledger.
+The [run on `main`](release-a-main-2026-12-23.md) repeats all of it on the merged code.
 
 
 ## Opt-in image acceptance

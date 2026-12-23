@@ -120,12 +120,19 @@ docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway pric
   --input-per-million 0.20 --cached-input-per-million 0.05 --output-per-million 1.90
 ```
 
-To keep models and prices in one file instead, see [the catalog](../../docs/product-specs/catalog.md).
+To list the models with their first prices in one file, see [the catalog](../../docs/product-specs/catalog.md).
 
-Use a new version for price changes. Other CLI commands include `users list`, `users disable`,
-`keys list`, `keys revoke`, `keys rotate`, `prices list`, `adjust` and `accounting retry`.
+Use a new version for price changes. Other CLI commands include `users list`, `users balance`, `users billing`, `users disable`,
+`credits list`, `keys list`, `keys revoke`, `keys rotate`, `prices list`, `prices retire`, `adjust` and `accounting retry`.
 Run `gateway COMMAND --help` for arguments. See [accounting](../../docs/design-docs/accounting.md)
 for authorization, reporting endpoints, exact monetary semantics and failure recovery.
+
+## The admin API
+
+The same work can be done over HTTP, by an admin UI for example. Set `GATEWAY_ADMIN_PORT=8001` in `.env` and start the
+gateway again. Compose publishes that port on the host's loopback address only; keep it off the internet. See
+[the admin API](../../docs/product-specs/admin-api.md) for the first key, the endpoints, and Builder Core's own API, which
+adds to the gateway's allowance when it runs low.
 
 ## Local vLLM orchestrator
 

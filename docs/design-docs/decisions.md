@@ -232,6 +232,9 @@ live use shows requests being paid for and refused.
 
 ## Realtime sessions and the catalog file
 
+> Prices have moved since: the file sets only a model's first, and the database decides after that; see
+> [below](#two-ports-prepaid-balances-and-prices-in-the-database).
+
 Decided 17 December 2026 by the owner, from [the plan](../exec-plans/completed/realtime.md).
 
 Relay OpenAI's Realtime protocol rather than model it: what differs between runners is how a socket is opened, so that
@@ -268,6 +271,26 @@ Edit the one field in the client's JSON text instead of writing the JSON again, 
 unknown fields can't change. Leave early disconnects uncharged and
 [documented](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged):
 the runner reports usage at the end. Revisit if reports show it costs enough to matter.
+
+## Two ports, prepaid balances, and prices in the database
+
+Decided 22 December 2026 by the owner, from [the plan](../exec-plans/active/public-and-admin-apis.md).
+
+Give customers and operators a port each, in one process. The public one serves only what the SDKs call. The private one is
+an app of its own that the public app never mounts, so a mistake in a path or a proxy can't expose it. Keep Builder Core
+embedded, because a separate server would add a network hop to every request, and serve its own API on the private port
+rather than write its features again. Serve its routes from an allow-list: some spend money that no customer is charged
+for, and an upgrade can add more.
+
+Let customers prepay, and hold a fixed amount for each running request, because its cost isn't known until it ends.
+A larger hold means less overspending, but fewer requests at once on a small balance. A price may hold nothing, for an
+operator who accepts the risk. End a realtime session whose balance can't be checked rather than let it run unpaid.
+
+Keep prices in the database, so an admin UI can change them without a restart; the catalog file sets only the first.
+There is no minimum charge: show the margin, and leave the rates to the operator.
+
+Take card payments outside the gateway. The server behind the payment page adds credit through the admin API, so the
+gateway holds no payment provider's secrets.
 
 ## Every database starts empty
 

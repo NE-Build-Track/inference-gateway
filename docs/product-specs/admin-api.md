@@ -92,6 +92,19 @@ These stay closed, and answer 404 or 405:
 | `GET /v1/jobs/{job_id}/result` | It returns what a model answered |
 | Health, schema and documentation pages | They answer without a key |
 
+### Add to the gateway's allowance
+
+When the gateway's own allocation runs low, customers get 503. Add to it from what is left of the grant, with the key made
+above:
+
+```sh
+curl http://127.0.0.1:8001/builder/v1/clearinghouse/actors/shared-application/allocation/top-up \
+  -H "Authorization: Bearer $BUILDER_KEY" -H "Content-Type: application/json" \
+  -d '{"amount": {"amount": "5", "currency": "USD"}, "operation_ref": "top-up-1"}'
+```
+
+Repeating an `operation_ref` adds the money once. Leave `GATEWAY_ALLOTMENT_USD` as it is: it is only the first amount.
+
 Take care with the allocation of the gateway's own actor, which `GATEWAY_ACTOR_ID` names (`shared-application` by
 default). Every customer's request is paid from it, so disabling or revoking it stops them all.
 
