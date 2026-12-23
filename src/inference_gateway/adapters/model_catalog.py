@@ -37,33 +37,34 @@ def caller_family(headers: Mapping[str, str]) -> Family:
     return "openai"
 
 
-def render(family: Family, listings: Iterable[Listing], owned_by: str) -> dict[str, Any]:
-    rows = tuple(listings)
+def entry(family: Family, listing: Listing, owned_by: str) -> dict[str, Any]:
+    """One model, as the caller's SDK reads it in a list or by itself."""
     if family == "systemone":
         return {
-            "models": [
-                {"name": r.name, "description": r.description, "release_date": r.release_date}
-                for r in rows
-            ]
+            "name": listing.name,
+            "description": listing.description,
+            "release_date": listing.release_date,
         }
     if family == "anthropic":
         return {
-            "data": [
-                {
-                    "type": "model",
-                    "id": r.name,
-                    "display_name": r.display_name,
-                    "created_at": f"{r.release_date}T00:00:00Z",
-                }
-                for r in rows
-            ],
+            "type": "model",
+            "id": listing.name,
+            "display_name": listing.display_name,
+            "created_at": f"{listing.release_date}T00:00:00Z",
+        }
+    return {"id": listing.name, "object": "model", "created": 0, "owned_by": owned_by}
+
+
+def render(family: Family, listings: Iterable[Listing], owned_by: str) -> dict[str, Any]:
+    rows = tuple(listings)
+    entries = [entry(family, row, owned_by) for row in rows]
+    if family == "systemone":
+        return {"models": entries}
+    if family == "anthropic":
+        return {
+            "data": entries,
             "has_more": False,
             "first_id": rows[0].name if rows else None,
             "last_id": rows[-1].name if rows else None,
         }
-    return {
-        "object": "list",
-        "data": [
-            {"id": r.name, "object": "model", "created": 0, "owned_by": owned_by} for r in rows
-        ],
-    }
+    return {"object": "list", "data": entries}

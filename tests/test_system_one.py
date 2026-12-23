@@ -9,8 +9,10 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
+import anthropic as anthropic_sdk
 import httpx
 import httpx2
+import openai as openai_sdk
 import pytest
 from anthropic import AsyncAnthropic
 from livepeer_builder.testing import FakeEngine, Reply, runner
@@ -831,6 +833,55 @@ async def test_anthropic_beta_list_query_is_accepted():
                 "/v1/models?beta=true", headers={"anthropic-version": "2023-06-01"}
             )
     assert response.status_code == 200 and response.json()["data"][0]["id"] == "full"
+
+
+async def test_one_model_is_looked_up_as_each_sdk_reads_it():
+    supply = (Supply("org/full", GENERATION), Supply("clef", (SYSTEM_ONE,)))
+    app, engine, _, _ = gateway(*supply, Supply("chat-only", (CHAT,)))
+    anthropic = {"anthropic-version": "2023-06-01"}
+    async with app.router.lifespan_context(app), http_client(app) as http:
+        openai = AsyncOpenAI(base_url="http://test/v1", api_key="k", http_client=http)
+        claude = AsyncAnthropic(base_url="http://test", api_key="k", http_client=http)
+        assert (await openai.models.retrieve("org/full")).owned_by == "livepeer"
+        assert (await claude.models.retrieve("org/full")).display_name == "org/full"
+        for headers, rows in (
+            ({}, "data"),
+            (anthropic, "data"),
+            ({"x-typesafe-sdk": "x"}, "models"),
+        ):
+            listed = (await http.get("/v1/models", headers=headers)).json()[rows]
+            for row in listed:
+                name = row.get("id") or row["name"]
+                found = await http.get("/v1/models/" + name, headers=headers)
+                assert found.json() == row
+                assert found.headers["vary"] == "anthropic-version, x-typesafe-sdk"
+        # What the list leaves out isn't found: another SDK's model, half an API, an unknown name.
+        for name in ("clef", "chat-only", "gpt-5"):
+            with pytest.raises(openai_sdk.NotFoundError) as missing:
+                await openai.models.retrieve(name)
+            assert missing.value.code == "model_not_found"
+            with pytest.raises(anthropic_sdk.NotFoundError) as unknown:
+                await claude.models.retrieve(name)
+            assert unknown.value.body["error"]["type"] == "not_found_error"
+        # A trailing slash still gives the list.
+        assert (await http.get("/v1/models/")).json()["object"] == "list"
+    assert not engine.jobs.requests
+
+
+async def test_a_model_lookup_needs_a_key_and_a_price(tmp_path):
+    app, _, _, secret = gateway(
+        Supply("full", GENERATION),
+        Supply("unpriced", GENERATION),
+        tmp_path=tmp_path,
+        prices=["full"],
+    )
+    key = {"authorization": "Bearer " + secret}
+    async with app.router.lifespan_context(app), http_client(app) as http:
+        assert (await http.get("/v1/models/full", headers=key)).status_code == 200
+        assert (await http.get("/v1/models/unpriced", headers=key)).status_code == 404
+        # Without a key, a real name and an unknown one get the same answer.
+        for name in ("full", "gpt-5"):
+            assert (await http.get("/v1/models/" + name)).status_code == 401
 
 
 async def test_retail_price_filter_applies_to_every_view(tmp_path):

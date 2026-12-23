@@ -1,7 +1,7 @@
 # Public and admin APIs, with prepaid balances
 
-Status: accepted by the owner on 22 December 2026. Release A is built and tested live. Of release B,
-[speech](../../product-specs/speech.md), [transcription and translation](../../product-specs/transcription.md) are built; release C is not started.
+Status: accepted by the owner on 22 December 2026. Release A is built and tested live. Release B1 is
+[built and tested live](../../../live-runner/tests/release-b1-live-2026-12-23.md); B2 waits for runners, and release C is not started.
 The sections on release A describe the gateway as it was before the work.
 
 The gateway has one port. It serves customers' SDKs and operator reports together, and users, keys and prices

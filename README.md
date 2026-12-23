@@ -38,7 +38,7 @@ backend rejects it.
 
 | Other endpoints | Purpose | Access |
 | --- | --- | --- |
-| `GET /v1/models` | Lists only the models the calling SDK can use, in its format; see [model lists](docs/product-specs/models-and-responses.md#model-lists) | Any inference key |
+| `GET /v1/models`, `GET /v1/models/{model}` | The models the calling SDK can use, or one of them, in its format; see [model lists](docs/product-specs/models-and-responses.md#model-lists) | Any inference key |
 | `GET /healthz`, `GET /readyz` | Liveness and backend readiness | None |
 | `GET /v1/organization/usage/completions`, `GET /v1/organization/costs` | OpenAI-shaped reports | Registry mode; see [accounting](docs/design-docs/accounting.md) |
 | `/admin/...` and the Anthropic-shaped reports | Users, keys, balances, prices, requests and margins | On a [private port](docs/product-specs/admin-api.md), with an admin key |
