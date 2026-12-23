@@ -217,6 +217,10 @@ didn't answer.
 On 23 December [text to speech](../live-runner/tests/speech-live-2026-12-23.md) was run live on one runner, in all six formats and
 with texts up to 4,000 characters. Every charge matched the balance.
 
+On 23 December [transcription and translation](../live-runner/tests/transcription-live-2026-12-23.md) were run live on one runner, in
+every format and with recordings up to 508 seconds. The subtitles were the same as the runner's own, and every charge
+matched the balance.
+
 On 20 December the local orchestrator project started on node v1.0.13 (`7fafb26`) for the first time,
 offchain, with a CPU stand-in for vLLM at its fixed address. Before, the node refused the rendered
 `RunnerGrants = ["vllm"]`. The node marked the runner healthy, listed it in `/discovery`, and passed a

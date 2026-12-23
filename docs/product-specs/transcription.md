@@ -53,6 +53,13 @@ the price's own `hold`, $0.05 by default. A recording that costs more is still c
 | The client leaves before it arrives | Nothing |
 | The runner returns an error, or an answer without the length | Nothing |
 
+**Long recordings.** The runner sends nothing until the transcript is finished, so it has the whole of
+`GATEWAY_TIMEOUT_SECONDS`, 300 by default. The longest one [tested](../../live-runner/tests/transcription-live-2026-12-23.md), 508 seconds,
+took 73.
+
+**Very short recordings can lose money.** There is no minimum charge, and the network charged up to $0.00016 for a few
+seconds. At $0.0018 a minute, that is the price of 6 seconds.
+
 The network may still charge the operator when the customer pays nothing. A runner could report a wrong length: the gateway
 refuses to charge more than a day, and checks nothing else.
 

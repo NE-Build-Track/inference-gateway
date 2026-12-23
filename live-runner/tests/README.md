@@ -46,6 +46,7 @@ The [rerun after review](release-a-rerun-2026-12-22.md) repeats both, and adds z
 The [run on `main`](release-a-main-2026-12-23.md) repeats all of it on the merged code.
 [Leaving a stream early](early-disconnects-2026-12-23.md) checks what a client that disconnects is charged.
 [Text to speech](speech-live-2026-12-23.md) checks formats, long texts and charges by the character.
+[Transcription and translation](transcription-live-2026-12-23.md) checks formats, subtitles, long recordings and charges by the minute.
 
 
 ## Opt-in image acceptance
