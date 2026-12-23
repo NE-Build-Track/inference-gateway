@@ -1,7 +1,7 @@
 # The portal: web pages for staff and customers
 
-Status: in progress. The owner agreed to the main choices on 23 December 2026, listed [below](#agreed-with-the-owner), and to start that day.
-The gateway changes come first; there are no pages yet.
+Status: in progress. The gateway changes are built and in review. The owner agreed to the main choices on 23 December 2026, listed [below](#agreed-with-the-owner), and to start that day.
+There are no pages yet.
 
 Staff manage users, keys, balances and prices with `curl` or the `gateway` command, and customers can see nothing for themselves. The portal
 gives both of them web pages. Paying by card comes later, in [its own plan](card-payments.md).

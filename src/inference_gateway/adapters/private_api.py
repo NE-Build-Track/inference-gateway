@@ -1,7 +1,9 @@
 """What the two APIs on the private port share: who may call, and how a body and a mistake look."""
 
+import json
+import logging
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import FastAPI, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -72,7 +74,12 @@ def explain_mistakes(app: FastAPI) -> None:
 
     @app.exception_handler(ValidationError)
     async def broken(_: Request, exc: ValidationError) -> JSONResponse:
-        # Our own answer didn't fit its description. The error repeats the values, so it stays here.
+        # Our own answer didn't fit its description. The error repeats the values, so only the
+        # places are logged, and the caller gets neither.
+        places = sorted({".".join(str(part) for part in e["loc"]) for e in exc.errors()})
+        logging.getLogger("inference_gateway").error(
+            json.dumps({"event": "answer_not_built", "answer": exc.title, "fields": places})
+        )
         return _error(500, "The answer could not be built")
 
     @app.exception_handler(ValueError)
@@ -80,7 +87,3 @@ def explain_mistakes(app: FastAPI) -> None:
         # The ledger's own messages are fixed text about the request.
         status = 404 if isinstance(exc, Missing) else 409 if isinstance(exc, Conflict) else 400
         return _error(status, str(exc))
-
-
-def shown(row: dict[str, Any]) -> dict[str, Any]:
-    return {**row, "disabled": bool(row["disabled"])}

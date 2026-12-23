@@ -51,6 +51,9 @@ check the backend implementation and its event contract. For 504, inspect backen
 before changing the deadline. A stream error after HTTP 200 means the generation failed;
 clients must not treat partial content as a completed response.
 
+The log line `answer_not_built` means the admin API found something in the database that doesn't fit its own description, and
+answered 500. The line names the fields, not their values. Report it as a bug.
+
 The log line `livepeer_allowance_exhausted` means the gateway's own allocation is spent: [add to it](product-specs/admin-api.md#add-to-the-gateways-allowance). Customers get
 503, or 502 if an earlier attempt was paid. The line `impossible_token_count` names a request whose runner reported
 more than 10 million tokens: it is [not charged](design-docs/accounting.md#retail-is-independent-of-wholesale).
@@ -102,6 +105,7 @@ keeps the data, but v0.5.0 then refuses it.
 
 - **`GET /admin/users` now gives 100 users at a time**, by name. A script that needs them all must
   [follow the pages](product-specs/admin-api.md#find-users).
+- **`GET /admin/users/{id}/keys` now gives `scopes` as a list**, `["inference"]`. It was a string with JSON inside.
 
 ## Upgrading from v0.4.0 to v0.5.0
 

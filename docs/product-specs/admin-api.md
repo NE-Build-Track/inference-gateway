@@ -22,7 +22,8 @@ On the public port every one of these paths is a 404.
 
 ## Endpoints
 
-`GET /admin/openapi.json` describes the request bodies. It needs a key too. The customer portal has
+`GET /admin/openapi.json` describes every request and every answer, so a typed client can be generated from it. It needs a key
+too. Money is always a decimal string, and times are Unix seconds. The customer portal has
 [its own endpoints](#for-the-customer-portal), under `/portal`.
 
 | Endpoint | What it does |
@@ -31,7 +32,7 @@ On the public port every one of these paths is a 404.
 | `GET`, `PATCH /admin/users/{id}` | Read a user, or change `name`, `email`, `disabled` or `billing` |
 | `GET /admin/users/{id}/balance` | The balance, what running requests hold, and what is available |
 | `GET`, `POST /admin/users/{id}/credits` | List credits, or add one with `amount`, `reason` and `operation_id` |
-| `GET`, `POST /admin/users/{id}/keys` | List keys, or create one with `name`, `scopes` and `expires` |
+| `GET`, `POST /admin/users/{id}/keys` | List keys with their `scopes`, or create one with `name`, `scopes` and `expires` |
 | `POST /admin/keys/{id}/rotate`, `/revoke` | Replace a key, or end it |
 | `GET`, `POST /admin/prices` | List prices, or set a model's price |
 | `POST /admin/prices/{version}/retire` | Stop selling the model with this price |

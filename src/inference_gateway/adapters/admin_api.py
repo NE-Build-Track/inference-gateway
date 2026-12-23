@@ -6,16 +6,34 @@ the customer portal's own, which are in portal_api.py. Each change is written to
 the transaction that makes it.
 """
 
+import json
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from importlib.metadata import version
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, Query
 from pydantic import Field
 from starlette.types import ASGIApp
 
+from inference_gateway.adapters.answers import (
+    Balance,
+    ChangeRecord,
+    CreditRecord,
+    Done,
+    IssuedKey,
+    KeyRecord,
+    Listed,
+    PriceRecord,
+    PriceSet,
+    Refused,
+    RequestRecord,
+    Scope,
+    User,
+    UserPage,
+)
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.portal_api import attach_portal
 from inference_gateway.adapters.private_api import (
@@ -26,7 +44,6 @@ from inference_gateway.adapters.private_api import (
     Text,
     explain_mistakes,
     permitted,
-    shown,
 )
 from inference_gateway.adapters.reports import PRIVATE_REPORTS, attach_reports
 from inference_gateway.catalog import CatalogPrice
@@ -59,9 +76,7 @@ class Credit(Body):
 
 class NewKey(Body):
     name: Name = "default"
-    scopes: list[Literal["inference", "reports", "admin", "portal"]] = Field(
-        default=["inference"], min_length=1
-    )
+    scopes: list[Scope] = Field(default=["inference"], min_length=1)
     expires: float | None = None
 
 
@@ -93,7 +108,14 @@ def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> Fa
     Caller = Annotated[Operator, Depends(operator)]  # noqa: N806 - it names a type
     # The schema is served below, behind a key like everything else.
     app = FastAPI(
-        title="Inference gateway admin API", openapi_url=None, docs_url=None, redoc_url=None
+        title="Inference gateway admin API",
+        version=version("inference-gateway"),
+        openapi_url=None,
+        docs_url=None,
+        redoc_url=None,
+        # A generated client names its functions after these.
+        generate_unique_id_function=lambda route: route.name,
+        responses={"4XX": {"model": Refused, "description": "Refused, and nothing changed"}},
     )
 
     explain_mistakes(app)
@@ -108,7 +130,7 @@ def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> Fa
             return write(*args)
 
     @app.get("/admin/openapi.json")
-    def schema(_: Caller) -> dict[str, Any]:
+    def read_schema(_: Caller) -> dict[str, Any]:
         return app.openapi()
 
     # --- Users ---
@@ -120,23 +142,23 @@ def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> Fa
         balance_below: Annotated[Decimal | None, Query(allow_inf_nan=False)] = None,
         after: Annotated[str | None, Query(max_length=200)] = None,
         limit: Annotated[int, Query(ge=1, le=1000)] = 100,
-    ) -> dict[str, Any]:
+    ) -> UserPage:
         """By name. While `has_more`, send the last `id` as `after` for the next page."""
         found = ledger.users(search, balance_below, after, limit + 1)
-        return {"data": [shown(u) for u in found[:limit]], "has_more": len(found) > limit}
+        return UserPage(data=[User(**u) for u in found[:limit]], has_more=len(found) > limit)
 
     @app.post("/admin/users", status_code=201)
-    def create_user(who: Caller, body: NewUser) -> dict[str, Any]:
+    def create_user(who: Caller, body: NewUser) -> User:
         with recorded(who, "user.create"):
             user_id = ledger.create_user(body.name, body.billing, body.currency, body.email)
-        return shown(ledger.user(user_id))
+        return User(**ledger.user(user_id))
 
     @app.get("/admin/users/{user_id}")
-    def read_user(_: Caller, user_id: Id) -> dict[str, Any]:
-        return shown(ledger.user(user_id))
+    def read_user(_: Caller, user_id: Id) -> User:
+        return User(**ledger.user(user_id))
 
     @app.patch("/admin/users/{user_id}")
-    def change_user(who: Caller, user_id: Id, body: UserChange) -> dict[str, Any]:
+    def change_user(who: Caller, user_id: Id, body: UserChange) -> User:
         given = body.model_dump(exclude_none=True)
         if "email" in body.model_fields_set:
             given["email"] = body.email or ""
@@ -149,94 +171,99 @@ def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> Fa
             detail["email"] = "changed" if given["email"] else "removed"
         with recorded(who, "user.change", user_id, detail):
             ledger.update_user(user_id, **given)
-        return shown(ledger.user(user_id))
+        return User(**ledger.user(user_id))
 
     @app.get("/admin/users/{user_id}/balance")
-    def balance(_: Caller, user_id: Id) -> dict[str, str]:
-        return ledger.balance(user_id)
+    def read_balance(_: Caller, user_id: Id) -> Balance:
+        return Balance.model_validate(ledger.balance(user_id))
 
     @app.get("/admin/users/{user_id}/credits")
-    def list_credits(_: Caller, user_id: Id) -> dict[str, Any]:
+    def list_credits(_: Caller, user_id: Id) -> Listed[CreditRecord]:
         ledger.user(user_id)
-        return {"data": ledger.credits(user_id)}
+        return Listed(data=[CreditRecord(**row) for row in ledger.credits(user_id)])
 
     @app.post("/admin/users/{user_id}/credits")
-    def add_credit(who: Caller, user_id: Id, body: Credit) -> dict[str, str]:
+    def add_credit(who: Caller, user_id: Id, body: Credit) -> Balance:
         detail = {"amount": format(body.amount, "f"), "operation_id": body.operation_id}
         with recorded(who, "credit.add", user_id, detail):
             ledger.credit(user_id, body.amount, body.reason, body.operation_id)
-        return ledger.balance(user_id)
+        return Balance.model_validate(ledger.balance(user_id))
 
     # --- Keys. A secret is in the answer that issues it, and nowhere else. ---
 
     @app.get("/admin/users/{user_id}/keys")
-    def list_keys(_: Caller, user_id: Id) -> dict[str, Any]:
+    def list_keys(_: Caller, user_id: Id) -> Listed[KeyRecord]:
         ledger.user(user_id)
-        return {"data": ledger.keys(user_id)}
+        return Listed(
+            data=[
+                KeyRecord(**{**row, "scopes": json.loads(row["scopes"])})
+                for row in ledger.keys(user_id)
+            ]
+        )
 
     @app.post("/admin/users/{user_id}/keys", status_code=201)
-    def create_key(who: Caller, user_id: Id, body: NewKey) -> dict[str, str]:
+    def create_key(who: Caller, user_id: Id, body: NewKey) -> IssuedKey:
         ledger.user(user_id)
         detail = {"user_id": user_id, "scopes": sorted(set(body.scopes))}
         with recorded(who, "key.create", None, detail):
             key_id, secret = ledger.create_key(
                 user_id, body.name, frozenset(body.scopes), body.expires
             )
-        return {"key_id": key_id, "secret": secret}
+        return IssuedKey(key_id=key_id, secret=secret)
 
     @app.post("/admin/keys/{key_id}/rotate", status_code=201)
-    def rotate_key(who: Caller, key_id: Id) -> dict[str, str]:
+    def rotate_key(who: Caller, key_id: Id) -> IssuedKey:
         new_id, secret = change(who, "key.rotate", ledger.rotate_key, key_id)
-        return {"key_id": new_id, "secret": secret}
+        return IssuedKey(key_id=new_id, secret=secret)
 
     @app.post("/admin/keys/{key_id}/revoke")
-    def revoke_key(who: Caller, key_id: Id) -> dict[str, bool]:
+    def revoke_key(who: Caller, key_id: Id) -> Done:
         change(who, "key.revoke", ledger.revoke_key, key_id)
-        return {"ok": True}
+        return Done()
 
     # --- Prices ---
 
     @app.get("/admin/prices")
-    def list_prices(_: Caller) -> dict[str, Any]:
-        return {"data": [{**p, "active": bool(p["active"])} for p in ledger.prices()]}
+    def list_prices(_: Caller) -> Listed[PriceRecord]:
+        return Listed(data=[PriceRecord(**row) for row in ledger.prices()])
 
     @app.post("/admin/prices", status_code=201)
-    def set_price(who: Caller, body: NewPrice) -> dict[str, Any]:
+    def set_price(who: Caller, body: NewPrice) -> PriceSet:
         price = body.of(body.model)
         with recorded(who, "price.set", price.version, {"model": price.model}):
             ledger.set_price(price)
-        shown = {k: str(v) if isinstance(v, Decimal) else v for k, v in asdict(price).items()}
-        return {**shown, "unit": price.unit, "active": True}
+        rates = {k: str(v) if isinstance(v, Decimal) else v for k, v in asdict(price).items()}
+        return PriceSet.model_validate({**rates, "unit": price.unit})
 
     @app.post("/admin/prices/{version}/retire")
-    def retire_price(who: Caller, version: Id) -> dict[str, bool]:
+    def retire_price(who: Caller, version: Id) -> Done:
         change(who, "price.retire", ledger.retire_price, version)
-        return {"ok": True}
+        return Done()
 
     # --- Requests. Listing them, and the other reports, is in reports.py. ---
 
     @app.post("/admin/requests/{request_id}/adjustments")
-    def adjust(who: Caller, request_id: Id, body: Credit) -> dict[str, Any]:
+    def adjust_request(who: Caller, request_id: Id, body: Credit) -> RequestRecord:
         detail = {"amount": format(body.amount, "f"), "operation_id": body.operation_id}
         with recorded(who, "request.adjust", request_id, detail):
             ledger.adjustment(request_id, body.amount, body.reason, body.operation_id)
         row = ledger.get_request(who.principal, request_id)
         assert row is not None
-        return row
+        return RequestRecord(**row)
 
     @app.post("/admin/requests/{request_id}/reconcile")
-    def reconcile(who: Caller, request_id: Id) -> dict[str, bool]:
+    def reconcile_request(who: Caller, request_id: Id) -> Done:
         change(who, "request.reconcile", ledger.retry_reconciliation, request_id)
-        return {"ok": True}
+        return Done()
 
     @app.get("/admin/audit")
-    def audit(
+    def list_changes(
         _: Caller,
         limit: Annotated[int, Query(ge=1, le=1000)] = 100,
         before: Annotated[int | None, Query(ge=1)] = None,
-    ) -> dict[str, Any]:
+    ) -> Listed[ChangeRecord]:
         """Newest first. For the next page, send the last `id` as `before`."""
-        return {"data": ledger.changes(limit, before)}
+        return Listed(data=[ChangeRecord(**row) for row in ledger.changes(limit, before)])
 
     attach_reports(app, ledger, PRIVATE_REPORTS)
     attach_portal(app, ledger)

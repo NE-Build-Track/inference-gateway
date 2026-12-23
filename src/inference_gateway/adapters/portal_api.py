@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal
 from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 
+from inference_gateway.adapters.answers import Balance, Done, IssuedKey, Listed
 from inference_gateway.adapters.ledger import SQLiteLedger, is_customer_key
 from inference_gateway.adapters.private_api import Body, Email, Id, Name, permitted
 from inference_gateway.adapters.reports import CUSTOMER_REPORTS, attach_reports
@@ -31,26 +32,12 @@ class NewCustomerKey(Body):
     expires: float | None = None
 
 
-class Listed[T](BaseModel):
-    data: list[T]
-
-
 class Customer(BaseModel):
     id: str
     name: str
     email: str | None
     billing: Billing
     currency: str
-
-
-class CustomerBalance(BaseModel):
-    """Decimal strings. `available` is the balance less what running requests hold."""
-
-    billing: Billing
-    currency: str
-    balance: str
-    held: str
-    available: str
 
 
 class CustomerCredit(BaseModel):
@@ -68,17 +55,6 @@ class CustomerKey(BaseModel):
     created: float
     expires: float | None
     revoked: bool
-
-
-class IssuedKey(BaseModel):
-    """The only time the secret is shown."""
-
-    key_id: str
-    secret: str
-
-
-class Done(BaseModel):
-    ok: Literal[True] = True
 
 
 class PriceForSale(BaseModel):
@@ -108,9 +84,9 @@ def attach_portal(app: FastAPI, ledger: SQLiteLedger) -> None:
         return Customer(**ledger.customer(user_id))
 
     @app.get("/portal/users/{user_id}/balance")
-    def customer_balance(_: Portal, user_id: Id) -> CustomerBalance:
+    def customer_balance(_: Portal, user_id: Id) -> Balance:
         ledger.customer(user_id)
-        return CustomerBalance.model_validate(ledger.balance(user_id))
+        return Balance.model_validate(ledger.balance(user_id))
 
     @app.get("/portal/users/{user_id}/credits")
     def customer_credits(_: Portal, user_id: Id) -> Listed[CustomerCredit]:

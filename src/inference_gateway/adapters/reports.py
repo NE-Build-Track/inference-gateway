@@ -14,7 +14,21 @@ import anyio
 import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
+from inference_gateway.adapters.answers import (
+    OUTCOMES,
+    AnthropicPage,
+    Bucket,
+    CostResult,
+    CustomerRequest,
+    MessagesCostResult,
+    MessagesUsageResult,
+    NetworkCostResult,
+    Page,
+    RequestRecord,
+    UsageResult,
+)
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.core.accounting import REALTIME, Missing, Principal, plain
 
@@ -49,24 +63,22 @@ CUSTOMER_REPORTS = (
     "/portal/users/{user_id}/usage",
     "/portal/users/{user_id}/costs",
 )
-# All that a customer is shown of a request.
-CUSTOMER_FIELDS = (
-    "id",
-    "key_id",
-    "model",
-    "protocol",
-    "created",
-    "outcome",
-    "billing_status",
-    "input_tokens",
-    "cached_input_tokens",
-    "output_tokens",
-    "seconds",
-    "characters",
-    "images",
-    "currency",
-    "retail_amount",
-)
+# The function a generated client gets for each private report, and what the report answers.
+DESCRIBED: dict[str, tuple[str, type[BaseModel]]] = {
+    "/v1/organizations/usage_report/messages": (
+        "anthropic_usage",
+        AnthropicPage[MessagesUsageResult],
+    ),
+    "/v1/organizations/cost_report": ("anthropic_costs", AnthropicPage[MessagesCostResult]),
+    "/admin/requests": ("list_requests", Page[RequestRecord]),
+    "/admin/requests/{request_id}": ("read_request", RequestRecord),
+    "/admin/usage": ("read_usage", Page[Bucket[UsageResult]]),
+    "/admin/costs": ("read_costs", Page[Bucket[CostResult]]),
+    "/admin/wholesale": ("read_network_costs", Page[Bucket[NetworkCostResult]]),
+    "/portal/users/{user_id}/requests": ("customer_requests", Page[CustomerRequest]),
+    "/portal/users/{user_id}/usage": ("customer_usage", Page[Bucket[UsageResult]]),
+    "/portal/users/{user_id}/costs": ("customer_costs", Page[Bucket[CostResult]]),
+}
 
 
 def epoch(value: str) -> float:
@@ -246,7 +258,8 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
                     cursor_after = [selected[-1]["created"], selected[-1]["id"]]
                 if customer:
                     selected = [
-                        {field: row[field] for field in CUSTOMER_FIELDS} for row in selected
+                        {name: row[name] for name in CustomerRequest.model_fields}
+                        for row in selected
                     ]
             else:
                 width = q.get("bucket_width", "1d")
@@ -451,4 +464,62 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
             )
 
     for path in paths:
-        app.add_api_route(path, report, methods=["GET"])
+        if path not in DESCRIBED:  # The public ones are OpenAI's, and its SDK describes them.
+            app.add_api_route(path, report, methods=["GET"])
+            continue
+        name, answer = DESCRIBED[path]
+        app.add_api_route(
+            path,
+            report,
+            methods=["GET"],
+            name=name,
+            response_model=answer,
+            openapi_extra={"parameters": _parameters(path)},
+        )
+
+
+def _parameters(path: str) -> list[dict[str, Any]]:
+    """The parameters worth using. A report also takes the other names that SDKs send."""
+
+    def parameter(name: str, schema: dict[str, Any], **more: Any) -> dict[str, Any]:
+        return {"name": name, "in": "query", "required": False, "schema": schema, **more}
+
+    def several(name: str, choices: tuple[str, ...] = ()) -> dict[str, Any]:
+        item = {"type": "string", "enum": list(choices)} if choices else {"type": "string"}
+        return parameter(name, {"type": "array", "items": item}, style="form", explode=True)
+
+    found = [
+        parameter(name, {"type": "string", "maxLength": 200}) | {"in": "path", "required": True}
+        for name in ("user_id", "request_id")
+        if f"{{{name}}}" in path
+    ]
+    if "{request_id}" in path:
+        return found
+    anthropic, portal = path.startswith("/v1/"), path.startswith("/portal/")
+    start, end = ("starting_at", "ending_at") if anthropic else ("start_time", "end_time")
+    moment = {"type": "string", "format": "date-time"} if anthropic else {"type": "integer"}
+    found += [
+        parameter(start, moment) | {"required": True},
+        parameter(end, moment, description="Now, unless given. At most 31 days after the start"),
+        parameter("limit", {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100}),
+        parameter("page", {"type": "string"}, description="The `next_page` of the page before"),
+        several("api_key_ids"),
+        several("models"),
+    ]
+    if not portal:
+        found.append(several("workspace_ids" if anthropic else "user_ids"))
+    if not anthropic:
+        found.append(several("outcomes", OUTCOMES))
+    if path.endswith("/requests"):
+        return found
+    daily = path.endswith(("costs", "cost_report"))
+    widths = ["1d"] if daily else ["1m", "1h", "1d"]
+    found.append(parameter("bucket_width", {"type": "string", "enum": widths, "default": "1d"}))
+    groups: tuple[str, ...] = ("api_key_id", "user_id", "model", "outcome")
+    if portal:
+        groups = ("api_key_id", "model", "outcome")
+    elif anthropic and daily:
+        groups = ("workspace_id", "description")
+    elif anthropic:
+        groups = ("api_key_id", "workspace_id", "model")
+    return [*found, several("group_by", groups)]
