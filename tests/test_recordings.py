@@ -98,6 +98,8 @@ async def test_the_openai_sdk_gets_words_and_pays_for_the_recordings_length(tmp_
     sent = shop.engine.jobs.requests[0][1]
     assert sent.content_type.startswith("multipart/form-data; boundary=")
     assert sent.path == f"/v1/audio/{endpoint}" and FILE[1] in sent.raw_body
+    # Nothing arrives until the whole transcript is written, however long that takes.
+    assert sent.first_byte_timeout_s == sent.timeout_s
     (row,) = shop.rows
     assert (row["seconds"], row["retail_amount"], row["outcome"], row["billing_status"]) == (
         11,

@@ -95,6 +95,9 @@ class LivepeerNativeBackend:
             raise BackendUnavailable("No admitted native model/endpoint")
         headers = dict(request.headers)
         content_type = headers.pop("content-type", "application/json")
+        whole, first_byte = self.settings.timeout_seconds, self.settings.first_byte_timeout_seconds
+        if request.recording:
+            first_byte = whole  # A transcript sends nothing until all of it is written.
         job = JobRequest(
             app=route.app,
             path=request.path,
@@ -106,10 +109,8 @@ class LivepeerNativeBackend:
             return_http_errors=True,
             operation_ref=request.request_id,
             max_attempts=self.settings.max_attempts,
-            timeout_s=self.settings.timeout_seconds,
-            first_byte_timeout_s=min(
-                self.settings.first_byte_timeout_seconds, self.settings.timeout_seconds
-            ),
+            timeout_s=whole,
+            first_byte_timeout_s=min(first_byte, whole),
             idle_timeout_s=self.settings.idle_timeout_seconds,
         )
         try:
