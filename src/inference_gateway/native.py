@@ -10,6 +10,7 @@ import anyio
 
 from inference_gateway.adapters.alterations import StreamUsageFilter
 from inference_gateway.adapters.native_usage import UsageObserver
+from inference_gateway.core.accounting import believable
 from inference_gateway.core.backend import BackendError
 from inference_gateway.core.models import Finished
 from inference_gateway.core.native import NativeBackend, NativeRequest
@@ -58,6 +59,11 @@ async def forward(
         nonlocal recorded
         if observer.measured is not None and not recorded:
             recorded = True
+            if not believable(observer.measured):
+                logging.getLogger("inference_gateway").warning(
+                    "impossible_token_count request_id=%s", request.request_id
+                )
+                return
             record_usage(request.request_id, observer.measured)
 
     try:
@@ -95,7 +101,7 @@ async def forward(
                     await stream.complete()
                     outcome = "failed" if observer.failed else "succeeded"
                     try:
-                        if observer.measured is not None:
+                        if observer.measured is not None and believable(observer.measured):
                             await asyncio.wait_for(
                                 backend.report_usage(stream.job_id, observer.measured), 5
                             )

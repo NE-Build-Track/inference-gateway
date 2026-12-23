@@ -14,6 +14,11 @@ def _count(value: Any) -> int:
     return value
 
 
+def _optional(value: Any) -> int:
+    """Anthropic's cache counts may be null, which means the same as leaving them out."""
+    return 0 if value is None else _count(value)
+
+
 def _cached(details: Any) -> int:
     if details is None:
         return 0
@@ -31,8 +36,8 @@ def usage(endpoint: str, data: dict[str, Any]) -> Finished:
         i, o = _count(u["input_tokens"]), _count(u["output_tokens"])
         cached = _cached(u.get("input_tokens_details"))
     else:
-        cached = _count(u.get("cache_read_input_tokens", 0))
-        i = _count(u["input_tokens"]) + cached + _count(u.get("cache_creation_input_tokens", 0))
+        cached = _optional(u.get("cache_read_input_tokens"))
+        i = _count(u["input_tokens"]) + cached + _optional(u.get("cache_creation_input_tokens"))
         o = _count(u["output_tokens"])
     if cached > i:
         raise BackendError("Invalid cached native usage")
@@ -101,14 +106,14 @@ class UsageObserver:
                 if self.initial is None or self.message_delta:
                     raise BackendError("Invalid message usage sequence")
                 # Counts are cumulative. Some runtimes finalize input/cache counts
-                # in message_delta; retain start fields only when not updated.
+                # in message_delta; retain start fields only when not updated. Null updates nothing.
                 self._measure(
                     usage(
                         "messages",
                         {
                             "usage": {
                                 **self.initial,
-                                **data["usage"],
+                                **{k: v for k, v in data["usage"].items() if v is not None},
                                 "output_tokens": data["usage"]["output_tokens"],
                             }
                         },

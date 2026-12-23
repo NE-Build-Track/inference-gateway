@@ -162,8 +162,7 @@ the gateway reads Builder Core's `recovery`, the engine's own statement of what 
 | Engine `recovery` | Meaning | Client gets |
 | --- | --- | --- |
 | `retry` | Nothing reached a runner and nothing was paid | 503 |
-| `admin`, reason `allowance_exhausted` | The allowance is spent (the signer's 402, Core D58) | 429 `insufficient_quota`, whatever was paid |
-| `admin`, otherwise | The operator must allot or re-authorize first | 503 when nothing was paid, else 502 |
+| `admin` | The operator must allot, top up or re-authorize first | 503 when nothing was paid, else 502 |
 | `check` | It may have run or been charged | 504 for a timeout, else 502; never 503 |
 | `fix_request` | The runner refused the request itself, with its own 4xx | 400 |
 | `final`, or a value this gateway doesn't know | It ran and failed, or was given up | 502 |

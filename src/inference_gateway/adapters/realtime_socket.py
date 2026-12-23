@@ -23,7 +23,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
 from inference_gateway.core.accounting import Principal
-from inference_gateway.core.backend import BackendError, BackendUnavailable, QuotaExhausted
+from inference_gateway.core.backend import BackendError, BackendUnavailable
 from inference_gateway.core.models import Finished
 from inference_gateway.core.realtime import (
     Dialect,
@@ -205,8 +205,6 @@ def _denial(
         message = (
             "Every realtime runner is busy or away. Try again shortly."
             if busy
-            else exc.public_message
-            if isinstance(exc, QuotaExhausted)
             else "Realtime session could not start"
         )
         response = failure(message, exc.status_code, exc.error_code)

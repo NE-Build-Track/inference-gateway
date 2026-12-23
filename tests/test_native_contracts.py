@@ -206,6 +206,25 @@ def test_usage_handles_every_byte_boundary_without_rewriting(endpoint, raw):
     assert (value.input_tokens, value.output_tokens, value.cached_input_tokens) == (5, 3, 2)
 
 
+def test_null_anthropic_counts_mean_absent_or_unchanged():
+    """The SDK lets every cache count be null, and the input count of a message_delta."""
+    empty = {"cache_read_input_tokens": None, "cache_creation_input_tokens": None}
+    unary = UsageObserver("messages", False)
+    unary.feed(json.dumps({"usage": {"input_tokens": 5, "output_tokens": 3, **empty}}).encode())
+    assert unary.finish().input_tokens == 5
+
+    start = {"input_tokens": 5, "output_tokens": 0, **empty, "cache_read_input_tokens": 4}
+    streamed = UsageObserver("messages", True)
+    for event in (
+        {"type": "message_start", "message": {"usage": start}},
+        {"type": "message_delta", "usage": {"input_tokens": None, "output_tokens": 3, **empty}},
+        {"type": "message_stop"},
+    ):
+        streamed.feed(sse(event))
+    usage = streamed.finish()
+    assert (usage.input_tokens, usage.cached_input_tokens, usage.output_tokens) == (9, 4, 3)
+
+
 def test_messages_final_usage_replaces_preliminary_input_counts():
     raw = (
         sse(
@@ -614,6 +633,29 @@ async def test_contradictory_chat_usage_fails_and_keeps_the_last_measurement(con
     measured, outcomes, seen = await observe([first, contradiction, b"data: [DONE]\n\n"])
     assert seen == [first]
     assert measured == [(5, 7, 2)] and outcomes == ["failed"]
+
+
+@pytest.mark.parametrize("count,kept", [(10_000_000, True), (10_000_001, False), (10**20, False)])
+async def test_an_impossible_count_is_delivered_but_never_charged_or_reported(count, kept, caplog):
+    reports = []
+
+    class Reporting(Backend):
+        async def report_usage(self, job_id, usage):
+            reports.append(usage.input_tokens)
+
+    raw = chat_usage(3, prompt=count) + b"data: [DONE]\n\n"
+    measured, outcomes = [], []
+    async with forward(
+        Reporting(Stream([raw])),
+        request(b'{"model":"m","stream":true,"stream_options":{"include_usage":true}}'),
+        bind_job=lambda *v: None,
+        record_usage=lambda _, usage: measured.append(usage.input_tokens),
+        record_outcome=lambda _, outcome: outcomes.append(outcome),
+    ) as delivery:
+        assert b"".join([part async for part in delivery.body]) == raw
+    assert outcomes == ["succeeded"]
+    assert measured == reports == ([count] if kept else [])
+    assert ("impossible_token_count request_id=r" in caplog.text) != kept
 
 
 async def test_a_disconnect_records_the_last_chat_usage():

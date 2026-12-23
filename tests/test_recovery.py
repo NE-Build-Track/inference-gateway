@@ -50,12 +50,6 @@ UNAVAILABLE = (503, "api_error", "Generation backend unavailable", "Native backe
 UNKNOWN = (502, "api_error", "Backend generation failed", "Native backend response failed")
 FAILED = UNKNOWN  # the same wire answer; neither says a repeat is safe
 DEADLINE = (504, "timeout_error", "Generation deadline exceeded", "Generation deadline exceeded")
-QUOTA = (
-    429,
-    "insufficient_quota",
-    "Generation allowance exhausted",
-    "Generation allowance exhausted",
-)
 REJECTED = (
     400,
     "invalid_request_error",
@@ -76,11 +70,11 @@ CASES = [
         Fails(kind="payment", status_code=403, reason="not_authorized", payment_sent=True),
         FAILED,
     ),
-    ("admin", Fails(kind="payment", status_code=402, reason="allowance_exhausted"), QUOTA),
+    ("admin", Fails(kind="payment", status_code=402, reason="allowance_exhausted"), UNAVAILABLE),
     (
         "admin",
         Fails(kind="payment", status_code=402, reason="allowance_exhausted", payment_sent=True),
-        QUOTA,
+        FAILED,
     ),
     # check: it may have run or been charged, so never "unavailable".
     ("check", Fails(kind="unreachable", status_code=None), UNKNOWN),
@@ -177,9 +171,13 @@ async def test_a_failed_job_is_answered_by_its_recovery(mode, recovery, fails, e
     assert len(engine.jobs.requests) == 1  # the gateway never retries
     if mode == "validated":
         # The 502 body does not tell `check` from `final`; the operator's log does.
-        logged = json.loads(caplog.records[-1].getMessage())
+        lines = [r.getMessage() for r in caplog.records]
+        logged = json.loads(next(line for line in lines if "livepeer_job_failed" in line))
         assert (logged["event"], logged["recovery"]) == ("livepeer_job_failed", recovery)
         assert logged["category"] == job.category and SECRET not in caplog.text
+    # The client can't tell a spent allowance from any outage, so the log has to.
+    spent = fails.reason == "allowance_exhausted"
+    assert (f"livepeer_allowance_exhausted job_id={job.id}" in caplog.text) == spent
 
 
 @pytest.mark.parametrize("recovery,fails,expected", CASES, ids=case_id)
@@ -187,7 +185,6 @@ async def test_the_anthropic_shape_carries_the_same_decision(recovery, fails, ex
     status = expected[0]
     kinds = {
         400: "invalid_request_error",
-        429: "rate_limit_error",
         502: "api_error",
         503: "api_error",
         504: "timeout_error",

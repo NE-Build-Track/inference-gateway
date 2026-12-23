@@ -1,12 +1,13 @@
 """What a failed engine job means for the caller, read from Builder Core's own advice."""
 
+import logging
+
 from livepeer_builder import Job
 
 from inference_gateway.core.backend import (
     BackendDeadline,
     BackendError,
     BackendUnavailable,
-    QuotaExhausted,
     RequestRejected,
 )
 
@@ -19,8 +20,9 @@ def job_error(job: Job) -> BackendError:
     errors that give the caller the same advice:
 
     - `retry`: nothing reached a runner and nothing was paid, so "unavailable" is true.
-    - `admin`: the operator must allot, top up or re-authorize first. A spent allowance is the
-      quota error whatever was paid; anything else is "unavailable" only when nothing was paid.
+    - `admin`: the operator must allot, top up or re-authorize first. "Unavailable" only when
+      nothing was paid. A spent allowance is the operator's, never the customer's quota, so only
+      the log names it.
     - `check`: it may have run or been charged. Never "unavailable", which says a repeat is safe.
     - `fix_request`: the runner refused the request itself.
     - `final`, and anything the engine adds later: a plain failure.
@@ -32,7 +34,9 @@ def job_error(job: Job) -> BackendError:
             return BackendUnavailable("Livepeer job unavailable; nothing ran")
         case "admin":
             if failure is not None and failure.reason == "allowance_exhausted":  # Core D58
-                return QuotaExhausted("Livepeer allowance exhausted")
+                logging.getLogger("inference_gateway.livepeer").error(
+                    "livepeer_allowance_exhausted job_id=%s", job.id
+                )
             if not paid:
                 return BackendUnavailable("Livepeer job needs an operator action first")
         case "check":

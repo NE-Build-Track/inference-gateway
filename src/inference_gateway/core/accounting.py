@@ -11,6 +11,8 @@ QUANTUM = Decimal("0.000000001")
 
 # Observations that further refreshes cannot improve, apart from a late correction.
 SETTLED_STATUSES = frozenset({"none", "observed", "corrected", "unavailable"})
+# More tokens than any one request can use. A runner that reports more has miscounted.
+MAX_REQUEST_TOKENS = 10_000_000
 REFRESH_FLOOR = 60.0
 SETTLED_FOR = 86400.0
 UNRESOLVED_FOR = 7 * 86400.0
@@ -20,6 +22,11 @@ PAUSED = 253402300799.0  # Waits for an operator's explicit redrive.
 def plain(amount: Decimal) -> str:
     """An amount as digits: `str` writes zero as `0E-9` and small charges as `3.00E-7`."""
     return format(amount, "f")
+
+
+def believable(usage: Finished) -> bool:
+    """Whether a runner's counts could be real. A count that can't be is never charged or kept."""
+    return max(usage.input_tokens, usage.output_tokens) <= MAX_REQUEST_TOKENS
 
 
 def next_refresh(now: float, created: float, settled: bool) -> float:
@@ -103,6 +110,8 @@ class Price:
             or not 0 <= usage.cached_input_tokens <= usage.input_tokens
         ):
             raise ValueError("Negative usage")
+        if not believable(usage):
+            raise ValueError("Impossible token count")
         with localcontext() as context:
             context.prec = 50
             return (

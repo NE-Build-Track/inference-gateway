@@ -19,6 +19,9 @@ Update, 22 December 2026: the pin has moved on to `livepeer-builder==0.4.3` (tag
 starts empty at migration `0100` (Core D90). The accounting database starts empty too. Moving a deployment from the
 shared allocation is out of this plan: there is no way up from an earlier database.
 
+Update, 22 December 2026: a spent allowance no longer answers 429 as this plan says. It follows the other `admin`
+failures, by the [public and admin APIs plan](public-and-admin-apis.md).
+
 ## Acceptance
 
 Allocation:

@@ -121,8 +121,7 @@ both kinds of route. On a pass-through route a runner's own error is forwarded w
 | Engine `recovery` | Status | OpenAI type | Anthropic type |
 | --- | --- | --- | --- |
 | `retry`: nothing ran and nothing was paid | 503 | `api_error` | `api_error` |
-| `admin`: the operator must act first; nothing was paid | 503 | `api_error` | `api_error` |
-| `admin`: the allowance is spent (Core D58, `allowance_exhausted`), whatever was paid | 429 | `insufficient_quota`, code `insufficient_quota` | `rate_limit_error` |
+| `admin`: the operator must act first, such as by adding funds; nothing was paid | 503 | `api_error` | `api_error` |
 | `admin`: otherwise, after a paid attempt | 502 | `api_error` | `api_error` |
 | `check`: it may have run or been charged | 504 for a timeout, else 502 | `timeout_error` or `api_error` | the same |
 | `fix_request`: the runner refused the request with its own 4xx | 400 | `invalid_request_error` | `invalid_request_error` |

@@ -38,12 +38,16 @@ collects them. Metrics, traces, and validation-error counters are not yet implem
 For HTTP 400, compare the request with the [compatibility contract](product-specs/compatibility.md).
 On translated routes, unknown fields fail deliberately and Anthropic needs its version header. For 401,
 check the key, its expiry/revocation, user status and the protocol's authentication header.
-A 403 means the key lacks the required scope. A 429 `insufficient_quota` means the gateway's own allocation is spent
-and needs funds; `rate_limit_exceeded` means the customer has as many realtime sessions as they may. On a
+A 403 means the key lacks the required scope. A 429 `rate_limit_exceeded` means the customer has as many realtime sessions as they may. On a
 pass-through route a 429 can also be the runner's own. For 502,
 check the backend implementation and its event contract. For 504, inspect backend latency
 before changing the deadline. A stream error after HTTP 200 means the generation failed;
 clients must not treat partial content as a completed response.
+
+The log line `livepeer_allowance_exhausted` means the gateway's own allocation is spent and needs funds. Customers get
+503, or 502 if an earlier attempt was paid. The line `impossible_token_count` names a request whose runner reported
+more than 10 million tokens: it is [not charged](design-docs/accounting.md#retail-is-independent-of-wholesale).
+Reconciliation logs it too when it finds such a count in the engine, once for each request until the gateway restarts.
 
 Run `make check` to exercise SDK contracts, network streaming, fault handling, and
 architecture rules. `GET /healthz` proves process liveness only; it does not probe upstream availability. Livepeer mode has an engine-owned database that migrates on startup and must be retained.

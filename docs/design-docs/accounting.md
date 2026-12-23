@@ -62,7 +62,9 @@ not erase it. Invalid requests and missing retail prices are rejected before dis
 An answer the gateway refuses at its end, such as a tool call cut off by the token limit or arguments
 that break a strict schema, fails but is charged for the usage the runner reported.
 A dispatched request without authoritative usage remains pending; it is not assigned an
-invented count or charge. A backend observation confirming no payment and no measured
+invented count or charge. A runner that reports over 10 million input or output tokens has miscounted: the customer keeps
+the answer, but the count is not charged, saved or sent to the engine. The request stays pending,
+and `impossible_token_count` in the log names it. A backend observation confirming no payment and no measured
 usage marks the request not billable. Confirmed usage can subsequently resolve it.
 
 Charges and adjustments are append-only. A unique constraint permits one base charge per
