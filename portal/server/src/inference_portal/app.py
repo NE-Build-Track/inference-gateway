@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from inference_portal.addresses import email_address, network
@@ -160,6 +161,11 @@ def create_app(settings: Settings) -> FastAPI:
     async def unreachable(_: Request, exc: Unreachable) -> JSONResponse:
         log("gateway_unreachable", reason=str(exc))
         return refusal(502, "The gateway isn't answering. Try again in a minute")
+
+    @app.exception_handler(ClientDisconnect)
+    async def gone(_: Request, exc: ClientDisconnect) -> Response:
+        """A browser drops its calls when a person moves on. Nobody reads this answer."""
+        return Response(status_code=499)
 
     # --- Signing in ---
 

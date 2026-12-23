@@ -11,7 +11,10 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright({ actionTimeout: 3000 }),
+      provider: playwright({
+        actionTimeout: 3000,
+        contextOptions: { locale: 'en-US', timezoneId: 'America/New_York' },
+      }),
       instances: [{ browser: 'chromium' }],
       screenshotFailures: false,
     },

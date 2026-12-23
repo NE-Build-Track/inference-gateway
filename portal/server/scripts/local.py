@@ -28,12 +28,13 @@ from inference_portal.app import create_app  # noqa: E402
 from inference_portal.settings import Settings  # noqa: E402
 
 PORTS = {"staff": 18102, "customer": 18103}
-MAIL = 18104
-STAFF = "zoe@example.com"
+MAIL, GATEWAY = 18104, 18105
+BROWSERS = ("chromium", "firefox", "webkit")
+STAFF = ("zoe", *(f"{n}-{b}" for n in ("staff-a", "staff-b", "staff-c") for b in BROWSERS))
 CUSTOMERS = (
     "ann",
     "bob",
-    *(f"{n}-{b}" for n in "abcdef" for b in ("chromium", "firefox", "webkit")),
+    *(f"{n}-{b}" for n in "abcdef" for b in BROWSERS),
 )
 
 
@@ -70,7 +71,7 @@ def main() -> None:
         gateway = create_gateway(
             settings=GatewaySettings(accounting_db=f"{folder}/gateway.db", admin_port=0)
         )
-        with serving(gateway):
+        with serving(gateway, GATEWAY):
             portals = [
                 create_app(
                     Settings(
@@ -81,7 +82,7 @@ def main() -> None:
                         email_from="Relaywell <codes@example.org>",
                         resend_key="none",
                         resend_url=resend.url,
-                        staff=frozenset({STAFF}),
+                        staff=frozenset(f"{name}@example.com" for name in STAFF),
                         database=f"{folder}/{kind}.db",
                         site=HERE.parent / "web" / "dist" / kind,
                     )
@@ -89,10 +90,11 @@ def main() -> None:
                 for kind, port in PORTS.items()
             ]
             with serving(portals[0], PORTS["staff"]), serving(portals[1], PORTS["customer"]):
-                print(f"staff:    http://localhost:{PORTS['staff']}     sign in as {STAFF}")
+                print(f"staff:    http://localhost:{PORTS['staff']}     sign in as zoe@example.com")
                 print(
                     f"customer: http://localhost:{PORTS['customer']}     sign in as ann@example.com"
                 )
+                print(f"gateway:  http://127.0.0.1:{GATEWAY}/v1     for an SDK, with a key")
                 print("Codes appear below. Ctrl+C stops everything.", flush=True)
                 threading.Thread(target=show_emails, args=(resend,), daemon=True).start()
                 stop.wait()

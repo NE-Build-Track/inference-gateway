@@ -1,5 +1,6 @@
 """What a signed-in person can reach: the listed calls, and only as themselves."""
 
+import asyncio
 import json
 import time
 from decimal import Decimal
@@ -8,6 +9,7 @@ import httpx2
 import pytest
 from inference_gateway.adapters.admin_api import create_admin_app
 
+from inference_portal.app import create_app
 from inference_portal.calls import CALLS
 from inference_portal.gateway import Gateway
 
@@ -205,3 +207,28 @@ def test_a_gateway_that_answers_strangely_is_unreachable(portals, office, monkey
     for path in ("/api/balance", "/api/prices"):
         answer = browser.get(path)
         assert answer.status_code == 502 and "secret" not in answer.text
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_a_browser_that_leaves_in_the_middle_is_no_error(staff, method):
+    """Left alone, it would raise, and the server would log a trace each time somebody moves on."""
+    browser = staff.signed_in("zoe@example.com")
+    cookies = "; ".join(f"{name}={value}" for name, value in browser.cookies.items())
+    headers = {"cookie": cookies, "origin": staff.settings.public_url, "content-length": "9"}
+    scope = {
+        "type": "http",
+        "method": method,
+        "path": "/api/users",
+        "query_string": b"",
+        "headers": [(name.encode(), value.encode()) for name, value in headers.items()],
+    }
+    sent = []
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    asyncio.run(create_app(staff.settings)(scope, receive, send))
+    assert sent[0]["status"] == 499

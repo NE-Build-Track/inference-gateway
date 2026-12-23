@@ -1,7 +1,7 @@
 # The portal
 
-Web pages for the people who run a gateway and for its customers. **It isn't finished:** the server signs people in and passes their calls
-to the gateway, and the two sites have their sign-in page and an empty first page. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
+Web pages for the people who run a gateway and for its customers. **It isn't finished:** staff can manage
+users, credit and keys, and customers can only sign in. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
 
 One program runs as either portal. The **staff** portal belongs on a private network. The **customer** portal is meant for the internet, behind
 your HTTPS proxy.
@@ -31,6 +31,19 @@ your HTTPS proxy.
 
 **Set `FORWARDED_ALLOW_IPS` for the customer portal.** One network address can ask for 20 codes an hour. Without this setting every
 customer seems to come from your proxy, and together they use up that limit.
+
+## Staff pages
+
+| Page | What it does |
+| --- | --- |
+| Users | Finds users by name, address or ID, or by a low balance, and adds one |
+| One user | Shows the balance and credits; adds credit or takes it back; creates, replaces and revokes keys; changes or disables the user |
+
+- **Money and keys ask first.** Adding credit shows the balance before and after. If an answer gets lost, trying again in the same dialog can't add
+  the credit twice.
+- **A new key is shown once.** The page forgets it when the dialog closes.
+- **Keys made here call models, or read their owner's usage.** To make one with the `admin` or `portal` permission, use
+  [the `gateway` command](../docs/product-specs/admin-api.md).
 
 ## What it does
 

@@ -1,7 +1,7 @@
 # The portal: web pages for staff and customers
 
 Status: in progress. The gateway changes are built and in review. The owner agreed to the main choices on 23 December 2026, listed [below](#agreed-with-the-owner), and to start that day.
-People can sign in to both sites; the pages behind the sign-in are still empty.
+People can sign in to both sites. Staff can manage users, credit and keys; the other pages are still to come.
 
 Staff manage users, keys, balances and prices with `curl` or the `gateway` command, and customers can see nothing for themselves. The portal
 gives both of them web pages. Paying by card comes later, in [its own plan](card-payments.md).
@@ -206,7 +206,7 @@ admin port stays private, and only `portal-customer` holds that key.
 2. The gateway changes above, with a database migration: first the addresses, permission, staff names and search, then the described answers.
 3. [The portal server](../../../portal/README.md): email sign-in with a fake Resend, the calls to the gateway, and its coverage gate in CI.
 4. Both React apps with their sign-in page, the skills, and their coverage gate.
-5. Staff pages.
+5. Staff pages: first users, credit and keys, then requests, prices, the change log and the overview.
 6. Customer pages and invitations.
 7. Compose services, documentation, and a trial with your Resend key.
 

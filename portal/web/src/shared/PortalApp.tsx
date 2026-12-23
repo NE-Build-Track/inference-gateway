@@ -8,7 +8,8 @@ import { createClient, useSession, useSignOut } from './session/session.queries.
 import { Shell } from './shell/Shell.view.tsx'
 import type { Place } from './shell/shell.types.ts'
 import { SignInPage } from './sign-in/SignInPage.tsx'
-import { Loading, Problem } from './ui/Status.view.tsx'
+import { Ready } from './ui/Ready.tsx'
+import { Title } from './ui/Title.view.tsx'
 
 export type PortalProps = { places: readonly Place[]; children: ReactNode }
 
@@ -16,15 +17,21 @@ export type PortalProps = { places: readonly Place[]; children: ReactNode }
 function Gate({ places, children }: PortalProps) {
   const session = useSession()
   const signingOut = useSignOut()
-  if (session.isPending) return <Loading />
-  if (session.isError) {
-    return <Problem message={session.error.message} onRetry={() => session.refetch()} />
-  }
-  if (session.data === null) return <SignInPage />
   return (
-    <Shell person={session.data.email} places={places} onSignOut={() => signingOut.mutate()}>
-      {children}
-    </Shell>
+    <>
+      {session.data === undefined && <Title />}
+      <Ready query={session}>
+        {(person) =>
+          person ? (
+            <Shell person={person.email} places={places} onSignOut={() => signingOut.mutate()}>
+              {children}
+            </Shell>
+          ) : (
+            <SignInPage />
+          )
+        }
+      </Ready>
+    </>
   )
 }
 

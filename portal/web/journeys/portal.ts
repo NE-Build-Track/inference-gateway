@@ -5,6 +5,7 @@ export { expect }
 export const STAFF = 'http://localhost:18102'
 export const CUSTOMER = 'http://localhost:18103'
 const MAIL = 'http://localhost:18104'
+export const GATEWAY = 'http://127.0.0.1:18105'
 
 type Sent = { to: string[]; text: string }
 
@@ -61,6 +62,8 @@ export async function signIn(page: Page, site: string, email: string): Promise<v
 export async function looksRight(page: Page): Promise<void> {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
+    // What is still fading in has too little contrast.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((one) => one.finished)))
     const { violations } = await new AxeBuilder({ page }).analyze()
     expect(violations.map((v) => `${colorScheme}: ${v.id} ${v.nodes[0]?.html}`)).toEqual([])
   }

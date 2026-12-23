@@ -1,4 +1,4 @@
-@layer reset, tokens, base, layout, components;
+@layer reset, tokens, base, elements, layout, components;
 
 @layer reset {
   *,
@@ -31,6 +31,7 @@
 @layer tokens {
   :root {
     color-scheme: light dark;
+    accent-color: var(--link);
     --surface: light-dark(white, var(--brand-dark));
     --raised: light-dark(
       oklch(from var(--brand-colour) 97.5% 0.008 h),
@@ -46,6 +47,9 @@
     --bad: light-dark(oklch(48% 0.19 27), oklch(80% 0.12 27));
     --space: clamp(1rem, 0.5rem + 1.5vw, 1.5rem);
     --step-1: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+    --danger: oklch(48% 0.19 27);
+    --danger-hover: oklch(42% 0.17 27);
+    --step-2: clamp(1.25rem, 1.1rem + 0.7vw, 1.6rem);
     --radius: 10px;
   }
 }
@@ -67,6 +71,12 @@
     line-height: 1.1;
     text-wrap: balance;
   }
+  h2 {
+    font-size: var(--step-2);
+    font-stretch: 110%;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
   p {
     max-inline-size: 60ch;
     text-wrap: pretty;
@@ -81,6 +91,170 @@
   :focus-visible {
     outline: 3px solid var(--link);
     outline-offset: 2px;
+  }
+}
+
+@layer elements {
+  form {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  label {
+    font-weight: 600;
+  }
+
+  fieldset {
+    display: grid;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    padding: 0;
+    border: none;
+  }
+
+  legend {
+    padding: 0;
+    margin-block-end: 0.35rem;
+    font-weight: 600;
+  }
+
+  input:not([type="radio"], [type="checkbox"]) {
+    inline-size: 100%;
+    padding: 0.7rem 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+
+    &:user-invalid {
+      border-color: var(--bad);
+    }
+    &.code {
+      font-size: 1.5rem;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.3em;
+    }
+  }
+
+  button {
+    padding: 0.7rem 1.2rem;
+    background: var(--button);
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: white;
+    cursor: pointer;
+    font-weight: 600;
+    touch-action: manipulation;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: background 150ms ease-out;
+    }
+
+    &:hover {
+      background: var(--button-hover);
+    }
+    &:disabled {
+      cursor: progress;
+      opacity: 0.6;
+    }
+    &.second {
+      background: none;
+      border-color: var(--edge);
+      color: var(--text);
+
+      &:hover {
+        border-color: var(--link);
+        color: var(--link);
+      }
+    }
+    &.danger {
+      background: var(--danger);
+
+      &:hover {
+        background: var(--danger-hover);
+      }
+    }
+    &.quiet {
+      justify-self: start;
+      padding-inline: 0;
+      background: none;
+      color: var(--link);
+      text-align: start;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+      }
+    }
+  }
+
+  dialog {
+    inline-size: min(100% - 2rem, 34rem);
+    max-block-size: calc(100dvh - 2rem);
+    margin: auto;
+    padding: calc(var(--space) * 1.25);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: calc(var(--radius) * 1.5);
+    color: inherit;
+    overscroll-behavior: contain;
+
+    &[open] {
+      display: grid;
+      gap: var(--space);
+    }
+    &::backdrop {
+      background: oklch(15% 0.03 270 / 55%);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        opacity 180ms ease-out,
+        translate 180ms ease-out;
+
+      @starting-style {
+        &[open] {
+          opacity: 0;
+          translate: 0 0.75rem;
+        }
+      }
+    }
+  }
+
+  table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+
+  caption {
+    padding-block-end: 0.5rem;
+    color: var(--muted);
+    text-align: start;
+  }
+
+  th,
+  td {
+    padding: 0.7rem var(--space) 0.7rem 0;
+    border-block-end: 1px solid var(--line);
+    text-align: start;
+    vertical-align: baseline;
+  }
+
+  thead th {
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  tbody th {
+    font-weight: 600;
+  }
+
+  :is(th, td):last-child {
+    padding-inline-end: 0;
+  }
+
+  time {
+    white-space: nowrap;
   }
 }
 
@@ -131,6 +305,51 @@
       display: flex;
       flex-wrap: wrap;
       gap: 0.25rem var(--space);
+    }
+  }
+
+  .part {
+    display: grid;
+    gap: var(--space);
+    margin-block-start: var(--space);
+    /* Lets a wide table scroll by itself, and not widen the page. */
+    min-inline-size: 0;
+  }
+
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem var(--space);
+
+    & > button {
+      margin-inline-start: auto;
+    }
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: 0.75rem;
+
+    &.start {
+      justify-content: start;
+    }
+  }
+
+  .find {
+    container-type: inline-size;
+
+    & .problem {
+      display: none;
+    }
+    @container (inline-size > 40rem) {
+      & form {
+        grid-template-columns: 2fr 1fr auto;
+        align-items: end;
+        gap: var(--space);
+      }
     }
   }
 
@@ -188,70 +407,106 @@
     }
   }
 
-  form {
+  .field {
     display: grid;
-    gap: 0.5rem;
+    gap: 0.35rem;
   }
 
-  label {
-    font-weight: 600;
+  .optional {
+    color: var(--muted);
+    font-weight: 400;
   }
 
-  input {
-    inline-size: 100%;
-    padding: 0.7rem 0.9rem;
-    background: var(--surface);
+  .hint {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  .choice {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 0.6rem;
+
+    & label {
+      padding-block: 0.35rem;
+      font-weight: 400;
+    }
+    & .hint {
+      grid-column: 2;
+    }
+  }
+
+  .scroller {
+    overflow-x: auto;
+  }
+
+  .number {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .row-actions {
+    display: flex;
+    gap: var(--space);
+
+    & button {
+      padding-block: 0;
+    }
+  }
+
+  .empty {
+    color: var(--muted);
+  }
+
+  .tag {
+    display: inline-block;
+    padding: 0.1rem 0.6rem;
     border: 1px solid var(--edge);
-    border-radius: var(--radius);
+    border-radius: 99px;
+    font-size: 0.9rem;
+    font-weight: 500;
+  }
 
-    &:user-invalid {
-      border-color: var(--bad);
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--space);
+
+    & dt {
+      color: var(--muted);
+      font-size: 0.9rem;
     }
-    &.code {
-      font-size: 1.5rem;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: 0.3em;
+    & dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    & .big {
+      font-size: var(--step-2);
+      font-weight: 600;
     }
   }
 
-  button {
-    padding: 0.7rem 1.2rem;
-    background: var(--button);
-    border: 1px solid transparent;
+  .secret {
+    display: block;
+    padding: 0.75rem 1rem;
+    background: var(--raised);
+    border: 1px solid var(--line);
     border-radius: var(--radius);
-    color: white;
-    cursor: pointer;
-    font-weight: 600;
-    touch-action: manipulation;
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: background 150ms ease-out;
-    }
-
-    &:hover {
-      background: var(--button-hover);
-    }
-    &:disabled {
-      cursor: progress;
-      opacity: 0.6;
-    }
-    &.quiet {
-      justify-self: start;
-      padding-inline: 0;
-      background: none;
-      color: var(--link);
-      text-align: start;
-
-      &:hover {
-        text-decoration: underline;
-        text-underline-offset: 0.2em;
-      }
-    }
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+    user-select: all;
   }
 
   .problem {
     color: var(--bad);
     font-weight: 600;
+
+    /* It stays on the page, so that a problem is read out when it appears. */
+    &:empty {
+      position: absolute;
+    }
   }
 
   .notice {
@@ -264,5 +519,9 @@
   .loading {
     padding: var(--space);
     color: var(--muted);
+  }
+
+  .sign-in .actions > button {
+    flex: 1;
   }
 }

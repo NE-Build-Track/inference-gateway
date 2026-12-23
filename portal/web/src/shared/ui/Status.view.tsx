@@ -1,4 +1,4 @@
-/** Said while a whole page waits for its data. */
+/** Said while something waits for its data. */
 export function Loading() {
   return (
     <p role="status" className="loading">
@@ -9,7 +9,7 @@ export function Loading() {
 
 export type ProblemProps = { message: string; onRetry: () => void }
 
-/** Shown in place of a page whose data didn't come. */
+/** Shown when data didn't come. */
 export function Problem({ message, onRetry }: ProblemProps) {
   return (
     <div className="notice">

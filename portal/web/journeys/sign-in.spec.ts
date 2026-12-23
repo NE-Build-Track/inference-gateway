@@ -3,7 +3,7 @@ import { CUSTOMER, codeFor, expect, looksRight, STAFF, signIn, test } from './po
 test('a customer signs in, stays signed in, and signs out', async ({ page }, info) => {
   await page.goto(CUSTOMER)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-  await expect(page).toHaveTitle('Relaywell')
+  await expect(page).toHaveTitle('Sign in · Relaywell')
   await looksRight(page)
   const email = `a-${info.project.name}@example.com`
   await signIn(page, CUSTOMER, email)
