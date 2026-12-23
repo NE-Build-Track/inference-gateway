@@ -39,8 +39,7 @@ backend rejects it.
 | `GET /v1/models` | Lists only the models the calling SDK can use, in its format; see [model lists](docs/product-specs/models-and-responses.md#model-lists) | Any inference key |
 | `GET /healthz`, `GET /readyz` | Liveness and backend readiness | None |
 | `GET /v1/organization/usage/completions`, `GET /v1/organization/costs` | OpenAI-shaped reports | Registry mode; see [accounting](docs/design-docs/accounting.md) |
-| `GET /v1/organizations/usage_report/messages`, `GET /v1/organizations/cost_report` | Anthropic-shaped reports | Registry mode |
-| `GET /v1/gateway/requests`, `/usage`, `/costs`, `/wholesale` | Gateway reports | Registry mode |
+| `/admin/...` and the Anthropic-shaped reports | Users, keys, balances, prices, requests and margins | On a [private port](docs/product-specs/admin-api.md), with an admin key |
 
 ## Capabilities and limits
 
@@ -193,6 +192,7 @@ forward the client's message, with [two documented changes](docs/product-specs/s
 | `GATEWAY_TENANT_ID` | Required for Livepeer, which refuses to start without it: the id of the grant that pays for its jobs |
 | `GATEWAY_ALLOTMENT_USD` | Required for Livepeer: what the gateway's engine actor is allotted from that grant |
 | `GATEWAY_CATALOG_FILE` | [One file](docs/product-specs/catalog.md) with every model, its runner app and its price; replaces `GATEWAY_MODEL_ROUTES` |
+| `GATEWAY_ADMIN_PORT`, `GATEWAY_ADMIN_HOST` | Open [the admin API](docs/product-specs/admin-api.md) on a private port; off by default |
 | `GATEWAY_REALTIME_SESSIONS_PER_USER`, `GATEWAY_REALTIME_MAX_SESSIONS` | [Realtime sessions](docs/product-specs/realtime.md) open at once, for one customer (1) and in all (16) |
 | `GATEWAY_MODEL_ROUTES` | Public model names, each with the `app` its runners register under, `mode` and optional list details |
 | `GATEWAY_MODEL_NAME`, `GATEWAY_CHAT_APP` | The single route's model and runner app, used when `GATEWAY_MODEL_ROUTES` is empty |
@@ -206,13 +206,16 @@ Registry mode fails closed until keys and prices are provisioned. For example:
 
 ```sh
 export GATEWAY_ACCOUNTING_DB="$PWD/gateway.db"
-uv run gateway users create alice
+uv run gateway users create alice   # Prepaid: a model with a price needs credit first
 # Use the returned USER_ID. The following command prints the new secret once.
 uv run gateway keys create USER_ID --name development --scopes inference,reports
 uv run gateway prices set --model fake-model --version development-v1 \
   --input-per-million 0 --output-per-million 0
 uv run python -m inference_gateway
 ```
+
+The example's model is free, so Alice needs no credit. For a priced model, add some with `gateway credits add`, or
+create the user with `--unlimited`; see [prepaid balances](docs/design-docs/accounting.md#prepaid-balances).
 
 The CLI also supports revocation, rotation, expiry, user disabling, adjustments and
 reconciliation redrive. See [operations](docs/OPERATIONS.md) and the

@@ -27,7 +27,10 @@ application. Identity and retail accounting have durable state in a separate gat
 | `accounting.py` | Meter validated generation and reconcile accounting | Core, ledger adapter |
 | `adapters/ledger.py` | SQLite identity, retail ledger and dated wholesale projections | Core, standard library |
 | `adapters/ledger_writer.py` | Apply ledger writes on one thread, in order | Standard library |
-| `adapters/reports.py` | Authorized provider and gateway report formats | Core, ledger adapter, FastAPI |
+| `adapters/reports.py` | Report formats: two on the public port, the rest on the private one | Core, ledger adapter, FastAPI |
+| `adapters/admin_api.py` | The private port's API: users, keys, balances, prices, requests, change log | Core, ledger and report adapters, catalog, FastAPI |
+| `backends/builder_api.py` | The Builder Core routes the private port serves, by name | Public Livepeer API, FastAPI |
+| `listener.py` | A second port in the same process | Uvicorn |
 | `cli.py` | Local user/key/price/adjustment administration | Core, ledger adapter, catalog |
 | `core/service.py` | Enforce event order; assemble nonstream responses | Core only |
 | `adapters/schemas.py` | Supported external request shapes | Pydantic, core JSON type |
@@ -57,6 +60,11 @@ Dependency tests enforce the core boundary and prevent adapters from selecting t
 backend. The composition root opens the ledger and owns backend/worker lifetimes.
 Domain constructors do no I/O. The application uses explicit constructor calls;
 a DI container would add a dependency without simplifying this graph.
+
+The process can open two ports. The public one serves customers' SDKs. The private one, off by default, serves
+[the admin API](docs/product-specs/admin-api.md), which is an app of its own: the public app never mounts it. With the
+Livepeer backend it also serves Builder Core's own API under `/builder`, limited to an allow-list. The
+private port opens after the engine and ledger are ready and closes before they stop.
 
 One ordered event stream feeds both response modes. Streaming encodes events as they
 arrive; nonstreaming accumulates them into a completion. Events are transient output

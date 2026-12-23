@@ -19,9 +19,14 @@ paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DE
 | `GATEWAY_CATALOG_FILE` | Unset | The models to sell, with their runner apps and prices; see [the catalog](product-specs/catalog.md) |
 | `GATEWAY_REALTIME_SESSIONS_PER_USER` | `1` | [Realtime sessions](product-specs/realtime.md) one customer may hold at once |
 | `GATEWAY_REALTIME_MAX_SESSIONS` | `16` | Realtime sessions the gateway holds at once |
+| `GATEWAY_ADMIN_PORT` | Unset | Opens [the admin API](product-specs/admin-api.md) on this port; needs `GATEWAY_ACCOUNTING_DB` |
+| `GATEWAY_ADMIN_HOST` | `127.0.0.1`; `0.0.0.0` inside the Compose container | Address the admin API listens on |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Positive finite generation deadline; at most 3600 with the Livepeer backend |
 | CLI `--host` | `127.0.0.1` | Listen address |
 | CLI `--port` | `8000` | Listen port |
+
+The log line `admin_port_open` gives the admin port once it accepts requests. If the port is taken, the gateway
+doesn't start. Never publish it to the internet: an admin key can add credit and create keys.
 
 Authentication is disabled only when both identity settings are unset. The `livepeer` backend pays for
 every request, so it refuses to start that way unless `GATEWAY_ALLOW_UNAUTHENTICATED=true`, which is
@@ -119,9 +124,14 @@ Before upgrading:
 - **Payment.** Set `GATEWAY_TENANT_ID` and `GATEWAY_ALLOTMENT_USD`: the gateway refuses to start without either.
   Remove the `LPB_SHARED_*` settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
   see [the payment stack](../deploy/livepeer/README.md).
+- **Balances.** New users are `prepaid`, so a script that creates users must also
+  [add credit](design-docs/accounting.md#prepaid-balances), or pass `--unlimited`.
+- **Prices.** The catalog file now sets only a model's first price. Change later prices with `gateway prices set`:
+  editing the file no longer does, and logs `catalog_price_ignored`.
 - **Databases.** Both start empty: use a new volume for the gateway and a new one for Batteries. The
-  engine's schema is one first migration, `0100`, and the accounting database's is schema 5. Each refuses a
-  database another release made and leaves it as it is. Users, keys and prices are entered again.
+  engine's schema is one first migration, `0100`, and the accounting database's starts at schema 5 and is now 7. An
+  accounting database made at schema 5 is upgraded with its data, and its users stay `unlimited`; earlier gateways then
+  refuse it, so back it up first. Every other database is refused and left as it is: enter its users, keys and prices again.
 - **Costs.** The engine reads a job's cost 5 seconds after the job ends, again 5 and 30 minutes later while
   it is open, and every hour. It read every 30 seconds. A read that fails counts as one, so if the payment
   provider is down at those times a cost stays `pending` until the hourly read. `LPB_COST_SYNC_INTERVAL_S=30`,
@@ -294,6 +304,7 @@ uv run python scripts/test-live-realtime.py --run --url http://127.0.0.1:8000 --
 ```
 
 Each realtime session logs one `realtime_session_finished`, with its seconds and close code and nothing that was said.
+`runner_close_code` is how the runner's side ended: 1006 means that its connection dropped, and null that it didn't end first.
 Uvicorn also logs `ASGI callable returned without completing handshake` for each session that was refused. It's harmless:
 the client got its answer.
 

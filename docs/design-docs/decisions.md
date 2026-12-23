@@ -276,4 +276,5 @@ D90). The accounting database does the same: one script makes the whole schema, 
 schemas 1 to 4 are gone. A database with another number is refused and left as it is.
 
 Nothing is in production, so no record of an earlier release has to be read. A later schema change needs a
-number of its own and a step from 5 to it, tested on a database with data.
+number of its own and a step from 5 to it, tested on a database with data. Schema 6 added prepaid
+balances, and schema 7 the change log.

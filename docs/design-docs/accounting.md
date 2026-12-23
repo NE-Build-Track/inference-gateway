@@ -3,7 +3,9 @@
 The gateway supports multiple users and API keys in one process. Set
 `GATEWAY_ACCOUNTING_DB` to a durable SQLite file to enable registry authentication and
 accounting. Compose defaults to `/data/gateway.db`. The CLI and HTTP server use the same
-file. The CLI is the administrative boundary; no public key-creation endpoint exists.
+file. Users, keys and prices are
+managed from the CLI or through [the admin API](../product-specs/admin-api.md) on its private port. The public port has
+no endpoint that changes them.
 
 ## Identity
 
@@ -14,8 +16,8 @@ are shown only when issued or rotated. They are not saved in the database or log
 | Permission | Access |
 | --- | --- |
 | `inference` | Call the OpenAI, Anthropic and System One endpoints, hold realtime sessions and list models |
-| `reports` | Read the owner's requests, usage and retail charges across their keys |
-| `admin` | Inference and reporting across users, including wholesale observations |
+| `reports` | Read the owner's usage and retail charges across their keys |
+| `admin` | Everything above across users, and the whole [admin API](../product-specs/admin-api.md) |
 
 A reporting key is user-scoped, not limited to its own key ID. Filters never broaden its
 access. Revocation and user disabling take effect on the next request; an admitted
@@ -53,8 +55,9 @@ financial arithmetic. Anthropic cost amounts are decimal strings in USD cents.
 A [realtime session](../product-specs/realtime.md#what-it-costs) is charged by time instead: `seconds * per_minute / 60`,
 rounded the same way. A price is by tokens or by the minute, never both, and serves only its own kind of model.
 
-Prices come from the [catalog file](../product-specs/catalog.md) at startup, or from `gateway prices set`. Either way a
-version is one price for good.
+The database holds the prices. The [catalog file](../product-specs/catalog.md) gives a model its first price, and
+`gateway prices set` or the admin API changes it. `gateway prices retire VERSION` stops selling a model: it isn't
+listed, and new requests for it get a 400. A version is one price for good.
 
 Verified usage is billable even if the client disconnects. Usage is persisted before the
 Livepeer adapter awaits completion/reporting, so cancellation during those awaits does
@@ -70,7 +73,7 @@ usage marks the request not billable. Confirmed usage can subsequently resolve i
 Charges and adjustments are append-only. A unique constraint permits one base charge per
 request. Repeated identical usage writes are harmless; conflicting usage requires an
 explicit adjustment. Adjustment operation IDs prevent duplicate credits. This is accounting,
-not customer payment collection: there are no invoices, wallets or card charges.
+not customer payment collection: an operator adds credit by hand, and there are no invoices or card charges.
 
 Wholesale is a separate backend observation. The backend-neutral `AccountingSource`
 provides a job reference, cost status, amount/currency, usage quantities with their source,
@@ -88,12 +91,52 @@ An administrative margin is calculated only for rows with both costs in the same
 unresolved rows are counted separately. Reports cover attributed gateway requests, not the
 entire allocation or unattributed spend from other applications.
 
+## Prepaid balances
+
+A user is billed in one of two ways. New users are `prepaid`: they spend money that an operator has added. An
+`unlimited` user is charged and reported in the same way, but nothing is checked and no balance changes. Users from
+before balances existed are `unlimited`.
+
+```sh
+gateway credits add USER_ID 20 --reason "Invoice 41" --operation-id invoice-41
+gateway users balance USER_ID
+gateway users billing USER_ID unlimited     # or prepaid
+```
+
+Repeating an operation ID adds nothing, and reusing it for another amount, reason or user is an error. A negative
+amount corrects an earlier credit. Credits, like charges, are never edited.
+
+**While a request runs, it holds part of the balance**, because its cost isn't known until it ends. Without a hold, a
+hundred requests sent together could each see the same last few cents. The hold is $0.05, or the price's own `hold`.
+A request starts only if the balance, less every hold, covers its own. The check and the hold are one transaction.
+A price may hold 0: its requests then start while anything is left, however many run at once.
+
+- When usage is recorded, the real charge replaces the hold. A request that costs more than it held is still charged
+  in full, so a balance can go below zero.
+- A request that ends without usage gives its hold back. If usage is found later, it is charged then.
+- After a crash, the next start releases every hold.
+- A realtime session holds its time so far plus one minute, and renews that every 30 seconds. When the balance can't
+  cover it, the session ends, so up to a minute's money can be left over.
+  If the database can't answer, the check is repeated until the time already held for runs out, and then the session
+  ends. A session that holds nothing is never checked.
+- A model priced at zero needs no balance. A model priced in another currency than the user's is refused.
+- An adjustment to a prepaid request changes the balance too: a negative one gives money back.
+  It must be in the balance's currency, so a free request priced in another one can't be adjusted; credit the user.
+- Changing how a user is billed applies to later requests. A running one is settled as it started.
+
+A refused request reaches no runner and leaves no request record. The
+[compatibility contract](../product-specs/compatibility.md#when-a-prepaid-balance-is-too-low) lists the errors.
+
+The balance is stored beside its records. It always equals the user's credits less the entries of their prepaid
+requests. A client that [disconnects early](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged)
+still isn't charged.
+
 ## Durable lifecycle and recovery
 
 Request records separate generation outcome, measured usage, retail billing and wholesale
 status. They do not store prompts, generated content, tool arguments or raw backend errors.
-The gateway database uses WAL, foreign keys and short transactions. It starts empty with its whole
-schema, and one another release made is refused and left as it is. One process
+The gateway database uses WAL, foreign keys and short transactions. It starts empty at
+schema 5 and takes each later step, as a database made at schema 5 does. Any other is refused and left as it is. One process
 holds a file lock for its lifetime; a second server fails instead of recovering active work.
 CLI operations remain available while the server runs.
 
@@ -132,17 +175,25 @@ including both the gateway and engine databases.
 
 ## Reporting API
 
-| GET endpoint | Result |
+Two reports are public, because the OpenAI SDK can call them. They take a key with `reports`, which sees its own
+user, or with `admin`.
+
+| Public GET endpoint | Result |
 | --- | --- |
 | `/v1/organization/usage/completions` | OpenAI-shaped usage buckets |
 | `/v1/organization/costs` | OpenAI-shaped retail cost buckets |
+
+The others are on the [private port](../product-specs/admin-api.md) and need a key with `admin`.
+
+| Private GET endpoint | Result |
+| --- | --- |
 | `/v1/organizations/usage_report/messages` | Anthropic-shaped usage buckets |
 | `/v1/organizations/cost_report` | Anthropic-shaped retail cost buckets |
-| `/v1/gateway/requests` | Request records and exact retail ledger entries |
-| `/v1/gateway/requests/{request_id}` | One authorized request; 404 for another user's record |
-| `/v1/gateway/usage` | Usage buckets with gateway grouping options |
-| `/v1/gateway/costs` | Exact decimal retail cost buckets |
-| `/v1/gateway/wholesale` | Admin-only wholesale observations and comparable margins |
+| `/admin/requests` | Request records and exact retail ledger entries |
+| `/admin/requests/{request_id}` | One request |
+| `/admin/usage` | Usage buckets with gateway grouping options |
+| `/admin/costs` | Exact decimal retail cost buckets |
+| `/admin/wholesale` | Wholesale observations and comparable margins |
 
 These are supported subsets of provider reporting APIs, not full organization-management
 implementations. Both authentication header styles work for reporting. Inference retains
@@ -164,7 +215,7 @@ authorized requests; lower `limit` or narrow the window if it does. Request list
 
 Reports run in worker threads, at most two at once, so a large read never stalls inference. Each read
 uses an index; schema version 4 added `entries(request_id, created, id)` and `requests(created, id)`. Version 5 added prices by the minute and the
-seconds of a realtime session, which `/v1/gateway/usage` reports as `session_seconds`. Older gateways refuse a
+seconds of a realtime session, which `/admin/usage` reports as `session_seconds`. Version 6 added balances, and version 7 the change log. Older gateways refuse a
 newer database.
 `X-Gateway-Accounting-As-Of` identifies report generation time. Request records expose the
 actual wholesale observation time; it may be older. Responses use `Cache-Control: no-store`.

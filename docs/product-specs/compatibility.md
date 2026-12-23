@@ -104,6 +104,19 @@ See [Models and Responses](models-and-responses.md) for their separate stateless
 Embeddings, stored conversations, and customer payment collection remain outside this slice. Registry mode provides persistent usage and retail/wholesale accounting. The server's generated OpenAPI page lists routes but does not yet describe the
 manually parsed request bodies; this document and request models define the contract.
 
+## When a prepaid balance is too low
+
+A [prepaid](../design-docs/accounting.md#prepaid-balances) customer is refused before any runner is chosen, with
+the error OpenAI or Anthropic would send. TypeSafe documents none for this; 402 is one its SDK doesn't retry. Every answer carries `x-should-retry: false`.
+
+| Endpoint | Status | Error |
+| --- | --- | --- |
+| Chat Completions, Responses | 429 | type `insufficient_quota`, code `credit_balance_exhausted` |
+| Realtime, before it opens | 429 | the same |
+| Realtime, while open | Close code 1008 | the same, in an `error` event |
+| Messages | 402 | type `billing_error` |
+| System One | 402 | type `billing_error` |
+
 ## Livepeer backend
 
 Without a catalog or `GATEWAY_MODEL_ROUTES`, Livepeer mode serves one pass-through route, `qwen3.8-27b`. Pass-through

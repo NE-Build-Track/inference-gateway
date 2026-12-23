@@ -39,6 +39,7 @@ The runner is reserved before the socket opens, so a failure is an HTTP status w
 | --- | --- |
 | 400 | No model, a model that isn't realtime or has no price, a dialect its runner doesn't speak, `intent` or `call_id`, or the runner refused the reservation with a 4xx |
 | 401, 403 | A bad key, or one without `inference` |
+| 429 `credit_balance_exhausted` | The customer's [prepaid balance](../design-docs/accounting.md#prepaid-balances) can't cover one minute |
 | 429 `rate_limit_exceeded` | The customer has as many sessions open as they may |
 | 502 | The runner refused or failed, or went silent for 10 seconds after it was reserved |
 | 503 with `Retry-After` | Every runner is busy or away, the gateway is at its limit, or its own allowance is spent |
@@ -50,6 +51,7 @@ The runner is reserved before the socket opens, so a failure is an HTTP status w
 | --- | --- |
 | The runner's own, or 1000 | The runner hung up |
 | 1008 `session_expired` | The longest time is up |
+| 1011 `balance_unavailable` | The gateway couldn't check a prepaid balance before the time already held for ran out |
 | 1011 `session_lost` | The runner, or the network's payment for it, went away, or the runner took no message for 10 seconds |
 | 1012 | The gateway is stopping |
 
@@ -64,7 +66,7 @@ runner is held for them. The price is the one in force when the session starts.
   still in the wholesale report.
 - Tokens are recorded when the runner reports them, and don't change the charge. A count above a billion is ignored.
 
-`GET /v1/gateway/usage` reports `session_seconds`.
+`GET /admin/usage`, on the [private port](admin-api.md), reports `session_seconds`.
 
 ## Configure a realtime model
 
@@ -102,5 +104,7 @@ A proxy in front of the gateway must pass WebSocket upgrades and allow connectio
   a time.
 - A frame holds at most 16 MiB; OpenAI allows 15 MiB of audio in one event.
 - A deploy ends every open session.
+- **A runner can look busy for about 30 seconds after a session ends.** The gateway picks from a list that is read every
+  30 seconds, so a customer can get a 503 for a slot that is already free. Nothing is paid or charged.
 - If the signer can't read the payer's funds at a renewal, the network stops paying and the session is lost. That
   happened once in the [live run](../../live-runner/tests/realtime-live-2026-12-17.md).

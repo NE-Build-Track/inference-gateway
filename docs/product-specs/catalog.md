@@ -4,7 +4,7 @@ One JSON file lists every model the gateway sells: the runner app that serves it
 Set `GATEWAY_CATALOG_FILE` to its path. The gateway reads it **once, at startup**, so a change needs a restart.
 
 [catalog.example.json](../../deploy/livepeer/gateway/config/catalog/catalog.example.json) has a chat model and a
-realtime model. Its prices are examples.
+realtime model, at the [example prices](#example-prices) below.
 
 ## A model
 
@@ -28,20 +28,41 @@ A `validated` model also takes the [translation settings](extended-generation.md
 | `input_per_million`, `output_per_million` | For tokens. Both are required for any model that isn't realtime |
 | `cached_input_per_million` | For cached input tokens; the input rate by default |
 | `per_minute` | For a realtime model, instead of the token rates |
+| `hold` | What each running request sets aside from a [prepaid balance](../design-docs/accounting.md#prepaid-balances); 0.05 by default. With 0, requests run while any balance is left. Not for a realtime model, which holds its next minute |
 
 Write rates as strings, so that no digit is lost.
 
-**To change a price**, change the rate, give it a new `version` and restart. The gateway keeps every version in the
-accounting database, and a request keeps the price it started with. Using a version again with another rate stops
-the gateway from starting. Going back to an earlier version with its own rate works.
+**The file sets only a model's first price.** After that the accounting database decides, so change a price with
+`gateway prices set` and a new `version`. A restart keeps the database's price. If the file says something else, the
+log line `catalog_price_ignored` names the model. The database keeps every version, and a request keeps the price it
+started with.
+
+To stop selling a model, use `gateway prices retire VERSION`. A restart doesn't bring its price back.
+
+## Example prices
+
+Close to what other providers charged on 22 December 2026, in US dollars. Check them again before you sell.
+
+| Model | Input | Cached input | Output | Market |
+| --- | --- | --- | --- | --- |
+| Qwen3.8 27B | 0.20 | 0.05 | 1.90 | [24 offers](https://openrouter.ai/qwen/qwen3.8-27b): 0.035 to 0.99 in, 1.05 to 3.20 out |
+| Gemma 4 26B | 0.10 | 0.05 | 0.30 | [18 offers](https://openrouter.ai/google/gemma-4-26b-a4b-it/pricing): 0.03 to 0.15 in, 0.12 to 0.60 out |
+| Clef-flash | 0.038 | | 0 | [Cloudflare's own rate](https://developers.cloudflare.com/workers-ai/models/clef-flash/) |
+
+The rates are for a million tokens. A voice agent is $0.06 a minute, when [Deepgram](https://deepgram.com/pricing) asks
+$0.075 with the model included, and [OpenAI's GPT-Live](https://developers.openai.com/api/docs/pricing) $0.05 without it.
+
+**Compare them with what your runners charge you.** A runner may ask a flat price for each request, and the gateway has
+no minimum charge, so short requests can lose money at these rates. At $0.00012 a request, Gemma breaks even at about
+600 tokens in and 200 out. The [admin API's reports](admin-api.md) show the margin.
 
 ## Rules
 
-- With customer billing on (`GATEWAY_ACCOUNTING_DB`), every model needs a price, here or from `gateway prices set`.
-  Without one the gateway doesn't start. With billing off, prices aren't used.
+- With customer billing on (`GATEWAY_ACCOUNTING_DB`), a model without a price isn't for sale: it isn't listed, requests
+  for it get a 400, and `model_not_for_sale` in the log names it at startup. With billing off, prices aren't used.
 - The file replaces `GATEWAY_MODEL_ROUTES`: setting both is an error. `GATEWAY_MODEL_NAME` and `GATEWAY_CHAT_APP` are
   ignored.
-- `gateway prices set` refuses a model that the file prices.
+- A new model can't use a price version that another model has used. The gateway doesn't start.
 - Any mistake stops the gateway from starting. The message names the model and the setting, except for a repeated
   model and app pair or one model with two modes, which give a general configuration error.
 - It holds no secrets, so it can be kept in version control. Keys and payment settings stay in the environment.

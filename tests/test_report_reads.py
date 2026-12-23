@@ -5,16 +5,17 @@ import base64
 import hashlib
 import json
 import sqlite3
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from decimal import Decimal
 
 import httpx
 import pytest
 
-from inference_gateway.adapters.ledger import SCHEMA_VERSION, SQLiteLedger
-from inference_gateway.app import create_app
-from inference_gateway.config import Settings
+from inference_gateway.adapters.admin_api import create_admin_app
+from inference_gateway.adapters.ledger import SCHEMA, SCHEMA_VERSION, STEPS, SQLiteLedger
 from inference_gateway.core.accounting import Price
 
 DAY = 86400
@@ -24,7 +25,7 @@ START = float(int(time.time()) - 20 * DAY)
 @pytest.fixture
 def book(tmp_path):
     ledger = SQLiteLedger(str(tmp_path / "retail.db"))
-    alice, bob = ledger.create_user("Alice"), ledger.create_user("Bob")
+    alice, bob = ledger.create_user("Alice", "unlimited"), ledger.create_user("Bob", "unlimited")
     keys = {
         "admin": ledger.create_key(alice, "admin", frozenset({"reports", "admin"})),
         "alice": ledger.create_key(alice, "alice", frozenset({"inference", "reports"})),
@@ -74,7 +75,7 @@ def owner(ledger, keys, who):
 
 
 def client(ledger, who, keys):
-    app = create_app(settings=Settings(accounting_db=ledger.path))
+    app = create_admin_app(ledger)
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://test",
@@ -112,7 +113,93 @@ def test_a_new_ledger_has_the_whole_schema_and_opens_again_with_its_data(tmp_pat
     assert {"entry_lookup", "report_window"} <= names
 
 
-@pytest.mark.parametrize("version", [1, 4, 6])
+def test_a_version_5_ledger_takes_the_later_steps_and_keeps_its_data(tmp_path):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript(SCHEMA)
+        db.executescript("""
+            INSERT INTO users(id,name) VALUES ('usr_alice','Alice');
+            INSERT INTO api_keys(id,user_id,name,digest,scopes,created)
+              VALUES ('key_1','usr_alice','laptop','digest','["inference"]',1);
+            INSERT INTO prices(version,model,currency,input_rate,output_rate)
+              VALUES ('v1','m','usd','1','2');
+            INSERT INTO requests(id,user_id,key_id,model,backend,protocol,created,updated,
+              price_version,outcome,billing_status,input_tokens,output_tokens)
+              VALUES ('req_1','usr_alice','key_1','m','b','openai',1,2,
+              'v1','succeeded','charged',3,4);
+            INSERT INTO entries VALUES ('charge_req_1','req_1','charge','0.000011','usd','usage',2);
+            PRAGMA user_version=5;""")
+    ledger = SQLiteLedger(path)
+    SQLiteLedger(path)  # Opening it again takes no step twice.
+    # A user from before balances owes nothing and is never refused.
+    assert ledger.balance("usr_alice") == {
+        "billing": "unlimited",
+        "currency": "usd",
+        "balance": "0",
+        "held": "0",
+        "available": "0",
+    }
+    ledger.credit("usr_alice", Decimal("5"), "top-up", "op-1")
+    assert Decimal(ledger.balance("usr_alice")["balance"]) == 5
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert db.execute("SELECT amount FROM entries").fetchall() == [("0.000011",)]
+        row = db.execute("SELECT outcome,input_tokens,prepaid,hold FROM requests").fetchone()
+    assert row == ("succeeded", 3, 0, None)
+
+
+@pytest.mark.parametrize("version", [0, 5])
+def test_two_processes_can_open_a_ledger_that_needs_its_schema(tmp_path, monkeypatch, version):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("PRAGMA journal_mode=WAL")
+        if version:
+            db.executescript(f"{SCHEMA}\nPRAGMA user_version={version};")
+    both, real, seen = threading.Barrier(2), SQLiteLedger._version, threading.local()
+
+    def read(db):
+        found = real(db)
+        if not hasattr(seen, "once"):
+            seen.once = True
+            both.wait(5)  # Both have read the old version before either changes it.
+        return found
+
+    monkeypatch.setattr(SQLiteLedger, "_version", staticmethod(read))
+    with ThreadPoolExecutor(2) as pool:
+        opened = list(pool.map(SQLiteLedger, [path, path]))
+    opened[0].create_user("Alice")
+    assert [u["name"] for u in opened[1].users()] == ["Alice"]
+    with closing(sqlite3.connect(path)) as db:
+        assert real(db) == SCHEMA_VERSION
+
+
+def test_opening_waits_for_a_process_that_holds_the_new_file(tmp_path):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path, check_same_thread=False)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        release = threading.Timer(0.3, other.rollback)
+        release.start()
+        assert SQLiteLedger(path).users() == []
+        release.join()
+
+
+def test_a_failed_upgrade_leaves_the_ledger_as_it_was(tmp_path, monkeypatch):
+    path = str(tmp_path / "retail.db")
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript(f"{SCHEMA}\nPRAGMA user_version=5;")
+    with monkeypatch.context() as broken:
+        broken.setitem(STEPS, SCHEMA_VERSION, STEPS[SCHEMA_VERSION] + "\nnonsense;")
+        with pytest.raises(sqlite3.OperationalError):
+            SQLiteLedger(path)
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert "billing" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}
+    assert SQLiteLedger(path).users() == []
+
+
+@pytest.mark.parametrize("version", [1, 4, SCHEMA_VERSION + 1])
 def test_a_ledger_another_release_made_is_refused_and_left_as_it_is(tmp_path, version):
     path = str(tmp_path / "retail.db")
     with closing(sqlite3.connect(path)) as db, db:
@@ -130,7 +217,7 @@ def test_a_ledger_another_release_made_is_refused_and_left_as_it_is(tmp_path, ve
 
 @pytest.mark.parametrize(
     "column",
-    ["model", "currency", "input_rate", "output_rate", "cached_rate", "unit", "per_minute"],
+    ["model", "currency", "input_rate", "output_rate", "cached_rate", "unit", "per_minute", "hold"],
 )
 def test_no_part_of_a_price_version_can_be_changed(book, column):
     ledger, _ = book
@@ -189,33 +276,30 @@ async def test_request_list_filters_and_pages_in_sql(book):
     insert(ledger, keys, rows)
     every = sorted(rows, key=lambda r: (r[4], r[0]))
     params = {"start_time": START, "end_time": START + DAY, "limit": 4}
-    async with client(ledger, "admin", keys) as admin, client(ledger, "bob", keys) as bob:
-        listed = await pages(admin, "/v1/gateway/requests", params)
+    async with client(ledger, "admin", keys) as admin:
+        listed = await pages(admin, "/admin/requests", params)
         assert [r["id"] for r in listed] == [r[0] for r in every]
         chosen = {**params, "models": "fake-model", "outcomes": "succeeded"}
-        listed = await pages(admin, "/v1/gateway/requests", chosen)
+        listed = await pages(admin, "/admin/requests", chosen)
         assert [r["id"] for r in listed] == [
             r[0] for r in every if r[2] == "fake-model" and r[3] == "succeeded"
         ]
         assert all(r["retail_amount"] == "0.000014000" for r in listed)
-        listed = await pages(bob, "/v1/gateway/requests", params)
+        bob = ledger.authenticate(keys["bob"][1]).user_id
+        listed = await pages(admin, "/admin/requests", {**params, "user_ids": bob})
         assert [r["id"] for r in listed] == [r[0] for r in every if r[1] == "bob"]
         old = await admin.get(
-            "/v1/gateway/requests",
+            "/admin/requests",
             params={**params, "page": offset_cursor(params, START + DAY, 4)},
         )
         assert old.status_code == 200
         assert [r["id"] for r in old.json()["data"]] == [r[0] for r in every[4:8]]
-        first = (await admin.get("/v1/gateway/requests", params=params)).json()
-        misused = await admin.get(
-            "/v1/gateway/usage", params={**params, "page": first["next_page"]}
-        )
+        first = (await admin.get("/admin/requests", params=params)).json()
+        misused = await admin.get("/admin/usage", params={**params, "page": first["next_page"]})
         assert misused.status_code == 400
 
 
-@pytest.mark.parametrize(
-    "path", ["/v1/gateway/usage", "/v1/gateway/costs", "/v1/gateway/wholesale"]
-)
+@pytest.mark.parametrize("path", ["/admin/usage", "/admin/costs", "/admin/wholesale"])
 async def test_bucket_pages_match_a_single_full_read(book, path):
     ledger, keys = book
     rows = []
@@ -247,17 +331,17 @@ async def test_row_cap_applies_to_one_page_and_not_to_request_lists(book):
     insert(ledger, keys, crowded + quiet)
     params = {"start_time": START, "end_time": START + 7 * DAY, "bucket_width": "1d"}
     async with client(ledger, "admin", keys) as c:
-        assert (await c.get("/v1/gateway/usage", params={**params, "limit": 7})).status_code == 400
+        assert (await c.get("/admin/usage", params={**params, "limit": 7})).status_code == 400
         later = {**params, "limit": 2}
         result = await c.get(
-            "/v1/gateway/usage",
+            "/admin/usage",
             params={**later, "page": offset_cursor(later, START + 7 * DAY, 4)},
         )
         assert result.status_code == 200
         day_five = result.json()["data"][1]
         assert day_five["results"][0]["num_model_requests"] == 3
         listed = await c.get(
-            "/v1/gateway/requests",
+            "/admin/requests",
             params={"start_time": START, "end_time": START + 7 * DAY, "limit": 1000},
         )
         assert listed.status_code == 200 and listed.json()["has_more"]
@@ -292,9 +376,7 @@ async def test_reports_run_off_the_event_loop_two_at_a_time(book, monkeypatch):
     async with client(ledger, "admin", keys) as c:
         beat = asyncio.create_task(heartbeat())
         started = time.perf_counter()
-        results = await asyncio.gather(
-            *(c.get("/v1/gateway/requests", params=params) for _ in range(4))
-        )
+        results = await asyncio.gather(*(c.get("/admin/requests", params=params) for _ in range(4)))
         elapsed = time.perf_counter() - started
         done.set()
         await beat

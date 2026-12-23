@@ -41,7 +41,7 @@ def test_refresh_interval_grows_with_age_then_stops(age, settled, expected):
 @pytest.fixture
 def ledger(tmp_path):
     book = SQLiteLedger(str(tmp_path / "retail.db"))
-    uid = book.create_user("Alice")
+    uid = book.create_user("Alice", "unlimited")
     _, secret = book.create_key(uid, "test", frozenset({"inference", "reports"}))
     book.set_price(Price("v1", "fake-model", "usd", Decimal("1"), Decimal("2")))
     book.principal = book.authenticate(secret)

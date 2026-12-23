@@ -54,7 +54,7 @@ def setup(endpoint, reply, tmp_path=None, capacity=1, **gateway):
     secret = ""
     if tmp_path:
         ledger = SQLiteLedger(str(tmp_path / "retail.db"))
-        uid = ledger.create_user("Alice")
+        uid = ledger.create_user("Alice", "unlimited")
         _, secret = ledger.create_key(uid, "test", frozenset({"inference", "reports"}))
         ledger.set_price(Price("v1", "m", "usd", Decimal("1"), Decimal("2")))
     config = Settings(
@@ -168,6 +168,22 @@ async def test_forwarded_native_errors_disable_sdk_retries(status, streaming):
     # SDKs retry 429/5xx by default; each retry would be a new paid request.
     assert response.status_code == status and response.content == raw
     assert response.headers["x-should-retry"] == "false"
+
+
+async def test_a_retired_model_is_refused_by_name_and_not_listed(tmp_path):
+    app, engine, ledger, secret = setup("chat_completions", b"{}", tmp_path)
+    ledger.retire_price("v1")
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+            headers={"authorization": "Bearer " + secret},
+        ) as client:
+            refused = await client.post(PATHS["chat_completions"], json=BODIES["chat_completions"])
+            listed = await client.get("/v1/models")
+    assert refused.status_code == 400
+    assert refused.json()["error"]["message"] == "Model has no configured retail price"
+    assert listed.json()["data"] == [] and engine.jobs.requests == []
 
 
 @pytest.mark.parametrize("protocol", ["openai", "anthropic"])

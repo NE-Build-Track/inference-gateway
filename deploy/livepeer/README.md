@@ -102,16 +102,22 @@ Run the CLI in the gateway container so it uses the deployed database:
 docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway users create alice
 docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway keys create USER_ID \
   --name development --scopes inference,reports
+docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway credits add USER_ID 20 \
+  --reason "First top-up" --operation-id alice-1
 ```
+
+New users are prepaid, so a priced model refuses them until they have credit. Create a user with `--unlimited` to bill
+them later instead. See [prepaid balances](../../docs/design-docs/accounting.md#prepaid-balances).
 
 Record the issued secret in your credential store. Use `admin` for a dedicated administrative
 key, and `inference` for clients that should not read reports. Set rates deliberately before
-serving a model; this example is configuration, not an upstream price quote:
+serving a model; this example is close to the
+[market in December 2026](../../docs/product-specs/catalog.md#example-prices), not a quote:
 
 ```sh
 docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway prices set \
   --model qwen3.8-27b --version qwen-v1 --currency usd \
-  --input-per-million 0.5 --cached-input-per-million 0.1 --output-per-million 3
+  --input-per-million 0.20 --cached-input-per-million 0.05 --output-per-million 1.90
 ```
 
 To keep models and prices in one file instead, see [the catalog](../../docs/product-specs/catalog.md).

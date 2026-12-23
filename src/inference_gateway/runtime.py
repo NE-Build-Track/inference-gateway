@@ -5,6 +5,7 @@ import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from functools import partial
 from typing import Literal, cast
 
 import anyio
@@ -22,8 +23,10 @@ from livepeer_builder import (
     JobStreamApi,
     Money,
 )
+from livepeer_builder.api import EngineApi
 
 from inference_gateway.adapters.alterations import Alterations
+from inference_gateway.backends.builder_api import builder_api
 from inference_gateway.backends.discovery import (
     FilteredDiscovery,
     ModelSelection,
@@ -75,6 +78,10 @@ def _count(values: Mapping[str, str], name: str, default: int) -> int:
     return int(given) if given else default
 
 
+def _port(values: Mapping[str, str], name: str) -> int | None:
+    return _count(values, name, 1) if values.get(name, "").strip() else None
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     values = os.environ if env is None else env
     backend = values.get("GATEWAY_BACKEND", "fake")
@@ -92,6 +99,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         realtime_sessions_per_user=_count(values, "GATEWAY_REALTIME_SESSIONS_PER_USER", 1),
         realtime_max_sessions=_count(values, "GATEWAY_REALTIME_MAX_SESSIONS", 16),
         api_key=values.get("GATEWAY_API_KEY"),
+        admin_port=_port(values, "GATEWAY_ADMIN_PORT"),
+        admin_host=values.get("GATEWAY_ADMIN_HOST", "").strip() or "127.0.0.1",
         accounting_db=values.get("GATEWAY_ACCOUNTING_DB") or None,
         timeout_seconds=float(values.get("GATEWAY_TIMEOUT_SECONDS", "300")),
         backend=cast(Literal["fake", "livepeer"], backend),
@@ -312,6 +321,8 @@ async def livepeer_backend(
             realtime_backend=LivepeerRealtimeBackend(engine, settings),
         )
         await engine.start()
+        # `build_engine` makes a whole engine; the backend needs only an actor's part of it.
+        backend.operator_api = partial(builder_api, cast(EngineApi, engine))
         yield backend
     finally:
         with anyio.CancelScope(shield=True):

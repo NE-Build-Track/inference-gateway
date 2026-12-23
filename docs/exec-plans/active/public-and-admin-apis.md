@@ -38,9 +38,9 @@ an admin UI. It also adds prepaid balances, and lists the SDK endpoints to add n
 - The public app never mounts or imports the admin routes. A private path on the public port is a 404.
 - The admin UI's server holds both keys. They never reach a browser.
 - `/builder` serves an allow-list of Builder Core's routes, so a route added by an upgrade stays closed until
-  someone opens it. Left out: `POST /v1/jobs`, `POST /v1/sessions`, `/v1/sessions/{id}/app/...` and
-  `POST /v1/jobs/{id}/usage`. The first three run work that no customer pays for. The gateway makes the fourth
-  call itself.
+  someone opens it. Left out: `POST /v1/jobs`, `POST /v1/sessions`, `/v1/sessions/{id}/app/...`,
+  `POST /v1/jobs/{id}/usage` and `GET /v1/jobs/{id}/result`. The first three run work that no customer pays for. The
+  gateway makes the fourth call itself. The fifth returns a model's answer.
 
 ## Release A: the admin API
 
@@ -153,20 +153,26 @@ port stays SDK-only. Customers need a page to pay on, which is a separate projec
 - [x] Accept null cache counts on Anthropic routes. They fail the request today, after the runner was paid.
 - [x] Answer 503 when the operator's own allowance is spent, or 502 if an earlier attempt was paid: a 503 promises
       that nothing ran. The log names the cause.
-- [ ] Add balances, top-ups, holds and the audit log to the ledger, with a migration.
-- [ ] Check the balance on validated, native and realtime routes.
-- [ ] Make the database the source of prices.
-- [ ] Add the admin API, then move the seven reports.
-- [ ] Serve the private port from the same process, including Builder Core's app. Stop it before the engine.
-- [ ] Update the accounting, catalog, compatibility and operations documents, and the Compose files.
-- [ ] Run the paid checks.
+- [x] Add balances, top-ups and holds to the ledger, with a migration, and to the command line.
+- [x] Check the balance on validated, native and realtime routes.
+- [x] Make the database the source of prices.
+- [x] Add the admin API and its audit log, then move the seven reports.
+- [x] Serve the private port from the same process, and stop it before the engine.
+- [x] Serve Builder Core's app on it.
+- [x] Update the accounting, catalog, compatibility and operations documents, and the Compose files.
+- [x] Run the paid checks on a pass-through and a translated route
+      ([22 December](../../../live-runner/tests/prepaid-live-2026-12-22.md)).
+- [x] Run every paid suite on the whole release, with a crash and a disconnect
+      ([22 December](../../../live-runner/tests/release-a-live-2026-12-22.md)).
+- [x] Run the paid check on a realtime route, until the balance ran out
+      ([22 December](../../../live-runner/tests/realtime-live-2026-12-22.md)).
 
 ## Checked so far
 
 On 22 December 2026 a throwaway script ran the gateway and Builder Core 0.4.0's app over one test engine. Eight
 Builder Core read routes answered 200 with an admin key and 401 without one, and were 404 on the gateway. It opened no
-real ports and ran no paid job. Still to prove: Builder Core's app under `/builder`, two servers in one process with
-a clean shutdown, and creating its first admin key while the gateway runs.
+real ports and ran no paid job. The test suite now proves the rest with a fake runner: Builder Core's app under
+`/builder` on a real port, both servers stopping cleanly, and its first admin key created while the gateway runs.
 
 ## Known limit
 

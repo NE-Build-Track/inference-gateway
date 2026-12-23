@@ -186,7 +186,7 @@ async def test_strict_native_and_chat_usage_accounting(
     from inference_gateway.core.accounting import Price
 
     ledger = SQLiteLedger(str(tmp_path / "retail.db"))
-    uid = ledger.create_user("test")
+    uid = ledger.create_user("test", "unlimited")
     _, key = ledger.create_key(uid, "test", frozenset({"inference"}))
     ledger.set_price(Price("strict-v1", "gemma", "usd", Decimal("1"), Decimal("2")))
     arguments = {"city": "Paris" if valid else 123, "units": None}
@@ -493,7 +493,7 @@ async def test_a_tool_call_cut_by_the_token_limit_fails_but_is_billed(tmp_path, 
     from inference_gateway.core.accounting import Price
 
     ledger = SQLiteLedger(str(tmp_path / "retail.db"))
-    uid = ledger.create_user("test")
+    uid = ledger.create_user("test", "unlimited")
     _, key = ledger.create_key(uid, "test", frozenset({"inference"}))
     ledger.set_price(Price("v1", "gemma", "usd", Decimal("1"), Decimal("2")))
     backend, engine = await scripted_backend(

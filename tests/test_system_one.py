@@ -114,7 +114,7 @@ def gateway(*supply, replies=None, tmp_path=None, prices=None, routes=None):
     ledger, secret = None, "unused"
     if tmp_path:
         ledger = SQLiteLedger(str(tmp_path / "retail.db"))
-        user = ledger.create_user("Customer")
+        user = ledger.create_user("Customer", "unlimited")
         _, secret = ledger.create_key(user, "test", frozenset({"inference", "reports"}))
         for model in prices if prices is not None else [item.model for item in supply]:
             ledger.set_price(Price("v-" + model, model, "usd", Decimal("1"), Decimal("2")))
@@ -360,7 +360,7 @@ async def test_authentication_and_permission_precede_dispatch(tmp_path):
     app, engine, ledger, secret = gateway(
         Supply("clef", (SYSTEM_ONE,)), replies={SYSTEM_ONE: decision_reply()}, tmp_path=tmp_path
     )
-    user = ledger.create_user("Reporter")
+    user = ledger.create_user("Reporter", "unlimited")
     _, reports = ledger.create_key(user, "reports", frozenset({"reports"}))
     async with app.router.lifespan_context(app):
         async with http_client(app) as client:

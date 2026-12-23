@@ -1,4 +1,4 @@
-"""Black-box acceptance: only public HTTP, supplied keys, and provider wire formats.
+"""Black-box acceptance: only HTTP on both ports, supplied keys, and provider wire formats.
 
 Use dedicated test users/keys. This issues 14 inference requests. With a live backend
 these are paid requests. No server imports, database reads, or credential provisioning.
@@ -179,6 +179,7 @@ async def generate(client, key, model, protocol, streaming, tools=False, followu
 
 async def run():
     base = os.getenv("GATEWAY_TEST_URL", "http://127.0.0.1:8000")
+    private = os.getenv("GATEWAY_TEST_ADMIN_URL", "http://127.0.0.1:8001")
     model = os.getenv("GATEWAY_MODEL_NAME", "qwen3.8-27b")
     keys = {k: os.environ["GATEWAY_TEST_KEY_" + k] for k in ["A", "A2", "B", "ADMIN"]}
     rates = [
@@ -187,7 +188,12 @@ async def run():
     ]
     start = int(time.time()) - 1
     expected = {}
-    async with httpx.AsyncClient(base_url=base, timeout=310) as client:
+    async with (
+        httpx.AsyncClient(base_url=base, timeout=310) as client,
+        httpx.AsyncClient(
+            base_url=private, timeout=30, headers={"x-api-key": keys["ADMIN"]}
+        ) as operator,
+    ):
         for protocol in ["openai", "anthropic"]:
             for stream in [False, True]:
                 for tool in [False, True]:
@@ -214,17 +220,16 @@ async def run():
         bob, _, _ = await generate(client, keys["B"], model, "anthropic", False)
         params = {"start_time": start, "limit": 1000}
 
-        async def rows(key):
-            result = await client.get(
-                "/v1/gateway/requests", params=params, headers={"x-api-key": key}
-            )
+        async def rows(user=None):
+            query = params if user is None else {**params, "user_ids": user}
+            result = await operator.get("/admin/requests", params=query)
             assert result.status_code == 200
             return {r["id"]: r for r in result.json()["data"]}
 
-        alice = await rows(keys["A"])
+        every = await rows()
+        alice = await rows(every[next(iter(expected))]["user_id"])
         assert set(expected) <= set(alice) and bob not in alice
-        assert set(await rows(keys["A2"])) == set(alice)
-        bobs = await rows(keys["B"])
+        bobs = await rows(every[bob]["user_id"])
         assert bob in bobs and not set(expected) & set(bobs)
         for rid, counts in expected.items():
             row = alice[rid]
@@ -237,7 +242,6 @@ async def run():
                 Decimal("0.000000001"), rounding=ROUND_HALF_EVEN
             )
             assert len(row["entries"]) == 1 and row["outcome"] == "succeeded"
-            assert "wholesale_amount" not in row
         assert len({alice[r]["key_id"] for r in expected}) == 2
         # Provider-style grouped reports must agree with each other and the request ledger.
         akeys = sorted({alice[r]["key_id"] for r in expected})
@@ -247,10 +251,9 @@ async def run():
             params=[("start_time", start), ("group_by[]", "api_key_id"), *filters],
             headers={"Authorization": "Bearer " + keys["A"]},
         )
-        an = await client.get(
+        an = await operator.get(
             "/v1/organizations/usage_report/messages",
             params=[("starting_at", start), ("group_by[]", "api_key_id"), *filters],
-            headers={"x-api-key": keys["A"]},
         )
         assert oa.status_code == an.status_code == 200
         oat = sum(r["input_tokens"] for b in oa.json()["data"] for r in b["results"])
@@ -263,10 +266,9 @@ async def run():
         oc = await client.get(
             "/v1/organization/costs", params=params, headers={"x-api-key": keys["A"]}
         )
-        ac = await client.get(
+        ac = await operator.get(
             "/v1/organizations/cost_report",
-            params={"starting_at": start},
-            headers={"x-api-key": keys["A"]},
+            params=[("starting_at", start), *filters],
         )
         total = sum((Decimal(r["retail_amount"]) for r in alice.values()), Decimal(0))
         assert (
@@ -287,23 +289,28 @@ async def run():
             )
             == total
         )
-        denied = await client.get(
-            "/v1/gateway/wholesale", params=params, headers={"x-api-key": keys["A"]}
+        # A customer's key opens nothing on the private port, and no key finds it on the public one.
+        denied = await operator.get(
+            "/admin/wholesale", params=params, headers={"x-api-key": keys["A"]}
         )
         assert denied.status_code == 403
+        absent = await client.get(
+            "/admin/wholesale", params=params, headers={"x-api-key": keys["ADMIN"]}
+        )
+        assert absent.status_code == 404
         hidden = await client.get(
-            "/v1/gateway/requests",
-            params={**params, "user_ids": next(iter(alice.values()))["user_id"]},
+            "/v1/organization/usage/completions",
+            params={"start_time": start, "user_ids": next(iter(alice.values()))["user_id"]},
             headers={"x-api-key": keys["B"]},
         )
-        assert hidden.json()["data"] == []
+        assert all(not bucket["results"] for bucket in hidden.json()["data"])
         print(
             "PASS retail arithmetic, usage reports, attribution and isolation",
             flush=True,
         )
         deadline = time.monotonic() + int(os.getenv("GATEWAY_TEST_RECONCILE_TIMEOUT", "180"))
         while True:
-            admin = await rows(keys["ADMIN"])
+            admin = await rows()
             selected = [admin[r] for r in expected]
             if all(r["wholesale_status"] in {"none", "observed", "corrected"} for r in selected):
                 assert all(r["wholesale_amount"] is not None for r in selected)

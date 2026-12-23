@@ -31,6 +31,20 @@ FILTERS = {
 }
 
 
+# The reports the OpenAI SDK can call. A key sees its own user's usage.
+PUBLIC_REPORTS = ("/v1/organization/usage/completions", "/v1/organization/costs")
+# Served on the private port, to admin keys.
+PRIVATE_REPORTS = (
+    "/v1/organizations/usage_report/messages",
+    "/v1/organizations/cost_report",
+    "/admin/requests",
+    "/admin/requests/{request_id}",
+    "/admin/usage",
+    "/admin/costs",
+    "/admin/wholesale",
+)
+
+
 def epoch(value: str) -> float:
     try:
         result = float(value)
@@ -48,7 +62,8 @@ def iso(value: float) -> str:
     return datetime.fromtimestamp(value, UTC).isoformat().replace("+00:00", "Z")
 
 
-def attach_reports(app: FastAPI, ledger: SQLiteLedger) -> None:
+def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -> None:
+    """Adds reports to the public app, for a customer's own usage, or to the private one."""
     limiter: anyio.CapacityLimiter | None = None
 
     async def report(request: Request) -> JSONResponse:
@@ -60,7 +75,7 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger) -> None:
 
     def build(request: Request) -> JSONResponse:
         anthropic = "/organizations/" in request.url.path
-        gateway = "/gateway/" in request.url.path
+        gateway = request.url.path.startswith("/admin/")
         costs = request.url.path.endswith(("costs", "cost_report"))
         wholesale = request.url.path.endswith("wholesale")
         key = request.headers.get("x-api-key") or request.headers.get(
@@ -83,7 +98,7 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger) -> None:
 
         if principal is None:
             return error(401, "Invalid API key")
-        if not principal.permits("reports") or (wholesale and not principal.permits("admin")):
+        if not principal.permits("admin" if gateway or anthropic else "reports"):
             return error(403, "Insufficient reporting permission")
         if "request_id" in request.path_params:
             row = ledger.get_request(principal, request.path_params["request_id"])
@@ -383,15 +398,5 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger) -> None:
                 "Invalid report query; use supported filters, cursor and a window up to 31 days",
             )
 
-    for path in [
-        "/v1/organization/usage/completions",
-        "/v1/organization/costs",
-        "/v1/organizations/usage_report/messages",
-        "/v1/organizations/cost_report",
-        "/v1/gateway/requests",
-        "/v1/gateway/requests/{request_id}",
-        "/v1/gateway/usage",
-        "/v1/gateway/costs",
-        "/v1/gateway/wholesale",
-    ]:
+    for path in paths:
         app.add_api_route(path, report, methods=["GET"])

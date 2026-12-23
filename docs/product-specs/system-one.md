@@ -155,8 +155,8 @@ output rate never applies. Input tokens include the backend's prompt template an
 description. By character count, the request above comes to about 150 to 170 tokens on SGLang. An image
 adds to the count, and backends count the same request differently.
 
-Retail is per token, but wholesale can be a flat price per paid attempt. At a fixed $0.001 per
-attempt, an input rate of $0.50 per million breaks even only at 2,000 tokens, so a short decision
+Retail is per token, but wholesale can be a flat price per paid attempt. At a fixed $0.00009 per
+attempt, Cloudflare's own rate of $0.038 per million breaks even only at about 2,400 tokens, so a short decision
 loses money at that rate. Set Clef's rate from real token counts. The gateway has no per-call fee.
 
 ## Deploy
@@ -180,10 +180,11 @@ or later on any other backend. v0.3.0 is the exception: it reads only the remove
 
    ```sh
    gateway prices set --model Cloudflare/clef-flash --version clef-v1 --currency usd \
-     --input-per-million 7 --output-per-million 0
+     --input-per-million 0.038 --output-per-million 0
    ```
 
-   This rate is an example, not a quote.
+   This is [Cloudflare's rate](catalog.md#example-prices) in December 2026, not a quote. Short decisions lose money at
+   it, as above.
 
 Model lists show the model only to System One clients; see
 [model lists](models-and-responses.md#model-lists).

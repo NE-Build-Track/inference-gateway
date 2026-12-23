@@ -38,7 +38,11 @@ The [SDK run of 17 December](sdk-live-2026-12-17.md) passes the OpenAI, Anthropi
 pass-through and translated routes, and the [realtime run](realtime-live-2026-12-17.md) holds paid voice sessions.
 The [run of 20 December](sdk-live-2026-12-20.md) deploys the gateway from its README and passes every paid suite,
 with the accounting test in full on Gemma. The [run of 22 December](one-schema-2026-12-22.md) gives the same
-results on empty databases and Builder Core `1b26324`.
+results on empty databases and Builder Core `1b26324`. The [run on release A](release-a-live-2026-12-22.md) repeats them
+with prepaid customers, and adds a crash and a disconnect during a paid answer.
+The [second realtime run](realtime-live-2026-12-22.md) holds paid voice sessions with prepaid customers, until the balance
+runs out, and pays for sessions of a second app.
+The [rerun after review](release-a-rerun-2026-12-22.md) repeats both, and adds zero holds and a locked ledger.
 
 
 ## Opt-in image acceptance

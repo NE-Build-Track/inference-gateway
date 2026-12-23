@@ -15,9 +15,11 @@ from uuid import uuid4
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
+from starlette.types import ASGIApp
 
 from inference_gateway.accounting import MeteredBackend, reconciliation_loop
 from inference_gateway.adapters import response_api
+from inference_gateway.adapters.admin_api import create_admin_app
 from inference_gateway.adapters.alterations import RefusedRequest, refuse_stored_state
 from inference_gateway.adapters.http_stream import ManagedStreamingResponse
 from inference_gateway.adapters.ledger import SQLiteLedger
@@ -33,7 +35,7 @@ from inference_gateway.adapters.model_catalog import (
 from inference_gateway.adapters.native_http import NativeHTTPResponse
 from inference_gateway.adapters.native_request import envelope
 from inference_gateway.adapters.realtime_socket import SessionSlots, serve_realtime
-from inference_gateway.adapters.reports import attach_reports
+from inference_gateway.adapters.reports import PUBLIC_REPORTS, attach_reports
 from inference_gateway.adapters.responses import (
     Protocol,
     ResponseIdentity,
@@ -46,14 +48,20 @@ from inference_gateway.adapters.schemas import AnthropicRequest, OpenAIRequest
 from inference_gateway.adapters.translate import anthropic_request, openai_request
 from inference_gateway.backends.accounting import FakeAccounting, UnavailableAccounting
 from inference_gateway.backends.livepeer import LivepeerBackend
-from inference_gateway.catalog import CatalogError
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
-from inference_gateway.core.accounting import AccountingSource
+from inference_gateway.core.accounting import (
+    BALANCE_CODE,
+    NOT_FOR_SALE,
+    AccountingSource,
+    BalanceTooLow,
+    NoPrice,
+)
 from inference_gateway.core.backend import Backend, BackendError
 from inference_gateway.core.models import Event
 from inference_gateway.core.native import NativeBackend
 from inference_gateway.core.realtime import RealtimeBackend
 from inference_gateway.core.service import GenerationService
+from inference_gateway.listener import listening
 from inference_gateway.runtime import (
     EngineFactory,
     build_engine,
@@ -116,6 +124,7 @@ def failure(
     kinds = {
         400: "invalid_request_error",
         401: "authentication_error",
+        402: "billing_error",
         403: "permission_error",
         409: "invalid_request_error",
         # OpenAI's quota error; Anthropic has no quota type at 429. x-should-retry stops either SDK.
@@ -139,6 +148,15 @@ def failure(
             "x-should-retry": "false",
         },
     )
+
+
+def broke(
+    protocol: Protocol, exc: BalanceTooLow, request_id: str, systemone: bool = False
+) -> JSONResponse:
+    """A prepaid balance that can't cover the request, told as OpenAI and Anthropic tell it."""
+    if protocol == "openai" and not systemone:
+        return failure(protocol, str(exc), 429, request_id, BALANCE_CODE)
+    return failure(protocol, str(exc), 402, request_id)
 
 
 def model_listing(name: str, routes: tuple[ModelRoute, ...]) -> Listing:
@@ -216,14 +234,14 @@ def create_app(
     async def resources(app: FastAPI) -> AsyncIterator[None]:
         nonlocal service, ready, source, catalog, native, realtime, routes
         if ledger:
-            ledger.use_prices(config.catalog_prices)
+            for model in ledger.seed_prices(config.catalog_prices):
+                logger.warning(
+                    json.dumps({"event": "catalog_price_ignored", "model": model})
+                )  # The database decides once a model has had a price.
             priced = {(p["model"], p["unit"]) for p in ledger.prices() if p["active"]}
             for route in config.catalog_routes:
                 if (route.name, "minute" if route.mode == "realtime" else "token") not in priced:
-                    raise CatalogError(
-                        f"GATEWAY_CATALOG_FILE gives model {route.name!r} no price, and customers "
-                        "are billed (GATEWAY_ACCOUNTING_DB)"
-                    )
+                    logger.warning(json.dumps({"event": "model_not_for_sale", "model": route.name}))
             ledger.recover()
 
         @asynccontextmanager
@@ -241,6 +259,20 @@ def create_app(
                     with suppress(asyncio.CancelledError):
                         await worker
 
+        @asynccontextmanager
+        async def private_port(
+            builder: Callable[[], ASGIApp] | None = None,
+        ) -> AsyncIterator[None]:
+            """Opens after the resources it reads, and closes before them."""
+            if ledger is None or config.admin_port is None:
+                yield
+                return
+            admin = create_admin_app(ledger, builder() if builder else None)
+            async with listening(admin, config.admin_host, config.admin_port) as port:
+                app.state.admin_port = port
+                logger.info(json.dumps({"event": "admin_port_open", "port": port}))
+                yield
+
         if owns_engine:
             options = livepeer_settings or load_livepeer_settings(config)
             async with livepeer_backend(
@@ -257,7 +289,7 @@ def create_app(
                 catalog = live.validated_models
                 routes = live.routes
                 try:
-                    async with accounting_worker():
+                    async with accounting_worker(), private_port(live.operator_api):
                         yield
                 finally:
                     native = None
@@ -267,7 +299,7 @@ def create_app(
                     catalog = tuple
                     routes = ()
         else:
-            async with accounting_worker():
+            async with accounting_worker(), private_port():
                 yield
 
     @asynccontextmanager
@@ -284,7 +316,7 @@ def create_app(
     app = FastAPI(title="Agent-compatible endpoint gateway", version="0.4.0", lifespan=lifespan)
 
     if ledger:
-        attach_reports(app, ledger)
+        attach_reports(app, ledger, PUBLIC_REPORTS)
 
     @app.get("/readyz")
     async def readiness() -> JSONResponse:
@@ -386,6 +418,10 @@ def create_app(
             else:
                 anthropic_body = AnthropicRequest.model_validate(data)
                 command, streaming = anthropic_request(anthropic_body), anthropic_body.stream
+        except BalanceTooLow as exc:
+            return broke(protocol, exc, request_id, native_only)
+        except NoPrice:
+            return failure(protocol, NOT_FOR_SALE, 400, request_id)
         except RefusedRequest as refused:
             return failure(protocol, str(refused), 400, request_id)
         except (ValueError, ValidationError, KeyError, TypeError, RecursionError):
@@ -399,8 +435,10 @@ def create_app(
         if ledger and principal:
             try:
                 await begin(command.model, protocol)
-            except ValueError:
-                return failure(protocol, "Model has no configured retail price", 400, request_id)
+            except BalanceTooLow as exc:
+                return broke(protocol, exc, request_id)
+            except NoPrice:
+                return failure(protocol, NOT_FOR_SALE, 400, request_id)
         identity = ResponseIdentity(
             ("resp_" if responses_api else "chatcmpl_" if protocol == "openai" else "msg_")
             + uuid4().hex,
