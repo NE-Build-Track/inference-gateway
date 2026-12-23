@@ -1,7 +1,7 @@
 # The portal
 
 Web pages for the people who run a gateway and for its customers. **It isn't finished:** the server signs people in and passes their calls
-to the gateway, but there are no pages yet. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
+to the gateway, and the two sites have their sign-in page and an empty first page. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
 
 One program runs as either portal. The **staff** portal belongs on a private network. The **customer** portal is meant for the internet, behind
 your HTTPS proxy.
@@ -10,6 +10,7 @@ your HTTPS proxy.
 | --- | --- |
 | `brand/` | The name, colours and logo. Relaywell is a made-up company: put in your own |
 | `server/` | The portal server, in Python: sign-in, sessions, and the calls to the gateway |
+| `web/` | The pages, in React and TypeScript: one site for staff and one for customers, from shared parts |
 
 ## Settings
 
@@ -47,9 +48,28 @@ email, and `gateway_unreachable` that the gateway didn't answer or refused the p
 
 ## Working on it
 
-```sh
-make check-portal
-```
+You need Python 3.12 with uv, Node 26 and pnpm 12. You don't need a Resend account.
 
-It needs no Resend account. The tests run a real gateway with its fake backend, and a stand-in for Resend on your own computer. They fail
-below 95% coverage.
+| Command | What it does |
+| --- | --- |
+| `make run-portal` | Runs a gateway and both portals on your computer. Each email's code is printed instead of being sent |
+| `make check-portal` | Lint, types and tests of the server and the pages. Both fail below 95% coverage |
+| `make check-portal-journeys` | Walks through the pages in Chrome, Firefox and Safari's engine, in both themes, with accessibility checks |
+
+The browsers come from `pnpm exec playwright install --with-deps` in `web/`. If your computer can't run Safari's engine, add
+`--project=chromium --project=firefox` to `pnpm journeys`; CI runs all three.
+
+### How the pages are arranged
+
+| File | Job |
+| --- | --- |
+| `*.view.tsx` | Markup from props. Lint refuses one that loads data, or that imports the client, the queries or a model |
+| `*Page.tsx` | Calls the hooks, and shows loading, a problem or the view |
+| `*.queries.ts` | What to load or change, and what to refresh afterwards |
+| `*.model.ts` | Plain functions that change data into what a view shows |
+| `src/api/request.ts` | The only call to the network |
+
+The client in `src/api/generated` is made by `pnpm generate` from the files in `web/api`. After changing the gateway's private API or
+[`calls.py`](server/src/inference_portal/calls.py), run `uv run python scripts/describe.py` in `server/`. CI fails if you forget.
+
+**Your own brand:** change `brand/brand.json` and the two logos, one for each theme, and build again.

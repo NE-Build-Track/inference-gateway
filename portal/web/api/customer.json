@@ -1,0 +1,1618 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "What the customer pages can call",
+  "version": "1"
+ },
+ "paths": {
+  "/api/balance": {
+   "get": {
+    "summary": "Customer Balance",
+    "operationId": "customer_balance",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Balance"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/credits": {
+   "get": {
+    "summary": "Customer Credits",
+    "operationId": "customer_credits",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Listed_CustomerCredit_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/requests": {
+   "get": {
+    "summary": "Customer Requests",
+    "operationId": "customer_requests",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_CustomerRequest_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "start_time",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "end_time",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      },
+      "description": "Now, unless given. At most 31 days after the start"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 100
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The `next_page` of the page before"
+     },
+     {
+      "name": "api_key_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "models",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "outcomes",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     }
+    ]
+   }
+  },
+  "/api/usage": {
+   "get": {
+    "summary": "Customer Usage",
+    "operationId": "customer_usage",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_Bucket_UsageResult__"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "start_time",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "end_time",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      },
+      "description": "Now, unless given. At most 31 days after the start"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 100
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The `next_page` of the page before"
+     },
+     {
+      "name": "api_key_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "models",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "outcomes",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "bucket_width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1m",
+        "1h",
+        "1d"
+       ],
+       "default": "1d"
+      }
+     },
+     {
+      "name": "group_by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "api_key_id",
+         "model",
+         "outcome"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     }
+    ]
+   }
+  },
+  "/api/costs": {
+   "get": {
+    "summary": "Customer Costs",
+    "operationId": "customer_costs",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_Bucket_CostResult__"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "start_time",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "end_time",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      },
+      "description": "Now, unless given. At most 31 days after the start"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 100
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The `next_page` of the page before"
+     },
+     {
+      "name": "api_key_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "models",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "outcomes",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "bucket_width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1d"
+       ],
+       "default": "1d"
+      }
+     },
+     {
+      "name": "group_by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "api_key_id",
+         "model",
+         "outcome"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     }
+    ]
+   }
+  },
+  "/api/keys": {
+   "get": {
+    "summary": "Customer Keys",
+    "operationId": "customer_keys",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Listed_CustomerKey_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Create Customer Key",
+    "operationId": "create_customer_key",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewCustomerKey"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IssuedKey"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/keys/{key_id}/rotate": {
+   "post": {
+    "summary": "Rotate Customer Key",
+    "operationId": "rotate_customer_key",
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IssuedKey"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "key_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "Key Id"
+      }
+     }
+    ]
+   }
+  },
+  "/api/keys/{key_id}/revoke": {
+   "post": {
+    "summary": "Revoke Customer Key",
+    "operationId": "revoke_customer_key",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Done"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "key_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "Key Id"
+      }
+     }
+    ]
+   }
+  },
+  "/api/prices": {
+   "get": {
+    "summary": "Prices For Sale",
+    "operationId": "prices_for_sale",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Listed_PriceForSale_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Balance": {
+    "properties": {
+     "billing": {
+      "type": "string",
+      "enum": [
+       "prepaid",
+       "unlimited"
+      ],
+      "title": "Billing"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "balance": {
+      "type": "string",
+      "title": "Balance"
+     },
+     "held": {
+      "type": "string",
+      "title": "Held"
+     },
+     "available": {
+      "type": "string",
+      "title": "Available"
+     }
+    },
+    "type": "object",
+    "required": [
+     "billing",
+     "currency",
+     "balance",
+     "held",
+     "available"
+    ],
+    "title": "Balance",
+    "description": "`available` is the balance less what running requests hold."
+   },
+   "Bucket_CostResult_": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "bucket",
+      "title": "Object"
+     },
+     "start_time": {
+      "type": "integer",
+      "title": "Start Time"
+     },
+     "end_time": {
+      "type": "integer",
+      "title": "End Time"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/CostResult"
+      },
+      "type": "array",
+      "title": "Results"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "start_time",
+     "end_time",
+     "results",
+     "gateway_unresolved_requests"
+    ],
+    "title": "Bucket[CostResult]"
+   },
+   "Bucket_UsageResult_": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "bucket",
+      "title": "Object"
+     },
+     "start_time": {
+      "type": "integer",
+      "title": "Start Time"
+     },
+     "end_time": {
+      "type": "integer",
+      "title": "End Time"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/UsageResult"
+      },
+      "type": "array",
+      "title": "Results"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "start_time",
+     "end_time",
+     "results",
+     "gateway_unresolved_requests"
+    ],
+    "title": "Bucket[UsageResult]"
+   },
+   "CostResult": {
+    "properties": {
+     "api_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Api Key Id"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "line_item": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line Item"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outcome"
+     },
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "amount",
+     "currency",
+     "gateway_unresolved_requests"
+    ],
+    "title": "CostResult",
+    "description": "`amount` is null if no charge in the group is known yet."
+   },
+   "CustomerCredit": {
+    "properties": {
+     "amount": {
+      "type": "string",
+      "title": "Amount"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     }
+    },
+    "type": "object",
+    "required": [
+     "amount",
+     "currency",
+     "created"
+    ],
+    "title": "CustomerCredit",
+    "description": "Money added, or taken back if negative. Staff's reason, maybe a private note, is left out."
+   },
+   "CustomerKey": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "scopes": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "inference",
+        "reports"
+       ]
+      },
+      "type": "array",
+      "title": "Scopes"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     },
+     "expires": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires"
+     },
+     "revoked": {
+      "type": "boolean",
+      "title": "Revoked"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "scopes",
+     "created",
+     "expires",
+     "revoked"
+    ],
+    "title": "CustomerKey"
+   },
+   "CustomerRequest": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "key_id": {
+      "type": "string",
+      "title": "Key Id"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "protocol": {
+      "type": "string",
+      "title": "Protocol"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     },
+     "outcome": {
+      "type": "string",
+      "enum": [
+       "running",
+       "succeeded",
+       "failed",
+       "disconnected",
+       "interrupted"
+      ],
+      "title": "Outcome"
+     },
+     "billing_status": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "charged",
+       "not_billable"
+      ],
+      "title": "Billing Status"
+     },
+     "input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Tokens"
+     },
+     "cached_input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cached Input Tokens"
+     },
+     "output_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Tokens"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds"
+     },
+     "characters": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Characters"
+     },
+     "images": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Images"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "retail_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retail Amount"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "key_id",
+     "model",
+     "protocol",
+     "created",
+     "outcome",
+     "billing_status",
+     "input_tokens",
+     "cached_input_tokens",
+     "output_tokens",
+     "seconds",
+     "characters",
+     "images",
+     "currency",
+     "retail_amount"
+    ],
+    "title": "CustomerRequest",
+    "description": "All that a customer is shown of a request. `retail_amount` is null until it is known."
+   },
+   "Done": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "const": true,
+      "title": "Ok",
+      "default": true
+     }
+    },
+    "type": "object",
+    "title": "Done"
+   },
+   "IssuedKey": {
+    "properties": {
+     "key_id": {
+      "type": "string",
+      "title": "Key Id"
+     },
+     "secret": {
+      "type": "string",
+      "title": "Secret"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key_id",
+     "secret"
+    ],
+    "title": "IssuedKey",
+    "description": "The only time the secret is shown."
+   },
+   "Listed_CustomerCredit_": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/CustomerCredit"
+      },
+      "type": "array",
+      "title": "Data"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "title": "Listed[CustomerCredit]"
+   },
+   "Listed_CustomerKey_": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/CustomerKey"
+      },
+      "type": "array",
+      "title": "Data"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "title": "Listed[CustomerKey]"
+   },
+   "Listed_PriceForSale_": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/PriceForSale"
+      },
+      "type": "array",
+      "title": "Data"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "title": "Listed[PriceForSale]"
+   },
+   "Mistake": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "message"
+    ],
+    "title": "Mistake"
+   },
+   "NewCustomerKey": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "default": "default"
+     },
+     "scopes": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "inference",
+        "reports"
+       ]
+      },
+      "type": "array",
+      "minItems": 1,
+      "title": "Scopes",
+      "default": [
+       "inference"
+      ]
+     },
+     "expires": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "NewCustomerKey"
+   },
+   "Page_Bucket_CostResult__": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "page",
+      "title": "Object"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/Bucket_CostResult_"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     },
+     "next_page": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "data",
+     "has_more",
+     "next_page"
+    ],
+    "title": "Page[Bucket[CostResult]]"
+   },
+   "Page_Bucket_UsageResult__": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "page",
+      "title": "Object"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/Bucket_UsageResult_"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     },
+     "next_page": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "data",
+     "has_more",
+     "next_page"
+    ],
+    "title": "Page[Bucket[UsageResult]]"
+   },
+   "Page_CustomerRequest_": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "page",
+      "title": "Object"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/CustomerRequest"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     },
+     "next_page": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "data",
+     "has_more",
+     "next_page"
+    ],
+    "title": "Page[CustomerRequest]"
+   },
+   "PriceForSale": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "unit": {
+      "type": "string",
+      "enum": [
+       "token",
+       "minute",
+       "character",
+       "image"
+      ],
+      "title": "Unit"
+     },
+     "input_per_million": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Per Million"
+     },
+     "cached_input_per_million": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cached Input Per Million"
+     },
+     "output_per_million": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Per Million"
+     },
+     "per_minute": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Minute"
+     },
+     "per_million_characters": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Million Characters"
+     },
+     "per_image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Image"
+     }
+    },
+    "type": "object",
+    "required": [
+     "model",
+     "currency",
+     "unit"
+    ],
+    "title": "PriceForSale",
+    "description": "Decimal strings. Only the rates of the model's own unit are given."
+   },
+   "Refused": {
+    "properties": {
+     "error": {
+      "$ref": "#/components/schemas/Mistake"
+     }
+    },
+    "type": "object",
+    "required": [
+     "error"
+    ],
+    "title": "Refused",
+    "description": "Any answer that isn't a success. The message never repeats a value that was sent."
+   },
+   "UsageResult": {
+    "properties": {
+     "api_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Api Key Id"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "line_item": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line Item"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outcome"
+     },
+     "object": {
+      "type": "string",
+      "const": "organization.usage.completions.result",
+      "title": "Object"
+     },
+     "num_model_requests": {
+      "type": "integer",
+      "title": "Num Model Requests"
+     },
+     "input_tokens": {
+      "type": "integer",
+      "title": "Input Tokens"
+     },
+     "input_cached_tokens": {
+      "type": "integer",
+      "title": "Input Cached Tokens"
+     },
+     "output_tokens": {
+      "type": "integer",
+      "title": "Output Tokens"
+     },
+     "session_seconds": {
+      "type": "integer",
+      "title": "Session Seconds"
+     },
+     "audio_seconds": {
+      "type": "integer",
+      "title": "Audio Seconds"
+     },
+     "characters": {
+      "type": "integer",
+      "title": "Characters"
+     },
+     "images": {
+      "type": "integer",
+      "title": "Images"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "num_model_requests",
+     "input_tokens",
+     "input_cached_tokens",
+     "output_tokens",
+     "session_seconds",
+     "audio_seconds",
+     "characters",
+     "images",
+     "gateway_unresolved_requests"
+    ],
+    "title": "UsageResult"
+   }
+  }
+ }
+}

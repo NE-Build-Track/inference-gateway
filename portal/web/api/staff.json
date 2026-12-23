@@ -1,0 +1,3443 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "What the staff pages can call",
+  "version": "1"
+ },
+ "paths": {
+  "/api/users": {
+   "get": {
+    "summary": "List Users",
+    "description": "By name. While `has_more`, send the last `id` as `after` for the next page.",
+    "operationId": "list_users",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserPage"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "search",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 254
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Search"
+      }
+     },
+     {
+      "name": "balance_below",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Balance Below"
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "After"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000,
+       "minimum": 1,
+       "default": 100,
+       "title": "Limit"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create User",
+    "operationId": "create_user",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewUser"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/User"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/users/{user_id}": {
+   "get": {
+    "summary": "Read User",
+    "operationId": "read_user",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/User"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "User Id"
+      }
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Change User",
+    "operationId": "change_user",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UserChange"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/User"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "User Id"
+      }
+     }
+    ]
+   }
+  },
+  "/api/users/{user_id}/credits": {
+   "get": {
+    "summary": "List Credits",
+    "operationId": "list_credits",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Listed_CreditRecord_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "User Id"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Add Credit",
+    "operationId": "add_credit",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Credit"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Balance"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "User Id"
+      }
+     }
+    ]
+   }
+  },
+  "/api/users/{user_id}/keys": {
+   "get": {
+    "summary": "List Keys",
+    "operationId": "list_keys",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Listed_KeyRecord_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "User Id"
+      }
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create Key",
+    "operationId": "create_key",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewKey"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IssuedKey"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "User Id"
+      }
+     }
+    ]
+   }
+  },
+  "/api/keys/{key_id}/rotate": {
+   "post": {
+    "summary": "Rotate Key",
+    "operationId": "rotate_key",
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IssuedKey"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "key_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "Key Id"
+      }
+     }
+    ]
+   }
+  },
+  "/api/keys/{key_id}/revoke": {
+   "post": {
+    "summary": "Revoke Key",
+    "operationId": "revoke_key",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Done"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "key_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "Key Id"
+      }
+     }
+    ]
+   }
+  },
+  "/api/prices": {
+   "get": {
+    "summary": "List Prices",
+    "operationId": "list_prices",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Listed_PriceRecord_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Set Price",
+    "operationId": "set_price",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewPrice"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PriceSet"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/prices/{version}/retire": {
+   "post": {
+    "summary": "Retire Price",
+    "operationId": "retire_price",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Done"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "Version"
+      }
+     }
+    ]
+   }
+  },
+  "/api/requests": {
+   "get": {
+    "summary": "List Requests",
+    "operationId": "list_requests",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_RequestRecord_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "start_time",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "end_time",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      },
+      "description": "Now, unless given. At most 31 days after the start"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 100
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The `next_page` of the page before"
+     },
+     {
+      "name": "api_key_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "models",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "user_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "outcomes",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     }
+    ]
+   }
+  },
+  "/api/requests/{request_id}": {
+   "get": {
+    "summary": "Read Request",
+    "operationId": "read_request",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestRecord"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "request_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      }
+     }
+    ]
+   }
+  },
+  "/api/requests/{request_id}/adjustments": {
+   "post": {
+    "summary": "Adjust Request",
+    "operationId": "adjust_request",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Credit"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestRecord"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "request_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "Request Id"
+      }
+     }
+    ]
+   }
+  },
+  "/api/requests/{request_id}/reconcile": {
+   "post": {
+    "summary": "Reconcile Request",
+    "operationId": "reconcile_request",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Done"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "request_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "Request Id"
+      }
+     }
+    ]
+   }
+  },
+  "/api/usage": {
+   "get": {
+    "summary": "Read Usage",
+    "operationId": "read_usage",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_Bucket_UsageResult__"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "start_time",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "end_time",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      },
+      "description": "Now, unless given. At most 31 days after the start"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 100
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The `next_page` of the page before"
+     },
+     {
+      "name": "api_key_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "models",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "user_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "outcomes",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "bucket_width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1m",
+        "1h",
+        "1d"
+       ],
+       "default": "1d"
+      }
+     },
+     {
+      "name": "group_by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "api_key_id",
+         "user_id",
+         "model",
+         "outcome"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     }
+    ]
+   }
+  },
+  "/api/costs": {
+   "get": {
+    "summary": "Read Costs",
+    "operationId": "read_costs",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_Bucket_CostResult__"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "start_time",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "end_time",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      },
+      "description": "Now, unless given. At most 31 days after the start"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 100
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The `next_page` of the page before"
+     },
+     {
+      "name": "api_key_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "models",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "user_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "outcomes",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "bucket_width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1d"
+       ],
+       "default": "1d"
+      }
+     },
+     {
+      "name": "group_by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "api_key_id",
+         "user_id",
+         "model",
+         "outcome"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     }
+    ]
+   }
+  },
+  "/api/wholesale": {
+   "get": {
+    "summary": "Read Network Costs",
+    "operationId": "read_network_costs",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_Bucket_NetworkCostResult__"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "start_time",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "end_time",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      },
+      "description": "Now, unless given. At most 31 days after the start"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 100
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The `next_page` of the page before"
+     },
+     {
+      "name": "api_key_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "models",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "user_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "outcomes",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     },
+     {
+      "name": "bucket_width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1m",
+        "1h",
+        "1d"
+       ],
+       "default": "1d"
+      }
+     },
+     {
+      "name": "group_by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "api_key_id",
+         "user_id",
+         "model",
+         "outcome"
+        ]
+       }
+      },
+      "style": "form",
+      "explode": true
+     }
+    ]
+   }
+  },
+  "/api/audit": {
+   "get": {
+    "summary": "List Changes",
+    "description": "Newest first. For the next page, send the last `id` as `before`.",
+    "operationId": "list_changes",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Listed_ChangeRecord_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000,
+       "minimum": 1,
+       "default": 100,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Balance": {
+    "properties": {
+     "billing": {
+      "type": "string",
+      "enum": [
+       "prepaid",
+       "unlimited"
+      ],
+      "title": "Billing"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "balance": {
+      "type": "string",
+      "title": "Balance"
+     },
+     "held": {
+      "type": "string",
+      "title": "Held"
+     },
+     "available": {
+      "type": "string",
+      "title": "Available"
+     }
+    },
+    "type": "object",
+    "required": [
+     "billing",
+     "currency",
+     "balance",
+     "held",
+     "available"
+    ],
+    "title": "Balance",
+    "description": "`available` is the balance less what running requests hold."
+   },
+   "Bucket_CostResult_": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "bucket",
+      "title": "Object"
+     },
+     "start_time": {
+      "type": "integer",
+      "title": "Start Time"
+     },
+     "end_time": {
+      "type": "integer",
+      "title": "End Time"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/CostResult"
+      },
+      "type": "array",
+      "title": "Results"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "start_time",
+     "end_time",
+     "results",
+     "gateway_unresolved_requests"
+    ],
+    "title": "Bucket[CostResult]"
+   },
+   "Bucket_NetworkCostResult_": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "bucket",
+      "title": "Object"
+     },
+     "start_time": {
+      "type": "integer",
+      "title": "Start Time"
+     },
+     "end_time": {
+      "type": "integer",
+      "title": "End Time"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkCostResult"
+      },
+      "type": "array",
+      "title": "Results"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "start_time",
+     "end_time",
+     "results",
+     "gateway_unresolved_requests"
+    ],
+    "title": "Bucket[NetworkCostResult]"
+   },
+   "Bucket_UsageResult_": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "bucket",
+      "title": "Object"
+     },
+     "start_time": {
+      "type": "integer",
+      "title": "Start Time"
+     },
+     "end_time": {
+      "type": "integer",
+      "title": "End Time"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/UsageResult"
+      },
+      "type": "array",
+      "title": "Results"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "start_time",
+     "end_time",
+     "results",
+     "gateway_unresolved_requests"
+    ],
+    "title": "Bucket[UsageResult]"
+   },
+   "ChangeRecord": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     },
+     "actor": {
+      "type": "string",
+      "title": "Actor"
+     },
+     "staff": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Staff"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action"
+     },
+     "target": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target"
+     },
+     "detail": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "created",
+     "actor",
+     "staff",
+     "action",
+     "target",
+     "detail"
+    ],
+    "title": "ChangeRecord",
+    "description": "`actor` is a key's ID, or `cli`. `staff` is whom that key's owner said was using it."
+   },
+   "CostResult": {
+    "properties": {
+     "api_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Api Key Id"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "line_item": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line Item"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outcome"
+     },
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "amount",
+     "currency",
+     "gateway_unresolved_requests"
+    ],
+    "title": "CostResult",
+    "description": "`amount` is null if no charge in the group is known yet."
+   },
+   "Credit": {
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "title": "Amount"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason"
+     },
+     "operation_id": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Operation Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "amount",
+     "reason",
+     "operation_id"
+    ],
+    "title": "Credit"
+   },
+   "CreditRecord": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "user_id": {
+      "type": "string",
+      "title": "User Id"
+     },
+     "amount": {
+      "type": "string",
+      "title": "Amount"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "user_id",
+     "amount",
+     "currency",
+     "reason",
+     "created"
+    ],
+    "title": "CreditRecord",
+    "description": "Money added, or taken back if negative."
+   },
+   "Done": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "const": true,
+      "title": "Ok",
+      "default": true
+     }
+    },
+    "type": "object",
+    "title": "Done"
+   },
+   "Entry": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "request_id": {
+      "type": "string",
+      "title": "Request Id"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "charge",
+       "adjustment"
+      ],
+      "title": "Kind"
+     },
+     "amount": {
+      "type": "string",
+      "title": "Amount"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "request_id",
+     "kind",
+     "amount",
+     "currency",
+     "reason",
+     "created"
+    ],
+    "title": "Entry"
+   },
+   "IssuedKey": {
+    "properties": {
+     "key_id": {
+      "type": "string",
+      "title": "Key Id"
+     },
+     "secret": {
+      "type": "string",
+      "title": "Secret"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key_id",
+     "secret"
+    ],
+    "title": "IssuedKey",
+    "description": "The only time the secret is shown."
+   },
+   "KeyRecord": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "user_id": {
+      "type": "string",
+      "title": "User Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "scopes": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "inference",
+        "reports",
+        "admin",
+        "portal"
+       ]
+      },
+      "type": "array",
+      "title": "Scopes"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     },
+     "expires": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires"
+     },
+     "revoked": {
+      "type": "boolean",
+      "title": "Revoked"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "user_id",
+     "name",
+     "scopes",
+     "created",
+     "expires",
+     "revoked"
+    ],
+    "title": "KeyRecord"
+   },
+   "Listed_ChangeRecord_": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/ChangeRecord"
+      },
+      "type": "array",
+      "title": "Data"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "title": "Listed[ChangeRecord]"
+   },
+   "Listed_CreditRecord_": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/CreditRecord"
+      },
+      "type": "array",
+      "title": "Data"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "title": "Listed[CreditRecord]"
+   },
+   "Listed_KeyRecord_": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/KeyRecord"
+      },
+      "type": "array",
+      "title": "Data"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "title": "Listed[KeyRecord]"
+   },
+   "Listed_PriceRecord_": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/PriceRecord"
+      },
+      "type": "array",
+      "title": "Data"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "title": "Listed[PriceRecord]"
+   },
+   "Mistake": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     }
+    },
+    "type": "object",
+    "required": [
+     "type",
+     "message"
+    ],
+    "title": "Mistake"
+   },
+   "NetworkCostResult": {
+    "properties": {
+     "api_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Api Key Id"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "line_item": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line Item"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outcome"
+     },
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "currency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Currency"
+     },
+     "exact_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Exact Amount"
+     },
+     "known_margin": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Known Margin"
+     },
+     "margin_unresolved_requests": {
+      "type": "integer",
+      "title": "Margin Unresolved Requests"
+     },
+     "observations": {
+      "items": {
+       "$ref": "#/components/schemas/NetworkObservation"
+      },
+      "type": "array",
+      "title": "Observations"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "amount",
+     "currency",
+     "exact_amount",
+     "known_margin",
+     "margin_unresolved_requests",
+     "observations",
+     "gateway_unresolved_requests"
+    ],
+    "title": "NetworkCostResult",
+    "description": "`known_margin` covers only the requests whose charge and cost are known in one currency."
+   },
+   "NetworkObservation": {
+    "properties": {
+     "request_id": {
+      "type": "string",
+      "title": "Request Id"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status"
+     },
+     "basis": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Basis"
+     },
+     "observed_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Observed At"
+     },
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "attempts": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Attempts"
+     }
+    },
+    "type": "object",
+    "required": [
+     "request_id",
+     "status",
+     "basis",
+     "observed_at",
+     "amount",
+     "attempts"
+    ],
+    "title": "NetworkObservation"
+   },
+   "NewKey": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "default": "default"
+     },
+     "scopes": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "inference",
+        "reports",
+        "admin",
+        "portal"
+       ]
+      },
+      "type": "array",
+      "minItems": 1,
+      "title": "Scopes",
+      "default": [
+       "inference"
+      ]
+     },
+     "expires": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "NewKey"
+   },
+   "NewPrice": {
+    "properties": {
+     "version": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Version"
+     },
+     "currency": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{3}$",
+      "title": "Currency",
+      "default": "usd"
+     },
+     "input_per_million": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Per Million"
+     },
+     "cached_input_per_million": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cached Input Per Million"
+     },
+     "output_per_million": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Per Million"
+     },
+     "per_minute": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Minute"
+     },
+     "per_million_characters": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Million Characters"
+     },
+     "per_image": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Image"
+     },
+     "hold": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hold"
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Model"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "version",
+     "model"
+    ],
+    "title": "NewPrice"
+   },
+   "NewUser": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254,
+        "examples": [
+         "ann@example.com"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "billing": {
+      "type": "string",
+      "enum": [
+       "prepaid",
+       "unlimited"
+      ],
+      "title": "Billing",
+      "default": "prepaid"
+     },
+     "currency": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{3}$",
+      "title": "Currency",
+      "default": "usd"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewUser"
+   },
+   "Page_Bucket_CostResult__": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "page",
+      "title": "Object"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/Bucket_CostResult_"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     },
+     "next_page": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "data",
+     "has_more",
+     "next_page"
+    ],
+    "title": "Page[Bucket[CostResult]]"
+   },
+   "Page_Bucket_NetworkCostResult__": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "page",
+      "title": "Object"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/Bucket_NetworkCostResult_"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     },
+     "next_page": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "data",
+     "has_more",
+     "next_page"
+    ],
+    "title": "Page[Bucket[NetworkCostResult]]"
+   },
+   "Page_Bucket_UsageResult__": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "page",
+      "title": "Object"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/Bucket_UsageResult_"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     },
+     "next_page": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "data",
+     "has_more",
+     "next_page"
+    ],
+    "title": "Page[Bucket[UsageResult]]"
+   },
+   "Page_RequestRecord_": {
+    "properties": {
+     "object": {
+      "type": "string",
+      "const": "page",
+      "title": "Object"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/RequestRecord"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     },
+     "next_page": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "data",
+     "has_more",
+     "next_page"
+    ],
+    "title": "Page[RequestRecord]"
+   },
+   "PriceRecord": {
+    "properties": {
+     "version": {
+      "type": "string",
+      "title": "Version"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "unit": {
+      "type": "string",
+      "enum": [
+       "token",
+       "minute",
+       "character",
+       "image"
+      ],
+      "title": "Unit"
+     },
+     "active": {
+      "type": "boolean",
+      "title": "Active"
+     },
+     "input_rate": {
+      "type": "string",
+      "title": "Input Rate"
+     },
+     "cached_rate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cached Rate"
+     },
+     "output_rate": {
+      "type": "string",
+      "title": "Output Rate"
+     },
+     "per_minute": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Minute"
+     },
+     "per_million_characters": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Million Characters"
+     },
+     "per_image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Image"
+     },
+     "hold": {
+      "type": "string",
+      "title": "Hold"
+     }
+    },
+    "type": "object",
+    "required": [
+     "version",
+     "model",
+     "currency",
+     "unit",
+     "active",
+     "input_rate",
+     "cached_rate",
+     "output_rate",
+     "per_minute",
+     "per_million_characters",
+     "per_image",
+     "hold"
+    ],
+    "title": "PriceRecord",
+    "description": "One version of a model's price. Token rates are \"0\" when the unit is another."
+   },
+   "PriceSet": {
+    "properties": {
+     "version": {
+      "type": "string",
+      "title": "Version"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "unit": {
+      "type": "string",
+      "enum": [
+       "token",
+       "minute",
+       "character",
+       "image"
+      ],
+      "title": "Unit"
+     },
+     "active": {
+      "type": "boolean",
+      "const": true,
+      "title": "Active",
+      "default": true
+     },
+     "input_per_million": {
+      "type": "string",
+      "title": "Input Per Million"
+     },
+     "cached_input_per_million": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cached Input Per Million"
+     },
+     "output_per_million": {
+      "type": "string",
+      "title": "Output Per Million"
+     },
+     "per_minute": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Minute"
+     },
+     "per_million_characters": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Million Characters"
+     },
+     "per_image": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Image"
+     },
+     "hold": {
+      "type": "string",
+      "title": "Hold"
+     }
+    },
+    "type": "object",
+    "required": [
+     "version",
+     "model",
+     "currency",
+     "unit",
+     "input_per_million",
+     "cached_input_per_million",
+     "output_per_million",
+     "per_minute",
+     "per_million_characters",
+     "per_image",
+     "hold"
+    ],
+    "title": "PriceSet",
+    "description": "The price now for sale, under the names it was sent with."
+   },
+   "Refused": {
+    "properties": {
+     "error": {
+      "$ref": "#/components/schemas/Mistake"
+     }
+    },
+    "type": "object",
+    "required": [
+     "error"
+    ],
+    "title": "Refused",
+    "description": "Any answer that isn't a success. The message never repeats a value that was sent."
+   },
+   "RequestRecord": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "key_id": {
+      "type": "string",
+      "title": "Key Id"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "protocol": {
+      "type": "string",
+      "title": "Protocol"
+     },
+     "created": {
+      "type": "number",
+      "title": "Created"
+     },
+     "outcome": {
+      "type": "string",
+      "enum": [
+       "running",
+       "succeeded",
+       "failed",
+       "disconnected",
+       "interrupted"
+      ],
+      "title": "Outcome"
+     },
+     "billing_status": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "charged",
+       "not_billable"
+      ],
+      "title": "Billing Status"
+     },
+     "input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Tokens"
+     },
+     "cached_input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cached Input Tokens"
+     },
+     "output_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Tokens"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds"
+     },
+     "characters": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Characters"
+     },
+     "images": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Images"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "retail_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retail Amount"
+     },
+     "user_id": {
+      "type": "string",
+      "title": "User Id"
+     },
+     "backend": {
+      "type": "string",
+      "title": "Backend"
+     },
+     "updated": {
+      "type": "number",
+      "title": "Updated"
+     },
+     "price_version": {
+      "type": "string",
+      "title": "Price Version"
+     },
+     "prepaid": {
+      "type": "integer",
+      "title": "Prepaid",
+      "description": "1 if the user's balance pays, or 0"
+     },
+     "hold": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hold"
+     },
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/Entry"
+      },
+      "type": "array",
+      "title": "Entries"
+     },
+     "job_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job Id"
+     },
+     "wholesale_status": {
+      "type": "string",
+      "title": "Wholesale Status"
+     },
+     "wholesale_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wholesale Amount"
+     },
+     "wholesale_currency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wholesale Currency"
+     },
+     "wholesale_basis": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wholesale Basis"
+     },
+     "wholesale_usage": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Wholesale Usage"
+     },
+     "wholesale_usage_source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wholesale Usage Source"
+     },
+     "attempts": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Attempts",
+      "description": "Builder Core's own records"
+     },
+     "reconciled": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reconciled"
+     },
+     "next_reconcile": {
+      "type": "number",
+      "title": "Next Reconcile"
+     },
+     "reconcile_failures": {
+      "type": "integer",
+      "title": "Reconcile Failures"
+     },
+     "report_pending": {
+      "type": "integer",
+      "title": "Report Pending",
+      "description": "1 while the engine lacks the usage, or 0"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "key_id",
+     "model",
+     "protocol",
+     "created",
+     "outcome",
+     "billing_status",
+     "input_tokens",
+     "cached_input_tokens",
+     "output_tokens",
+     "seconds",
+     "characters",
+     "images",
+     "currency",
+     "retail_amount",
+     "user_id",
+     "backend",
+     "updated",
+     "price_version",
+     "prepaid",
+     "hold",
+     "entries",
+     "job_id",
+     "wholesale_status",
+     "wholesale_amount",
+     "wholesale_currency",
+     "wholesale_basis",
+     "wholesale_usage",
+     "wholesale_usage_source",
+     "attempts",
+     "reconciled",
+     "next_reconcile",
+     "reconcile_failures",
+     "report_pending"
+    ],
+    "title": "RequestRecord",
+    "description": "`wholesale` is what the network charged the gateway."
+   },
+   "UsageResult": {
+    "properties": {
+     "api_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Api Key Id"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workspace Id"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "line_item": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line Item"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "disconnected",
+         "interrupted"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outcome"
+     },
+     "object": {
+      "type": "string",
+      "const": "organization.usage.completions.result",
+      "title": "Object"
+     },
+     "num_model_requests": {
+      "type": "integer",
+      "title": "Num Model Requests"
+     },
+     "input_tokens": {
+      "type": "integer",
+      "title": "Input Tokens"
+     },
+     "input_cached_tokens": {
+      "type": "integer",
+      "title": "Input Cached Tokens"
+     },
+     "output_tokens": {
+      "type": "integer",
+      "title": "Output Tokens"
+     },
+     "session_seconds": {
+      "type": "integer",
+      "title": "Session Seconds"
+     },
+     "audio_seconds": {
+      "type": "integer",
+      "title": "Audio Seconds"
+     },
+     "characters": {
+      "type": "integer",
+      "title": "Characters"
+     },
+     "images": {
+      "type": "integer",
+      "title": "Images"
+     },
+     "gateway_unresolved_requests": {
+      "type": "integer",
+      "title": "Gateway Unresolved Requests"
+     }
+    },
+    "type": "object",
+    "required": [
+     "object",
+     "num_model_requests",
+     "input_tokens",
+     "input_cached_tokens",
+     "output_tokens",
+     "session_seconds",
+     "audio_seconds",
+     "characters",
+     "images",
+     "gateway_unresolved_requests"
+    ],
+    "title": "UsageResult"
+   },
+   "User": {
+    "properties": {
+     "billing": {
+      "type": "string",
+      "enum": [
+       "prepaid",
+       "unlimited"
+      ],
+      "title": "Billing"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "balance": {
+      "type": "string",
+      "title": "Balance"
+     },
+     "held": {
+      "type": "string",
+      "title": "Held"
+     },
+     "available": {
+      "type": "string",
+      "title": "Available"
+     },
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "disabled": {
+      "type": "boolean",
+      "title": "Disabled"
+     }
+    },
+    "type": "object",
+    "required": [
+     "billing",
+     "currency",
+     "balance",
+     "held",
+     "available",
+     "id",
+     "name",
+     "email",
+     "disabled"
+    ],
+    "title": "User"
+   },
+   "UserChange": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254,
+        "examples": [
+         "ann@example.com"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "disabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disabled"
+     },
+     "billing": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "prepaid",
+         "unlimited"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Billing"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "UserChange",
+    "description": "What is given changes. A null `email` removes the address."
+   },
+   "UserPage": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/User"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data",
+     "has_more"
+    ],
+    "title": "UserPage"
+   }
+  }
+ }
+}

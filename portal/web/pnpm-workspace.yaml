@@ -1,0 +1,8 @@
+# A hijacked release is usually found within days.
+minimumReleaseAge: 4320
+# Nothing here needs to run a script when it is installed.
+strictDepBuilds: true
+allowBuilds:
+  esbuild: false
+savePrefix: ""
+engineStrict: true

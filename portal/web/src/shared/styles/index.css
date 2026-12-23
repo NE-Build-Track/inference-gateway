@@ -1,0 +1,268 @@
+@layer reset, tokens, base, layout, components;
+
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  * {
+    margin: 0;
+  }
+  img,
+  svg {
+    display: block;
+    max-inline-size: 100%;
+  }
+  input,
+  button,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+}
+
+/* The brand's own colours come from ../brand/brand.json. Everything else is made from them. */
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+    --surface: light-dark(white, var(--brand-dark));
+    --raised: light-dark(
+      oklch(from var(--brand-colour) 97.5% 0.008 h),
+      oklch(from var(--brand-dark) calc(l + 0.05) c h)
+    );
+    --text: light-dark(var(--brand-ink), oklch(from var(--brand-logoOnDark) 95% 0.012 h));
+    --muted: color-mix(in oklch, var(--text) 72%, var(--surface));
+    --line: color-mix(in oklch, var(--text) 16%, var(--surface));
+    --edge: color-mix(in oklch, var(--text) 55%, var(--surface));
+    --link: light-dark(var(--brand-colour), var(--brand-logoOnDark));
+    --button: var(--brand-colour);
+    --button-hover: oklch(from var(--brand-colour) calc(l - 0.07) c h);
+    --bad: light-dark(oklch(48% 0.19 27), oklch(80% 0.12 27));
+    --space: clamp(1rem, 0.5rem + 1.5vw, 1.5rem);
+    --step-1: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+    --radius: 10px;
+  }
+}
+
+@layer base {
+  body {
+    min-block-size: 100dvh;
+    background: var(--surface);
+    color: var(--text);
+    font-family: "Archivo Variable", system-ui, sans-serif;
+    font-stretch: 105%;
+    line-height: 1.5;
+  }
+  h1 {
+    font-size: var(--step-1);
+    font-stretch: 115%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  p {
+    max-inline-size: 60ch;
+    text-wrap: pretty;
+  }
+  a {
+    color: var(--link);
+    text-underline-offset: 0.2em;
+  }
+  strong {
+    overflow-wrap: anywhere;
+  }
+  :focus-visible {
+    outline: 3px solid var(--link);
+    outline-offset: 2px;
+  }
+}
+
+@layer layout {
+  .sign-in {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-block-size: 100dvh;
+    padding: var(--space);
+    gap: calc(var(--space) * 2);
+
+    & main {
+      align-self: start;
+      display: grid;
+      gap: var(--space);
+      inline-size: min(100%, 26rem);
+      justify-self: center;
+      margin-block-start: 12dvh;
+    }
+  }
+
+  .shell {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-block-size: 100dvh;
+
+    & > header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem calc(var(--space) * 1.5);
+      padding: 0.75rem var(--space);
+      border-block-end: 1px solid var(--line);
+    }
+    & > main {
+      display: grid;
+      align-content: start;
+      gap: var(--space);
+      inline-size: min(100% - 2 * var(--space), 72rem);
+      margin-inline: auto;
+      padding-block: calc(var(--space) * 1.5);
+
+      &:focus {
+        outline: none;
+      }
+    }
+    & nav ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem var(--space);
+    }
+  }
+
+  .person {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space);
+    margin-inline-start: auto;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+}
+
+@layer components {
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.25rem;
+    font-stretch: 115%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .skip {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-start: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--surface);
+
+    &:not(:focus) {
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: clip;
+      white-space: nowrap;
+    }
+  }
+
+  nav a {
+    display: block;
+    padding-block: 0.5rem;
+    color: var(--text);
+    text-decoration: none;
+    border-block-end: 3px solid transparent;
+
+    &[aria-current="page"] {
+      border-color: var(--link);
+      font-weight: 600;
+    }
+    &:hover {
+      border-color: var(--edge);
+    }
+  }
+
+  form {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  label {
+    font-weight: 600;
+  }
+
+  input {
+    inline-size: 100%;
+    padding: 0.7rem 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+
+    &:user-invalid {
+      border-color: var(--bad);
+    }
+    &.code {
+      font-size: 1.5rem;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.3em;
+    }
+  }
+
+  button {
+    padding: 0.7rem 1.2rem;
+    background: var(--button);
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: white;
+    cursor: pointer;
+    font-weight: 600;
+    touch-action: manipulation;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: background 150ms ease-out;
+    }
+
+    &:hover {
+      background: var(--button-hover);
+    }
+    &:disabled {
+      cursor: progress;
+      opacity: 0.6;
+    }
+    &.quiet {
+      justify-self: start;
+      padding-inline: 0;
+      background: none;
+      color: var(--link);
+      text-align: start;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+      }
+    }
+  }
+
+  .problem {
+    color: var(--bad);
+    font-weight: 600;
+  }
+
+  .notice {
+    display: grid;
+    justify-items: start;
+    gap: var(--space);
+    margin: var(--space);
+  }
+
+  .loading {
+    padding: var(--space);
+    color: var(--muted);
+  }
+}

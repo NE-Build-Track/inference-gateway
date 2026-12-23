@@ -1,7 +1,7 @@
 # The portal: web pages for staff and customers
 
 Status: in progress. The gateway changes are built and in review. The owner agreed to the main choices on 23 December 2026, listed [below](#agreed-with-the-owner), and to start that day.
-The portal server signs people in; there are no pages yet.
+People can sign in to both sites; the pages behind the sign-in are still empty.
 
 Staff manage users, keys, balances and prices with `curl` or the `gateway` command, and customers can see nothing for themselves. The portal
 gives both of them web pages. Paying by card comes later, in [its own plan](card-payments.md).
@@ -120,7 +120,7 @@ Each feature has the same files, and each file has one job:
 - **Install scripts are blocked** unless we approve the package.
 - **Dependabot** opens grouped updates each week, and security fixes at once, for the web packages, the gateway's Python packages, the Docker base images and the
   CI actions. Each SDK gets its own pull request.
-- CI fails on a known vulnerability of high or critical severity.
+- CI fails on a known vulnerability of high or critical severity in the web packages. Dependabot reports those in the Python packages.
 - Before adding a package: does the browser already do it, is it maintained, and does it accept our versions?
 
 

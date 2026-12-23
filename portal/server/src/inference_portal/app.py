@@ -315,7 +315,7 @@ def create_app(settings: Settings) -> FastAPI:
         else {}
     )
 
-    @app.api_route("/{path:path}", methods=["GET", "HEAD"])
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def page(path: str) -> Response:
         name = "/" + path.rstrip("/")
         if name == "/api" or name.startswith("/api/"):

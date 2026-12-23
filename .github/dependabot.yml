@@ -25,6 +25,14 @@ updates:
       portal:
         patterns: ["*"]
         update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /portal/web
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    groups:
+      web:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: docker
     directories: [/deploy/livepeer/gateway, /deploy/railway/gateway]
     schedule: { interval: weekly }
