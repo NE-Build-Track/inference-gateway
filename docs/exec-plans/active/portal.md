@@ -12,6 +12,8 @@ gives both of them web pages. Paying by card comes later, in [its own plan](card
 - Only people on a list may sign in as staff.
 - Customers join by invitation only.
 - Customer pages don't wait for card payments. Until those exist, staff add credit.
+- The web apps use React, TypeScript and pnpm. Views hold no data loading or transformation. Tests cover at least 95%.
+- Dependencies start current and stay current. Three of the owner's web skills guide the work.
 
 ## Where it runs
 
@@ -29,7 +31,7 @@ Both portals ──https──> Resend, or the address in RESEND_API_URL
 - Both containers join the gateway's Compose network, behind a profile that is off by default. The gateway's admin port stays private.
 - `portal-staff` listens on the host's loopback address. `portal-customer` does too, and your proxy gives it HTTPS and a public name.
 - If the portal or Resend stops, customers' API requests keep working, and the `gateway` command still does everything.
-- The code lives in this repository, with its own package and image. Pages are made on the server, in Python, with little JavaScript.
+- The code lives in this repository, with its own packages and image.
 
 | | `portal-staff` | `portal-customer` |
 | --- | --- | --- |
@@ -39,6 +41,83 @@ Both portals ──https──> Resend, or the address in RESEND_API_URL
 | Its own data | Sessions and codes | Sessions and codes |
 
 The two share nothing but the image. Users and balances stay in the gateway, so the pages can't disagree with it.
+
+## Technology
+
+| Part | Choice |
+| --- | --- |
+| Browser app | **React** 19 and **TypeScript** 7 in strict mode, built with Vite 8 |
+| Packages | **pnpm** 12 only, on Node 26, the current LTS. Node is used to build and test, and isn't in the running image |
+| Pages and links | React Router |
+| Loading and changing data | TanStack Query, over a client that Orval generates from the API's own description |
+| Styling | Plain modern CSS: cascade layers, design tokens, light and dark themes. No Tailwind and no component library |
+| Dialogs, menus, tooltips | The browser's own `<dialog>` and `popover` |
+| Checks | Biome for lint and format, `tsc` for types |
+| Tests | Vitest, in a real browser; Playwright with axe for whole journeys |
+| Portal server | FastAPI, as the gateway uses. It serves the built app, signs people in, and calls the gateway |
+
+The staff app and the customer app are two builds that share components. Each container serves only its own, so the public one has no staff code.
+
+**These were tried together** on 23 December 2026 in a throwaway app: generated client, types, build, lint, browser tests and audit all passed. The trial changed three choices:
+
+- **ESLint is out.** Its TypeScript plugin doesn't accept TypeScript 7 yet, and Biome covers what we need.
+- **`@hey-api/openapi-ts` is out.** It crashes on TypeScript 7, and brought in seven known vulnerabilities. Orval works and brings none.
+- **React's types don't know `commandfor` yet**, the HTML attribute that opens a dialog. A few lines in the project add it.
+
+Browser code never gets the gateway's keys. The portal server adds them:
+
+- **Staff:** it passes a fixed list of calls to the admin API, and adds the staff member's address.
+- **Customers:** it has its own small API, such as "my balance". The customer comes from the session, never from the request.
+
+## How the React code is arranged
+
+Each feature has the same files, and each file has one job:
+
+| File | Job | May not |
+| --- | --- | --- |
+| `UserTable.view.tsx` | **View.** Takes props, returns markup | Fetch, transform, or import the client, the queries or the model |
+| `UsersPage.tsx` | **Container.** Calls hooks; shows loading, error or the view | Contain layout, or change data into another shape |
+| `users.queries.ts` | **Data.** What to load or change, how it is cached, and what to refresh after a change | Return markup |
+| `users.model.ts` | **Transformations.** Plain functions from API data to what a view shows | Use React or the network |
+| `users.types.ts` | The types a view's props use | Contain logic |
+| `src/api/` | The generated client, and the only call to `fetch` | Be edited by hand, except for that call |
+
+- **Lint enforces the view rule.** In the trial, a view that imported a query, imported the client or called `fetch` failed the check.
+- Views keep only the state of the screen itself, such as which tab is open. No component loads data in `useEffect`.
+- **Money stays a string from the ledger to the screen.** JavaScript numbers would lose digits.
+
+## Tests
+
+- **At least 95% of lines, branches, functions and statements**, or the build fails. It covers the React code and the portal server, each on its own. Only generated
+  code and the one-line starting files are left out.
+- Component tests run in a real browser, because the simulated ones don't fully support dialogs and popovers.
+- Coverage shows which code ran, not that it is right. So the sign-in, money and "one customer can't see another" rules in
+  [Acceptance](#acceptance) each get their own test.
+- Every page is checked with axe for accessibility, in both themes.
+
+## Dependencies
+
+- **Start on the newest stable version of everything**, with exact versions in the lockfile. CI refuses an install that differs from it.
+- **New releases wait.** pnpm skips versions less than a day old by default, because a hijacked release is usually found quickly. We set three days.
+  Security fixes may skip the wait.
+- **Install scripts are blocked** unless we approve the package.
+- **Dependabot** opens grouped updates each week, and security fixes at once, for the web packages, the gateway's Python packages, the Docker base images and the
+  CI actions. The repository has nothing that does this today.
+- CI fails on a known vulnerability of high or critical severity.
+- Before adding a package: does the browser already do it, is it maintained, and does it accept our versions?
+
+On 23 December the gateway had 22 Python packages with newer versions, and no known vulnerabilities.
+
+## The owner's web skills
+
+Three skills guide the web work. They are copied into `.claude/skills/`, with their source commit and CC BY 4.0 licence noted, so that every contributor gets the same
+version. `AGENTS.md` will say when to use each.
+
+| Skill | Where it applies |
+| --- | --- |
+| [modern-css](https://github.com/mikezupper/modern-css-skill) | All styling. It is why there is no Tailwind or component library |
+| [semantic-html](https://github.com/mikezupper/semantic-html-skill) | Which elements views use, forms, tables, landmarks and accessibility. Its ban on CSS, classes and scripts is for static pages, so it doesn't apply |
+| [google-seo](https://github.com/mikezupper/google-seo-skill) | Only pages that anyone can open. Everything behind sign-in is marked `noindex` |
 
 ## Signing in by email
 
@@ -100,17 +179,19 @@ Customers never see network costs, margins or other customers. To add credit the
 | The public container would need an `admin` key | A `portal` permission: look up one user by exact email; read that user's balance, credits and usage; manage keys that can't be `admin`. No list of users, credit, prices, corrections or network costs |
 | The change log names the key, and staff would share one | A header with the staff member's address, saved with each change |
 | `/admin/users` returns everyone, without balances | Search, pages and balances |
+| The API describes what it accepts, but not one of its 25 answers | Describe them all, so that the browser client and its types can be generated |
 
 A stolen `portal` key could still read or replace the keys of a customer whose email or user ID the thief knows. So the gateway's
 admin port stays private, and only `portal-customer` holds that key.
 
 ## Work, as stacked PRs
 
-1. The four gateway changes, with a database migration.
-2. The portal's base: the image, email sign-in, sessions, and tests with a fake Resend.
-3. Staff pages.
-4. Customer pages and invitations.
-5. Compose services, documentation, and a trial with your Resend key.
+1. Dependabot, and the gateway's Python packages brought up to date.
+2. The gateway changes above, with a database migration.
+3. The portal's base: the server, both React apps, the skills, CI with the coverage gate, and email sign-in with a fake Resend.
+4. Staff pages.
+5. Customer pages and invitations.
+6. Compose services, documentation, and a trial with your Resend key.
 
 ## Acceptance
 
@@ -123,8 +204,16 @@ admin port stays private, and only `portal-customer` holds that key.
 - Every staff change is in the change log with that person's address.
 - The gateway keeps serving while the portal or Resend is down.
 - The tests use a real gateway with the fake backend, and send no email.
+- Lint fails on a view that loads or transforms data, and the build fails below 95% coverage.
+- Every page works with the keyboard alone, in both themes, and on a phone.
 
 ## Still open
 
-- The public name of the customer site, and the sender's address. Both are settings, so building can start without them.
-- Whether to add GitHub or Google sign-in later.
+| Question | Recommendation |
+| --- | --- |
+| Should anyone be able to see a page without signing in, such as the models and their prices? | Yes, one page. Search engines need something to find, and it would be made into plain HTML at build time or by the server. Without it, the SEO skill has almost nothing to do |
+| Which browsers? | The last two versions of Chrome, Edge, Firefox and Safari |
+| A name, logo and main colour? | Needed before the customer pages; the staff pages can start plain |
+| Languages? | English only, with dates and money formatted for the reader |
+| The customer site's address, and the email sender? | Needed for the last step only |
+| GitHub or Google sign-in? | Later |
