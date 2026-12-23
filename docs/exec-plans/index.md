@@ -44,3 +44,5 @@ Use a short task note for small edits.
 - [Builder Core `releases/m4` repin and failure recovery](active/engine-recovery-repin.md): one allotted engine actor and answers read from `recovery`; run live, migrating the deployed gateway is pending.
 - [Realtime sessions](completed/realtime.md): OpenAI Realtime over WebSocket, per-minute prices and a catalog file; phase 1 built and run live, later phases described.
 - [Public and admin APIs](active/public-and-admin-apis.md): a private admin port, prepaid balances and new SDK endpoints; releases A and B1 done, B2 and C to come.
+- [The portal](active/portal.md): planned web pages for staff and customers, with sign-in by email.
+- [Card payments](active/card-payments.md): release C, deferred; questions for the owner.
