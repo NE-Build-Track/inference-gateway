@@ -240,7 +240,7 @@ IMAGE_TAG=my-build scripts/build-images.sh   # inference-gateway:my-build
 ```
 
 The script builds locally and never publishes. To run a published release instead, see the
-[deployment guide](deploy/livepeer/README.md). `main` is version 0.4.0 and needs other settings than
+[deployment guide](deploy/livepeer/README.md). `main` is version 0.5.0 and needs other settings than
 v0.3.0, so don't tag a build of it `v0.3.0` or run the published v0.3.0 images with its files; see
 [upgrading](docs/OPERATIONS.md#upgrading-from-v030-to-v040).
 

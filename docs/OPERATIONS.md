@@ -93,11 +93,23 @@ command checks it again, so run it for each affected request after an outage. Se
 See [accounting](design-docs/accounting.md) for exact monetary semantics and the CLI runbook.
 
 v0.3.0 reads only the live runner standard's metadata (runner contract v1) and routes by capability.
-v0.4.0 doesn't; see below. v0.3.0's own settings are in its tag's documentation.
+Later versions don't; see below. v0.3.0's own settings are in its tag's documentation.
+
+## Upgrading from v0.4.0 to v0.5.0
+
+No setting changes. **Back up the accounting database first**: v0.5.0 upgrades it from schema 8 to 9 at its first
+start and keeps the data, but v0.4.0 then refuses it.
+
+- **Anthropic's SDK, version 2 and later, works.** v0.4.0 answers it with 401. See
+  [Anthropic versions](product-specs/compatibility.md#anthropic-versions).
+- **New endpoints:** [images](product-specs/images.md), and [embeddings, decisions, moderation, completions, compaction
+  and token counting](product-specs/text-endpoints.md). They are tested on mock runners only. Each model needs a route
+  and a price before customers can use it; images are priced by the picture.
+- **The image** is built on Debian 13, still with Python 3.12.
 
 ## Upgrading from v0.3.0 to v0.4.0
 
-The package is `0.4.0`, on Builder Core `v0.4.3`. Its image is on Docker Hub, as
+The package was `0.4.0`, on Builder Core `v0.4.3`. Its image is on Docker Hub, as
 `tztcloud/inference-gateway:v0.4.0` ([how to use it](../deploy/livepeer/README.md)). Don't mix it
 with v0.3.0: the published v0.3.0 images need the shared-allocation settings that these files no longer
 have, and their discovery runs from the gateway image. Use v0.3.0 images only with the files at that tag.
