@@ -1,7 +1,7 @@
 # Livepeer deployment
 
 This directory contains two independent Docker Compose projects. Neither requires another
-application checkout. Build contexts use this repository or pinned upstream commits.
+application checkout. The gateway is built from this repository; every other image is pulled.
 
 | Project | Components | Persistent state |
 | --- | --- | --- |
@@ -18,20 +18,20 @@ chmod 600 deploy/livepeer/gateway/.env
 scripts/build-images.sh
 ```
 
-Set `IMAGE_TAG` to name a build, for example `IMAGE_TAG=my-build scripts/build-images.sh`. Don't use
-`v0.3.0`: these files are 0.4.0's, and v0.3.0's published images need settings they no longer
-have ([upgrading](../../docs/OPERATIONS.md#upgrading-from-v030-to-v040)). The script
-builds locally and never publishes. Node, discovery and Clearinghouse images come from the commits
-pinned in Compose, so a new tag on them does not imply a source change. Rebuilding them installs current
-`apt` packages and produces different bytes, so when only the gateway changed, build it alone and
-retag the images already tested with `docker tag`.
+The script builds only the gateway, locally, and never publishes. Set `IMAGE_TAG` to name a build, for example
+`IMAGE_TAG=my-build scripts/build-images.sh`. Don't use `v0.3.0`: these files are 0.4.0's, and v0.3.0's published images need
+settings they no longer have ([upgrading](../../docs/OPERATIONS.md#upgrading-from-v030-to-v040)).
 
-To use published images instead of building, check out the files at that release's tag, then set `IMAGE_REGISTRY=tztcloud` (on Docker Hub) and `IMAGE_TAG=v0.4.0` in `.env`,
-then `docker compose -f deploy/livepeer/gateway/compose.yaml pull` and start services with
-`up --no-build`. Image names match the registry repositories: `inference-gateway`,
-`inference-node` (signer and orchestrator, livepeer/node `7fafb26`),
-`inference-discovery` (`7fafb26`'s `livepeer-discovery`), `inference-onchain-discovery` (`75a71b5`) and
-`inference-clearinghouse` (Batteries `3ce0471`). A single release tag covers all five; `--build` would overwrite that tag with a local build.
+To use the published gateway instead of building it, check out the files at that release's tag, set `IMAGE_REGISTRY=tztcloud` (on
+Docker Hub) and `IMAGE_TAG=v0.4.0` in `.env`, and start services with `up --no-build`.
+
+Compose pulls everything else, pinned by digest:
+
+| Services | Image | Source |
+| --- | --- | --- |
+| Signer, discovery, and the orchestrator project | `livepeer/node:v1.0.13` | livepeer/node `7fafb26` |
+| Clearinghouse | `livepeer/clearinghouse`, tagged by commit | livepeer/clearinghouse-batteries `3ce0471` |
+| On-chain discovery, optional | `tztcloud/livepeer-onchain-discovery`, tagged by commit | NE-Build-Track/livepeer-onchain-discovery `75a71b5` |
 
 Edit `.env` with your routing and payment settings. `GATEWAY_ACCOUNTING_DB=/data/gateway.db`
 enables registry authentication. Leave `GATEWAY_API_KEY` unset in this mode. The gateway runs

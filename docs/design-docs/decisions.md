@@ -326,3 +326,10 @@ Decided 23 December 2026. The network's speech runner reports no usage, so the g
 as OpenAI does for `tts-1`. Hold the exact charge, because it is known before the request starts. Charge the whole text once audio
 arrives, even if the client then leaves: the runner has all of it, and doesn't say how much it has spoken. Charge nothing for
 audio that breaks off. Refuse `stream_format: "sse"`, which the runner ignores. Revisit when a runner supports it.
+
+## Other projects' images come from their publishers
+
+Agreed with the owner on 23 December 2026. Compose used to build livepeer/node and Clearinghouse from pinned commits, and the release
+plan published those builds under our names. Both projects publish images of the same commits, for more platforms, so Compose pulls theirs, pinned by
+digest. This project publishes only the gateway and `livepeer-onchain-discovery`, which nobody else publishes. If a needed commit has no
+upstream image, build it for a test, but don't release on it.

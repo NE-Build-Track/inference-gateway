@@ -97,8 +97,8 @@ v0.4.0 doesn't; see below. v0.3.0's own settings are in its tag's documentation.
 
 ## Upgrading from v0.3.0 to v0.4.0
 
-The package is `0.4.0`, on Builder Core `v0.4.3`. Its images are on Docker Hub, as
-`tztcloud/inference-gateway:v0.4.0` and four others ([how to use them](../deploy/livepeer/README.md)). Don't mix it
+The package is `0.4.0`, on Builder Core `v0.4.3`. Its image is on Docker Hub, as
+`tztcloud/inference-gateway:v0.4.0` ([how to use it](../deploy/livepeer/README.md)). Don't mix it
 with v0.3.0: the published v0.3.0 images need the shared-allocation settings that these files no longer
 have, and their discovery runs from the gateway image. Use v0.3.0 images only with the files at that tag.
 
@@ -150,7 +150,7 @@ Before upgrading:
 - **Approved orchestrators.** `.env.example` no longer sets `GATEWAY_APPROVED_ORCHESTRATORS`, so every orchestrator in your
   `Nodes` may serve. Keep your own value to stay as you are. Compose can also find orchestrators
   [on chain](../deploy/livepeer/README.md#orchestrators-registered-on-chain).
-- **Payment stack.** Compose builds Batteries `3ce0471` and the signer and discovery from livepeer/node
+- **Payment stack.** Compose pulls upstream images of Batteries `3ce0471`, and for the signer and discovery of livepeer/node
   `7fafb26` (v1.0.13), Builder Core `v0.4.3`'s dev-stack pins, and the local orchestrator the same node; they were
   `d47d1ff`, `a4b68ed` and `f45d83f`.
   Both refuse to listen on all interfaces without the `unsafe@` prefix: `config/clearinghouse.toml` and
@@ -344,7 +344,7 @@ legacy aliases and different `upstream_model` values are no longer accepted.
 Build a candidate without replacing a published image:
 
 ```sh
-IMAGE_TAG=models-responses scripts/build-images.sh gateway
+IMAGE_TAG=models-responses scripts/build-images.sh
 ```
 
 Set the same `IMAGE_TAG` in a separate Compose project, which gets its own volumes (`docker compose -p NAME …`), with
