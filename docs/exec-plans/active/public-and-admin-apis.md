@@ -152,9 +152,10 @@ a review of the 8 MiB body limit. Decisions accept only inline images, as System
 ## Release C: card payments
 
 The payment provider should notify the server behind the customer's payment page, not the gateway. That server
-checks the notification and calls `POST /admin/users/{id}/credits` with the provider's event ID as the operation
+checks the notification and calls `POST /admin/users/{id}/credits` with the ID of the payment session as the operation
 ID, so a repeated notification adds money once. The gateway then holds no payment-provider secrets, and its public
-port stays SDK-only. Customers need a page to pay on, which is a separate project.
+port stays SDK-only. Customers need a page to pay on.
+The [card payments plan](card-payments.md) has the details and waits for the owner's answers, as does the plan for the [admin page](admin-ui.md).
 
 ## Acceptance for release A
 
