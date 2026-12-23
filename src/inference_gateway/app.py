@@ -30,6 +30,7 @@ from inference_gateway.adapters.model_catalog import (
     UNKNOWN_DATE,
     Listing,
     caller_family,
+    entry,
     render,
 )
 from inference_gateway.adapters.native_http import NativeHTTPResponse
@@ -146,6 +147,7 @@ def failure(
         401: "authentication_error",
         402: "billing_error",
         403: "permission_error",
+        404: "not_found_error" if protocol == "anthropic" else "invalid_request_error",
         409: "invalid_request_error",
         413: "invalid_request_error",
         # OpenAI's quota error; Anthropic has no quota type at 429. x-should-retry stops either SDK.
@@ -596,14 +598,14 @@ def create_app(
             headers={**headers, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
-    @app.get("/v1/models")
-    async def models(request: Request) -> JSONResponse:
+    def show_models(request: Request, model: str | None = None) -> JSONResponse:
+        """The models the caller's SDK can use, or one of them."""
         request_id = "req_" + uuid4().hex
         family = caller_family(request.headers)
         protocol: Protocol = "anthropic" if family == "anthropic" else "openai"
 
-        def refuse(message: str, status: int) -> JSONResponse:
-            refused = failure(protocol, message, status, request_id)
+        def refuse(message: str, status: int, code: str | None = None) -> JSONResponse:
+            refused = failure(protocol, message, status, request_id, code)
             refused.headers["Vary"] = LIST_VARY
             return refused
 
@@ -618,7 +620,8 @@ def create_app(
             return refuse("Invalid API key", 401)
         if principal and not principal.permits("inference"):
             return refuse("Insufficient inference permission", 403)
-        if family == "anthropic" and UNSUPPORTED_LIST_QUERY & request.query_params.keys():
+        paged = family == "anthropic" and model is None
+        if paged and UNSUPPORTED_LIST_QUERY & request.query_params.keys():
             return refuse("Model list pagination is not supported", 400)
         endpoints = FAMILY_ENDPOINTS[family]
         names: set[str] = set()
@@ -642,14 +645,23 @@ def create_app(
             recordings &= by_minute
             speech &= {p["model"] for p in active if p["unit"] == "character"}
         names |= sessions | speech | recordings
+        if model is not None and model not in names:
+            return refuse("No such model is available to this SDK now", 404, "model_not_found")
+        owned_by = "livepeer" if config.backend == "livepeer" else "gateway"
         return JSONResponse(
-            render(
-                family,
-                (model_listing(name, routes) for name in sorted(names)),
-                "livepeer" if config.backend == "livepeer" else "gateway",
-            ),
+            render(family, (model_listing(name, routes) for name in sorted(names)), owned_by)
+            if model is None
+            else entry(family, model_listing(model, routes), owned_by),
             headers={"x-request-id": request_id, "Vary": LIST_VARY},
         )
+
+    @app.get("/v1/models")
+    async def models(request: Request) -> JSONResponse:
+        return show_models(request)
+
+    @app.get("/v1/models/{model:path}")  # A name may contain a slash, which SDKs send as %2F.
+    async def one_model(request: Request, model: str) -> JSONResponse:
+        return show_models(request, model or None)
 
     @app.post("/v1/responses", response_model=None)
     async def responses(request: Request) -> Response:

@@ -14,7 +14,7 @@ It does not mean every provider feature or every agent application is supported.
 | --- | --- | --- |
 | OpenAI Chat Completions | `POST /v1/chat/completions` | Bearer key when local authentication is enabled |
 | Anthropic Messages | `POST /v1/messages` | Requires `anthropic-version: 2023-06-01`; uses `x-api-key` when enabled |
-| Model list | `GET /v1/models` | Format and contents follow the calling SDK; see [model lists](models-and-responses.md#model-lists) |
+| Model list and lookup | `GET /v1/models`, `GET /v1/models/{model}` | Format and contents follow the calling SDK; see [model lists](models-and-responses.md#model-lists) |
 | OpenAI Responses | `POST /v1/responses` | Stateless text/image/function subset; Bearer authentication |
 | System One | `POST /v1/systemone` | Native routes only; Bearer authentication; text and inline images; see the [System One contract](system-one.md) |
 | OpenAI Realtime | WebSocket `/v1/realtime` | Realtime routes only; Bearer authentication; see [realtime sessions](realtime.md) |

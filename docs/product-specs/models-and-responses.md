@@ -84,6 +84,11 @@ Routes can supply `display_name`, `description` and `release_date` (`YYYY-MM-DD`
 display name is the model name, the description is empty and the date is `1970-01-01`, which, like
 `created: 0`, means unknown. No value is inferred from discovery.
 
+`GET /v1/models/{model}` returns one entry of that list, by the same rules and in the same format; the OpenAI and
+Anthropic SDKs call it as `models.retrieve`. A model that isn't in the caller's list gets a 404 (`model_not_found` for
+OpenAI, `not_found_error` for Anthropic). **A 404 can be temporary**, as a model leaves the list while its runners are
+full, and a chat-only native model gets one although it can be called. A name may contain a slash.
+
 Readiness is true when at least one model can serve at least one endpoint; an unavailable
 model returns 503 independently.
 
