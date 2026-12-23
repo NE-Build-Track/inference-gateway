@@ -1,7 +1,7 @@
 import json
 from dataclasses import replace
 
-import httpx
+import httpx2
 import pytest
 from anthropic import APIStatusError as AnthropicStatusError
 from anthropic import AsyncAnthropic
@@ -102,7 +102,7 @@ async def test_livepeer_sdk_text(protocol, streaming):
     # Fragment at every byte, including inside the Unicode code point.
     engine = scripted([wire[i : i + 1] for i in range(len(wire))])
     app = create_app(LivepeerBackend(engine, OPTIONS))
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         if protocol == "openai":
             client = AsyncOpenAI(base_url="http://test/v1", api_key="local", http_client=http)
             result = await client.chat.completions.create(
@@ -145,7 +145,7 @@ async def test_livepeer_sdk_tool_roundtrip(protocol):
     engine = scripted(tool_frames())
     app = create_app(LivepeerBackend(engine, OPTIONS))
     messages = [{"role": "user", "content": "weather?"}]
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         if protocol == "openai":
             client = AsyncOpenAI(base_url="http://test/v1", api_key="local", http_client=http)
             tools = [
@@ -476,8 +476,8 @@ async def test_engine_failures_map_to_safe_http_errors(protocol, kind, paid, sta
         },
     )
     app = create_app(LivepeerBackend(engine, OPTIONS))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as c:
         path = "/v1/chat/completions" if protocol == "openai" else "/v1/messages"
         body = {"model": "qwen", "messages": [{"role": "user", "content": "hello"}], "stream": True}
@@ -522,7 +522,7 @@ async def test_default_sdk_retries_do_not_repeat_paid_failure(protocol, kind):
         replies={(APP, PATH): Fails(kind=kind, payment_sent=True)},
     )
     app = create_app(LivepeerBackend(engine, OPTIONS))
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         messages = [{"role": "user", "content": "hello"}]
         if protocol == "openai":
             client = AsyncOpenAI(base_url="http://test/v1", api_key="local", http_client=http)

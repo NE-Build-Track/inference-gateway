@@ -10,7 +10,7 @@ import os
 import time
 from decimal import ROUND_HALF_EVEN, Decimal
 
-import httpx
+import httpx2
 
 
 async def generate(client, key, model, protocol, streaming, tools=False, followup=None):
@@ -189,8 +189,8 @@ async def run():
     start = int(time.time()) - 1
     expected = {}
     async with (
-        httpx.AsyncClient(base_url=base, timeout=310) as client,
-        httpx.AsyncClient(
+        httpx2.AsyncClient(base_url=base, timeout=310) as client,
+        httpx2.AsyncClient(
             base_url=private, timeout=30, headers={"x-api-key": keys["ADMIN"]}
         ) as operator,
     ):

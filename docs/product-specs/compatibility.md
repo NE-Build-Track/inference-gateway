@@ -13,7 +13,7 @@ It does not mean every provider feature or every agent application is supported.
 | Interface | Route | Version/header behavior |
 | --- | --- | --- |
 | OpenAI Chat Completions | `POST /v1/chat/completions` | Bearer key when local authentication is enabled |
-| Anthropic Messages | `POST /v1/messages` | Requires `anthropic-version: 2023-06-01`; uses `x-api-key` when enabled |
+| Anthropic Messages | `POST /v1/messages` | Requires `anthropic-version: 2023-06-01` or `2026-10-21`; `x-api-key` or Bearer key when enabled; see [Anthropic versions](#anthropic-versions) |
 | Model list and lookup | `GET /v1/models`, `GET /v1/models/{model}` | Format and contents follow the calling SDK; see [model lists](models-and-responses.md#model-lists) |
 | OpenAI Responses | `POST /v1/responses` | Stateless text/image/function subset; Bearer authentication |
 | System One | `POST /v1/systemone` | Native routes only; Bearer authentication; text and inline images; see the [System One contract](system-one.md) |
@@ -22,14 +22,24 @@ It does not mean every provider feature or every agent application is supported.
 | OpenAI transcription | `POST /v1/audio/transcriptions`, `/v1/audio/translations` | Native routes only; Bearer authentication; see [transcription](transcription.md) |
 | OpenAI images | `POST /v1/images/generations`, `/v1/images/edits`, `/v1/images/variations` | Native routes only; Bearer authentication; tested on mock runners only; see [images](images.md) |
 | OpenAI embeddings, decisions, moderation, completions, compaction and token counting | `POST /v1/embeddings`, `/v1/decisions`, `/v1/moderations`, `/v1/completions`, `/v1/responses/compact`, `/v1/responses/input_tokens` | Native routes only; Bearer authentication; tested on mock runners only; see [text endpoints](text-endpoints.md) |
-| Anthropic token counting | `POST /v1/messages/count_tokens` | Native routes only; `x-api-key`; tested on mock runners only; see [text endpoints](text-endpoints.md) |
+| Anthropic token counting | `POST /v1/messages/count_tokens` | Native routes only; `x-api-key` or Bearer key; tested on mock runners only; see [text endpoints](text-endpoints.md) |
 | Liveness | `GET /healthz` | Unauthenticated; returns `{"status":"ok"}` |
 | Readiness | `GET /readyz` | Backend/discovery readiness; 503 when unavailable |
 
 OpenAI uses `/v1` in the SDK base URL; Anthropic and TypeSafe use the server root.
 Every inference endpoint returns `x-request-id` and `request-id` headers.
-Anthropic token counting, `/v1/messages/count_tokens`, isn't offered and returns 404.
 The fake makes no upstream calls. Livepeer mode dispatches paid jobs through Builder Core.
+
+### Anthropic versions
+
+From version 2, Anthropic's SDK sends its key as `Authorization: Bearer` and asks for API version
+`2026-10-21`. The gateway takes both that and the older `x-api-key` with `2023-06-01`, in any combination.
+A request with both kinds of key is judged by `x-api-key`.
+
+- **Sampling settings still work.** Anthropic removed `temperature`, `top_p` and `top_k` in `2026-10-21`. The
+  gateway takes them in either version, because open models use them. SDK 2 sends them through
+  `extra_body={"temperature": 0.2}`.
+- **Native routes pass the version on.** No runner has been tested with `2026-10-21` on the network yet.
 
 ## Supported inputs
 

@@ -7,7 +7,7 @@ import sqlite3
 import time
 from decimal import Decimal
 
-import httpx
+import httpx2
 import pytest
 
 from inference_gateway.accounting import MeteredBackend
@@ -95,8 +95,8 @@ async def test_slow_ledger_writes_no_longer_stall_the_event_loop(book, monkeypat
             last = now
 
     app = create_app(settings=Settings(accounting_db=ledger.path))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app),
         base_url="http://test",
         headers={"Authorization": "Bearer " + secret},
     ) as client:
@@ -119,8 +119,8 @@ async def test_a_request_cancelled_while_its_begin_waits_is_not_left_running(boo
 
     monkeypatch.setattr(SQLiteLedger, "begin", slow)
     app = create_app(settings=Settings(accounting_db=ledger.path))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app),
         base_url="http://test",
         headers={"Authorization": "Bearer " + secret},
     ) as client:

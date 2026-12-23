@@ -1,7 +1,7 @@
 import copy
 import json
 
-import httpx
+import httpx2
 import pytest
 
 from inference_gateway.app import create_app
@@ -99,8 +99,8 @@ def test_expansion_budget():
 @pytest.mark.parametrize("stream", [False, True])
 async def test_structured_output_reference_fake(stream):
     schema = referenced_schema()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app()), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app()), base_url="http://test"
     ) as client:
         response = await client.post(
             "/v1/responses",
@@ -136,8 +136,8 @@ async def test_recursive_schema_rejected_before_backend():
     request = body()
     request["model"] = "gemma"
     request["tools"][0]["parameters"] = {"$ref": "#"}
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(backend)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(backend)), base_url="http://test"
     ) as client:
         response = await client.post("/v1/responses", json=request)
     assert response.status_code == 400

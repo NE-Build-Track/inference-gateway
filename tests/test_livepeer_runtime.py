@@ -1,7 +1,7 @@
 import json
 from decimal import Decimal
 
-import httpx
+import httpx2
 import pytest
 from cryptography.fernet import Fernet
 from livepeer_builder import ActorContext, BuilderEngine, EngineSupply, JobFailed, JobRequest
@@ -39,8 +39,8 @@ async def test_lifespan_owns_engine_and_readiness():
     app = create_app(
         settings=Settings(backend="livepeer"), livepeer_settings=options, engine_factory=factory
     )
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as c:
         assert (await c.get("/readyz")).status_code == 503
         assert (await c.get("/healthz")).status_code == 200
@@ -87,8 +87,8 @@ async def test_empty_discovery_is_not_ready():
         engine_factory=factory,
     )
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as c:
             assert (await c.get("/readyz")).status_code == 503
 

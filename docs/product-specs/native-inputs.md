@@ -34,7 +34,7 @@ the gateway sets `store: false` itself. `stream: true` enables streaming.
 
 Anthropic Messages uses `messages` with text and
 `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"..."}}`.
-Send to `/v1/messages`, supply `max_tokens`, and authenticate with the gateway `x-api-key`.
+Send to `/v1/messages`, supply `max_tokens`, and authenticate with your gateway key, as `x-api-key` or a Bearer token.
 The backend must support the Anthropic representation; a compatible Chat endpoint alone
 is not enough.
 

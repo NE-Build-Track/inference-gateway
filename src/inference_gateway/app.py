@@ -5,7 +5,7 @@ import hmac
 import json
 import logging
 import time
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import aclosing, asynccontextmanager, nullcontext, suppress
 from dataclasses import replace
 from functools import partial
@@ -86,6 +86,8 @@ UNAVAILABLE_ON_ENDPOINT = "Model is not available on this endpoint"
 UNSUPPORTED_LIST_QUERY = frozenset({"limit", "after_id", "before_id"})
 # Both the list and its error envelope depend on the caller's SDK headers.
 LIST_VARY = "anthropic-version, x-typesafe-sdk"
+# The Anthropic SDK sends the second from its version 2.
+ANTHROPIC_VERSIONS = ("2023-06-01", "2026-10-21")
 
 
 class ClientDisconnected(Exception):
@@ -139,6 +141,12 @@ def error_payload(
     if protocol == "anthropic":
         return {"type": "error", "error": error}
     return {"error": {**error, "param": None, "code": code or kind}}
+
+
+def caller_key(headers: Mapping[str, str], protocol: Protocol) -> str:
+    """The caller's key. Anthropic's SDK sent `x-api-key` before version 2, and a bearer since."""
+    bearer = headers.get("authorization", "").removeprefix("Bearer ")
+    return headers.get("x-api-key", bearer) if protocol == "anthropic" else bearer
 
 
 def failure(
@@ -365,11 +373,7 @@ def create_app(
         request_id = "req_" + uuid4().hex
         started = time.monotonic()
         headers = {"x-request-id": request_id, "request-id": request_id}
-        key = (
-            request.headers.get("authorization", "").removeprefix("Bearer ")
-            if protocol == "openai"
-            else request.headers.get("x-api-key", "")
-        )
+        key = caller_key(request.headers, protocol)
         principal = ledger.authenticate(key) if ledger else None
         if ledger and principal is None:
             return failure(protocol, "Invalid API key", 401, request_id)
@@ -456,8 +460,12 @@ def create_app(
                 if isinstance(data, dict) and data.get("model") is None:
                     return failure(protocol, NAME_A_MODEL, 400, request_id)
                 return failure(protocol, UNAVAILABLE_ON_ENDPOINT, 400, request_id)
-            if protocol == "anthropic" and request.headers.get("anthropic-version") != "2023-06-01":
-                return failure(protocol, "Use anthropic-version: 2023-06-01", 400, request_id)
+            if (
+                protocol == "anthropic"
+                and request.headers.get("anthropic-version") not in ANTHROPIC_VERSIONS
+            ):
+                message = f"Use anthropic-version: {' or '.join(ANTHROPIC_VERSIONS)}"
+                return failure(protocol, message, 400, request_id)
             include_usage = False
             if protocol == "openai" and isinstance(data, dict):
                 if responses_api:
@@ -614,9 +622,7 @@ def create_app(
             refused.headers["Vary"] = LIST_VARY
             return refused
 
-        key = request.headers.get("authorization", "").removeprefix("Bearer ")
-        if family == "anthropic":
-            key = request.headers.get("x-api-key", key)
+        key = caller_key(request.headers, protocol)
         principal = ledger.authenticate(key) if ledger else None
         if (ledger and principal is None) or (
             config.api_key is not None

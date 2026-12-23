@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-import httpx
+import httpx2
 
 
 def test_cli_and_http_acceptance(tmp_path):
@@ -70,7 +70,7 @@ def test_cli_and_http_acceptance(tmp_path):
     url, private = f"http://127.0.0.1:{port}", f"http://127.0.0.1:{admin_port}"
 
     def recorded():
-        response = httpx.get(
+        response = httpx2.get(
             private + "/admin/requests",
             params={"start_time": int(time.time()) - 120, "user_ids": alice},
             headers={"x-api-key": credentials["ADMIN"]},
@@ -78,12 +78,12 @@ def test_cli_and_http_acceptance(tmp_path):
         return response.json()["data"] if response.status_code == 200 else None
 
     try:
-        with httpx.Client(base_url=url, timeout=2) as http:
+        with httpx2.Client(base_url=url, timeout=2) as http:
             for _ in range(100):
                 try:
                     if http.get("/readyz").status_code == 200:
                         break
-                except httpx.TransportError:
+                except httpx2.TransportError:
                     pass
                 time.sleep(0.05)
             else:
@@ -172,7 +172,7 @@ def test_cli_and_http_acceptance(tmp_path):
                 if (rows := recorded()) is not None:
                     assert [r["retail_amount"] for r in after] == [r["retail_amount"] for r in rows]
                     break
-            except httpx.TransportError:
+            except httpx2.TransportError:
                 pass
             time.sleep(0.05)
         else:

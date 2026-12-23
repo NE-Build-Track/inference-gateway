@@ -4,7 +4,7 @@ import json
 import time
 from decimal import Decimal
 
-import httpx
+import httpx2
 import openai
 import pytest
 from livepeer_builder.testing import Reply
@@ -65,8 +65,8 @@ class Shop:
         self.ledger.credit(self.user, Decimal(credit), "opening", "op-1")
 
     def client(self):
-        return httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=self.app, raise_app_exceptions=False),
+        return httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=self.app, raise_app_exceptions=False),
             base_url="http://test",
             headers={"Authorization": f"Bearer {self.key}"},
         )

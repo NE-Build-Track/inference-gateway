@@ -3,7 +3,7 @@
 import json
 import time
 
-import httpx
+import httpx2
 import pytest
 from anthropic import AsyncAnthropic
 from livepeer_builder.testing import Reply
@@ -295,7 +295,7 @@ def test_member_edits_keep_the_object_valid():
 
 async def call(app, work, secret="local"):
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
             async with AsyncOpenAI(
                 base_url="http://test/v1", api_key=secret, http_client=http, max_retries=0
             ) as client:
@@ -405,7 +405,7 @@ async def test_an_anthropic_stream_is_never_altered():
     )
     app, engine, _, _ = setup("messages", stream_reply(raw))
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
             async with AsyncAnthropic(
                 base_url="http://test", api_key="k", http_client=http, max_retries=0
             ) as client:

@@ -1,6 +1,6 @@
 import json
 
-import httpx
+import httpx2
 import pytest
 from runner_helpers import CHAT, runner_metadata
 
@@ -38,8 +38,8 @@ def body(strict=True):
 
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_strict_tools_and_structured_text_are_accepted(streaming):
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app()), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app()), base_url="http://test"
     ) as http:
         response = await http.post(
             "/v1/responses", json={**body(), "text": {"format": FORMAT}, "stream": streaming}
@@ -59,8 +59,8 @@ async def test_strict_tools_and_structured_text_are_accepted(streaming):
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_strict_invalid_arguments_never_complete(streaming):
     fake = FakeBackend(tool_arguments={"weather": {"city": 123, "units": None}})
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(fake)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(fake)), base_url="http://test"
     ) as http:
         response = await http.post("/v1/responses", json={**body(), "stream": streaming})
     assert response.status_code == (200 if streaming else 502)
@@ -191,8 +191,8 @@ async def test_strict_native_and_chat_usage_accounting(
     ledger.set_price(Price("strict-v1", "gemma", "usd", Decimal("1"), Decimal("2")))
     arguments = {"city": "Paris" if valid else 123, "units": None}
     backend, engine = await scripted_backend(native, arguments, ledger=ledger)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(
             app=create_app(backend, Settings(backend="livepeer", accounting_db=ledger.path))
         ),
         base_url="http://test",
@@ -241,8 +241,8 @@ async def test_false_and_omitted_strict_do_not_enforce_schema(strict):
     request = body(strict)
     if strict is None:
         request["tools"][0].pop("strict")
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(fake)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(fake)), base_url="http://test"
     ) as http:
         response = await http.post("/v1/responses", json=request)
     assert response.status_code == 200
@@ -254,8 +254,8 @@ async def test_false_and_omitted_strict_do_not_enforce_schema(strict):
     [{}, {"city": "Paris", "units": None, "extra": 1}, {"city": "Paris", "units": True}],
 )
 async def test_strict_missing_extra_and_wrong_type_rejected(arguments):
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(
             app=create_app(FakeBackend(tool_arguments={"weather": arguments}))
         ),
         base_url="http://test",
@@ -279,8 +279,8 @@ async def test_final_text_schema_is_checked_with_tools_present(
     backend, _ = await scripted_backend(
         native, {}, text=json.dumps({"answer": "blue"} if valid else {"answer": 9})
     )
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(backend)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(backend)), base_url="http://test"
     ) as http:
         result = await http.post(
             "/v1/responses",
@@ -319,8 +319,8 @@ async def test_invalid_strict_schema_rejected_before_dispatch(schema):
     request = body()
     request["model"] = "gemma"
     request["tools"][0]["parameters"] = schema
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(backend)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(backend)), base_url="http://test"
     ) as http:
         response = await http.post("/v1/responses", json=request)
     assert response.status_code == 400 and not engine.jobs.requests
@@ -329,8 +329,8 @@ async def test_invalid_strict_schema_rejected_before_dispatch(schema):
 @pytest.mark.parametrize("native", [False, True])
 async def test_chat_completions_strict_flag_is_preserved(native):
     backend, engine = await scripted_backend(native, {"city": "Paris", "units": None})
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(backend)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(backend)), base_url="http://test"
     ) as http:
         result = await http.post(
             "/v1/chat/completions",
@@ -383,8 +383,8 @@ async def test_nested_arrays_enums_and_nullable_anyof(valid):
     args = {"rows": [{"count": 2, "label": None}, {"count": 3 if valid else True, "label": "blue"}]}
     request = body()
     request["tools"][0]["parameters"] = schema
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(
             app=create_app(FakeBackend(tool_arguments={"weather": args}))
         ),
         base_url="http://test",
@@ -394,8 +394,8 @@ async def test_nested_arrays_enums_and_nullable_anyof(valid):
 
 
 async def test_fake_tool_followup_can_produce_structured_final_answer():
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app()), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app()), base_url="http://test"
     ) as http:
         first = await http.post("/v1/responses", json={**body(), "text": {"format": FORMAT}})
         call = first.json()["output"][0]
@@ -421,7 +421,7 @@ async def test_sdk_strict_stream_accumulates_function_call(native):
     from openai import AsyncOpenAI
 
     backend, _ = await scripted_backend(native, {"city": "Paris", "units": None})
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(backend))) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=create_app(backend))) as http:
         client = AsyncOpenAI(
             api_key="test", base_url="http://test/v1", http_client=http, max_retries=0
         )
@@ -442,8 +442,8 @@ async def test_mixed_parallel_tools_only_enforce_explicit_strict():
     fake = FakeBackend(
         tool_arguments={"weather": {"city": "Paris", "units": None}, "loose": {"anything": True}}
     )
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(fake)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(fake)), base_url="http://test"
     ) as http:
         result = await http.post("/v1/responses", json=request)
     assert result.status_code == 200
@@ -499,8 +499,8 @@ async def test_a_tool_call_cut_by_the_token_limit_fails_but_is_billed(tmp_path, 
     backend, engine = await scripted_backend(
         native, {}, ledger=ledger, raw_arguments='{"city": "Par', finish="length"
     )
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(
             app=create_app(backend, Settings(backend="livepeer", accounting_db=ledger.path))
         ),
         base_url="http://test",

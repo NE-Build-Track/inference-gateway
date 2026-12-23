@@ -9,7 +9,7 @@ import time
 import zlib
 from pathlib import Path
 
-import httpx
+import httpx2
 
 from inference_gateway.adapters.native_usage import UsageObserver
 
@@ -129,7 +129,7 @@ def main():
     }
     if args.endpoint:
         paths = {args.endpoint: paths[args.endpoint]}
-    with httpx.Client(timeout=180) as client:
+    with httpx2.Client(timeout=180) as client:
         for _ in range(60):
             catalog = client.get(
                 args.gateway.rstrip("/") + "/v1/models",

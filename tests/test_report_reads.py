@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from decimal import Decimal
 
-import httpx
+import httpx2
 import pytest
 
 from inference_gateway.adapters.admin_api import create_admin_app
@@ -76,8 +76,8 @@ def owner(ledger, keys, who):
 
 def client(ledger, who, keys):
     app = create_admin_app(ledger)
-    return httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
+    return httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app),
         base_url="http://test",
         headers={"Authorization": "Bearer " + keys[who][1]},
     )

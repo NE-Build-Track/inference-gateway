@@ -6,7 +6,7 @@ import json
 import wave
 from dataclasses import replace
 
-import httpx
+import httpx2
 import pytest
 from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
@@ -52,8 +52,8 @@ SOURCE = {"url": "https://example.com/source", "title": "Fixture", "text": "The 
 @pytest.fixture
 async def clients():
     backend = FakeBackend({"a": {"city": "Boston"}, "b": {"count": 2}})
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(backend)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(backend)), base_url="http://test"
     ) as http:
         yield (
             http,
@@ -394,8 +394,8 @@ async def test_invalid_structured_backend_response_has_explicit_error(stream):
                 self.closed = True
 
     backend = Invalid()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(backend)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(backend)), base_url="http://test"
     ) as http:
         result = await http.post(
             "/v1/chat/completions",
@@ -557,8 +557,8 @@ async def test_livepeer_feature_guard_is_public_and_never_dispatches(protocol, s
     backend = LivepeerBackend(
         engine, LivepeerSettings(routes=(ModelRoute(name="fake", app="chat", mode="validated"),))
     )
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(backend)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(backend)), base_url="http://test"
     ) as http:
         result = await http.post(
             "/v1/chat/completions" if protocol == "openai" else "/v1/messages",

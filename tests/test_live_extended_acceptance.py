@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-import httpx
+import httpx2
 from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
 
@@ -40,14 +40,14 @@ async def test_live_driver_both_sdks_modes_and_report(monkeypatch, tmp_path):
         acceptance,
         "AsyncOpenAI",
         lambda **kw: AsyncOpenAI(
-            **kw, http_client=httpx.AsyncClient(transport=httpx.ASGITransport(app=app))
+            **kw, http_client=httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app))
         ),
     )
     monkeypatch.setattr(
         acceptance,
         "AsyncAnthropic",
         lambda **kw: AsyncAnthropic(
-            **kw, http_client=httpx.AsyncClient(transport=httpx.ASGITransport(app=app))
+            **kw, http_client=httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app))
         ),
     )
     # The fake is explicitly signed as synthetic; Livepeer must instead emit an empty signature.

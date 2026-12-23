@@ -7,7 +7,7 @@ import threading
 from decimal import Decimal
 
 import anthropic
-import httpx
+import httpx2
 import openai
 import pytest
 import websockets
@@ -242,8 +242,8 @@ async def test_the_sdks_are_refused_as_by_openai_and_anthropic(tmp_path):
         calls.append(request.url.path)
 
     async with app.router.lifespan_context(app):
-        http = httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), event_hooks={"request": [count]}
+        http = httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), event_hooks={"request": [count]}
         )
         async with http:
             # Both SDKs keep their default retries, and neither uses one.
@@ -278,8 +278,8 @@ async def test_a_refused_native_request_creates_no_job(tmp_path, endpoint, statu
     key = ledger.create_key(user, "k", frozenset({"inference"}))[1]
     path = "/v1/systemone" if endpoint == "systemone" else "/v1/chat/completions"
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://t"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://t"
         ) as client:
             response = await client.post(
                 path, json=BODIES[endpoint], headers={"Authorization": f"Bearer {key}"}

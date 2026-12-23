@@ -1,7 +1,7 @@
 import asyncio
 import json
 
-import httpx
+import httpx2
 import pytest
 
 from inference_gateway.app import Settings, create_app
@@ -21,8 +21,8 @@ from inference_gateway.testing import FakeBackend
 
 @pytest.fixture
 async def client():
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app()), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app()), base_url="http://test"
     ) as client:
         yield client
 
@@ -54,14 +54,44 @@ async def test_unknown_fields_and_malformed_json(client, path, headers, body):
 
 async def test_auth_and_anthropic_version():
     app = create_app(settings=Settings(api_key="secret"))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as c:
         assert (await c.post("/v1/messages", json={})).status_code == 401
         assert (
             await c.post("/v1/messages", json={}, headers={"x-api-key": "secret"})
         ).status_code == 400
         assert (await c.get("/healthz")).json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize("version", ["2023-06-01", "2026-10-21"])
+@pytest.mark.parametrize(
+    ("credential", "status"),
+    [
+        ({"x-api-key": "secret"}, 200),
+        ({"authorization": "Bearer secret"}, 200),
+        ({"x-api-key": "wrong"}, 401),
+        ({"authorization": "Bearer wrong"}, 401),
+        ({"x-api-key": "wrong", "authorization": "Bearer secret"}, 401),
+        ({}, 401),
+    ],
+)
+async def test_anthropic_keys_as_old_and_new_sdks_send_them(version, credential, status):
+    app = create_app(settings=Settings(api_key="secret"))
+    body = {"model": "fake", "max_tokens": 9, "messages": [{"role": "user", "content": "hi"}]}
+    transport = httpx2.ASGITransport(app=app)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://test") as c:
+        answer = await c.post(
+            "/v1/messages", json=body, headers={"anthropic-version": version, **credential}
+        )
+        assert answer.status_code == status, answer.text
+
+
+async def test_an_unknown_anthropic_version_is_refused_with_the_known_ones(client):
+    body = {"model": "fake", "max_tokens": 9, "messages": [{"role": "user", "content": "hi"}]}
+    answer = await client.post("/v1/messages", json=body, headers={"anthropic-version": "2030-1-1"})
+    assert answer.status_code == 400
+    assert "2023-06-01 or 2026-10-21" in answer.json()["error"]["message"]
 
 
 @pytest.mark.parametrize(
@@ -115,8 +145,8 @@ class BrokenBackend:
 async def test_pre_start_failures_and_timeouts(stream, slow):
     backend = BrokenBackend(slow=slow)
     app = create_app(backend, Settings(timeout_seconds=0.05))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as c:
         result = await c.post(
             "/v1/chat/completions",
@@ -139,8 +169,8 @@ async def test_midstream_failure_has_no_success_terminator(protocol):
     body = {"model": "fake", "stream": True, "messages": [{"role": "user", "content": "hi"}]}
     if protocol == "anthropic":
         body["max_tokens"] = 100
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as c:
         result = await c.post(path, json=body, headers={"anthropic-version": "2023-06-01"})
     assert result.status_code == 200
@@ -198,8 +228,8 @@ class MixedBackend:
 
 async def test_mixed_text_and_multiple_tools_use_tool_indices():
     app = create_app(MixedBackend())
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as c:
         r = await c.post(
             "/v1/chat/completions",
