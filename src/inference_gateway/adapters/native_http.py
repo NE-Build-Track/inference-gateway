@@ -135,7 +135,7 @@ class NativeHTTPResponse(Response):
                 else:
                     body = bytearray()
                     async for chunk in delivery.body:
-                        if len(body) + len(chunk) > 8 * 1024 * 1024:
+                        if len(body) + len(chunk) > self.request.answer_limit:
                             raise BackendError("Native response exceeds limit")
                         body.extend(chunk)
                     await send(

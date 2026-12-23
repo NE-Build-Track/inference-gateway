@@ -4,14 +4,14 @@ setup:
 run:
 	uv run python -m inference_gateway
 check:
-	uv run ruff check src tests scripts live-runner/tooling live-runner/tests
-	uv run ruff format --check src tests scripts live-runner/tooling live-runner/tests
+	uv run ruff check src tests scripts live-runner/tooling live-runner/tests live-runner/mock
+	uv run ruff format --check src tests scripts live-runner/tooling live-runner/tests live-runner/mock
 	uv run mypy
 	uv run pytest -q
 	uv run python scripts/check_docs.py
 format:
-	uv run ruff check --fix src tests scripts live-runner/tooling live-runner/tests
-	uv run ruff format src tests scripts live-runner/tooling live-runner/tests
+	uv run ruff check --fix src tests scripts live-runner/tooling live-runner/tests live-runner/mock
+	uv run ruff format src tests scripts live-runner/tooling live-runner/tests live-runner/mock
 
 .PHONY: test-live
 test-live:
@@ -24,3 +24,7 @@ test-live-sdks:
 .PHONY: test-accounting-live
 test-accounting-live:
 	uv run python scripts/test-accounting-http.py
+
+.PHONY: test-mock
+test-mock:
+	uv run python scripts/test-mock-network.py

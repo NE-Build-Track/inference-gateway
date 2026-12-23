@@ -29,6 +29,7 @@ class CatalogPrice(BaseModel):
     output_per_million: Decimal | None = Field(default=None, ge=0)
     per_minute: Decimal | None = Field(default=None, ge=0)
     per_million_characters: Decimal | None = Field(default=None, ge=0)
+    per_image: Decimal | None = Field(default=None, ge=0)
     hold: Decimal | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
@@ -36,21 +37,21 @@ class CatalogPrice(BaseModel):
         tokens = (self.input_per_million, self.output_per_million)
         others = {
             name: rate
-            for name in ("per_minute", "per_million_characters")
+            for name in ("per_minute", "per_million_characters", "per_image")
             if (rate := getattr(self, name)) is not None
         }
         if not others:
             if None in tokens:
                 raise ValueError(
                     "give input_per_million and output_per_million, per_minute, "
-                    "or per_million_characters"
+                    "per_million_characters or per_image"
                 )
         elif len(others) > 1:
-            raise ValueError("give per_minute or per_million_characters, not both")
+            raise ValueError(f"give only one of {', '.join(others)}")
         elif (*tokens, self.cached_input_per_million) != (None, None, None):
             raise ValueError(f"{next(iter(others))} replaces the token rates")
         elif self.hold is not None and self.per_minute is None:
-            raise ValueError("speech holds its whole charge, so it takes no hold")
+            raise ValueError("speech and images hold their whole charge, so they take no hold")
         return self
 
     def of(self, model: str) -> Price:
@@ -63,6 +64,8 @@ class CatalogPrice(BaseModel):
             return Price.by_character(
                 self.version, model, self.currency.lower(), self.per_million_characters
             )
+        if self.per_image is not None:
+            return Price.by_image(self.version, model, self.currency.lower(), self.per_image)
         assert self.input_per_million is not None and self.output_per_million is not None
         return Price(
             self.version,

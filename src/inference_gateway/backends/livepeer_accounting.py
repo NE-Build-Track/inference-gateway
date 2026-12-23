@@ -12,7 +12,7 @@ from inference_gateway.core.accounting import (
     believable,
     plain,
 )
-from inference_gateway.core.models import Characters, Finished, Seconds, Usage
+from inference_gateway.core.models import Characters, Finished, Images, Seconds, Usage
 
 TOKENS = frozenset({"prompt_tokens", "completion_tokens", "cached_prompt_tokens"})
 # Margins around the gateway's admission time for finding a job with no saved ID: clock skew
@@ -27,6 +27,8 @@ def quantities(usage: Usage) -> dict[str, int]:
         return {"characters": usage.count}
     if isinstance(usage, Seconds):
         return {"audio_seconds": usage.count}
+    if isinstance(usage, Images):
+        return {"images": usage.count}
     return {
         "prompt_tokens": usage.input_tokens,
         "completion_tokens": usage.output_tokens,

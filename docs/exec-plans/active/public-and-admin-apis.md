@@ -1,7 +1,8 @@
 # Public and admin APIs, with prepaid balances
 
 Status: accepted by the owner on 22 December 2026. Release A is built and tested live. Release B1 is
-[built and tested live](../../../live-runner/tests/release-b1-live-2026-12-23.md); B2 waits for runners, and release C is not started.
+[built and tested live](../../../live-runner/tests/release-b1-live-2026-12-23.md); of B2, [images](../../product-specs/images.md)
+are built and tested on [mock runners](../../../live-runner/mock/README.md). Release C is not started.
 The sections on release A describe the gateway as it was before the work.
 
 The gateway has one port. It serves customers' SDKs and operator reports together, and users, keys and prices
@@ -125,8 +126,9 @@ would break the next restart. An unpriced model isn't listed, and requests for i
 The owner agreed on 23 December 2026 to build this in two parts, because only audio has runners on the network today:
 
 - **B1:** prices by audio minute and by character, then transcription, translation, speech and the model lookup.
-- **B2, as runners appear:** images first ([issue 40](https://github.com/NE-Build-Track/inference-gateway/issues/40)), then
-  embeddings, decisions and the rest.
+- **B2:** images first ([issue 40](https://github.com/NE-Build-Track/inference-gateway/issues/40)), then
+  embeddings, decisions and the rest. It was to wait for runners; the owner then chose to build it now, on
+  [mock runners](../../../live-runner/mock/README.md).
 
 On 23 December 2026 the network's two audio runners were asked directly, with a 5.5-second recording:
 

@@ -205,6 +205,29 @@ async def allot_actor(engine: ClearinghouseApi, settings: LivepeerSettings) -> N
         ) from None
 
 
+def admission(settings: LivepeerSettings) -> Callable[[EngineParts], EngineParts]:
+    """The gateway's own rules for which runners an engine sees and uses."""
+
+    def decorate(parts: EngineParts) -> EngineParts:
+        return replace(
+            parts,
+            selection=ProtocolSelection(
+                ModelSelection(parts.selection),
+                NativeSelection(
+                    parts.selection, NativeEligibility(settings.approved_orchestrators)
+                ),
+                parts.selection,
+            ),
+            discovery_source=FilteredDiscovery(
+                parts.discovery_source,
+                frozenset(route.app for route in settings.routes),
+                settings.approved_orchestrators,
+            ),
+        )
+
+    return decorate
+
+
 async def build_engine(settings: LivepeerSettings) -> ActorApi:
     if any(route.mode == "native" for route in settings.routes):
         required_fields = {"raw_body", "content_type", "headers", "return_http_errors"}
@@ -278,24 +301,7 @@ async def build_engine(settings: LivepeerSettings) -> ActorApi:
             }
         )
 
-    def decorate(parts: EngineParts) -> EngineParts:
-        return replace(
-            parts,
-            selection=ProtocolSelection(
-                ModelSelection(parts.selection),
-                NativeSelection(
-                    parts.selection, NativeEligibility(settings.approved_orchestrators)
-                ),
-                parts.selection,
-            ),
-            discovery_source=FilteredDiscovery(
-                parts.discovery_source,
-                frozenset(route.app for route in settings.routes),
-                settings.approved_orchestrators,
-            ),
-        )
-
-    engine = await BuilderEngine.create(engine_settings, decorate=decorate)
+    engine = await BuilderEngine.create(engine_settings, decorate=admission(settings))
     try:
         await allot_actor(engine, settings)
     except BaseException:

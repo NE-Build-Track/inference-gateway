@@ -40,5 +40,23 @@
     "profile": "openai.translations.v1",
     "usage": "audio.seconds.v1",
     "stream_usage": "none"
+  },
+  "image_generations": {
+    "path": "/v1/images/generations",
+    "profile": "openai.images.generations.v1",
+    "usage": "images.count.v1",
+    "stream_usage": "none"
+  },
+  "image_edits": {
+    "path": "/v1/images/edits",
+    "profile": "openai.images.edits.v1",
+    "usage": "images.count.v1",
+    "stream_usage": "none"
+  },
+  "image_variations": {
+    "path": "/v1/images/variations",
+    "profile": "openai.images.variations.v1",
+    "usage": "images.count.v1",
+    "stream_usage": "none"
   }
 }

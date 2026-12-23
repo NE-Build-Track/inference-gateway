@@ -102,9 +102,9 @@ def changed(model, **values):
         ([changed(CHAT, price={"version": "v"})], "'qwen'.*input_per_million"),
         ([changed(VOICE, price={**CHAT["price"], "per_minute": "1"})], "'voice'.*replaces"),
         ([changed(CHAT, price={**CHAT["price"], "input_per_million": "-1"})], "input_per_million"),
-        ([changed(CHAT, price={**SPOKEN, "per_minute": "1"})], "not both"),
+        ([changed(CHAT, price={**SPOKEN, "per_minute": "1"})], "only one of"),
         ([changed(CHAT, price={**SPOKEN, "input_per_million": "1"})], "characters replaces"),
-        ([changed(CHAT, price={**SPOKEN, "hold": "1"})], "speech holds its whole charge"),
+        ([changed(CHAT, price={**SPOKEN, "hold": "1"})], "hold their whole charge"),
         ([changed(CHAT, mode="validated", price=SPOKEN)], "priced by tokens"),
         ([changed(VOICE, price=SPOKEN)], "'voice'.*priced per_minute"),
         ([CHAT, changed(VOICE, price={"version": "qwen-1", "per_minute": "1"})], "used twice"),
@@ -202,20 +202,26 @@ def test_the_cli_sets_and_retires_prices(tmp_path):
     assert cli(tmp_path, *common, "--per-minute", "0.08").returncode == 0
     (price,) = json.loads(cli(tmp_path, "prices", "list").stdout)
     assert (price["unit"], price["per_minute"]) == ("minute", "0.08")
-    assert "--per-minute, or --per-million-characters" in " ".join(
+    assert "--per-minute, --per-million-characters or --per-image" in " ".join(
         cli(tmp_path, *common).stderr.split()
     )
     both = cli(tmp_path, *common, "--per-minute", "1", "--input-per-million", "1")
-    assert "replace the token rates" in both.stderr
+    assert "replaces the token rates" in both.stderr
     twice = cli(tmp_path, *common, "--per-minute", "1", "--per-million-characters", "1")
-    assert "replace the token rates" in twice.stderr
+    assert "replaces the token rates" in twice.stderr
     speech = ("prices", "set", "--model", "tts", "--version", "s1")
     assert cli(tmp_path, *speech, "--per-million-characters", "0.80").returncode == 0
     spoken = json.loads(cli(tmp_path, "prices", "list").stdout)[0]
     assert (spoken["unit"], spoken["per_million_characters"]) == ("character", "0.80")
+    pictures = ("prices", "set", "--model", "art", "--version", "a1", "--per-image", "0.03")
+    assert cli(tmp_path, *pictures).returncode == 0
+    drawn = json.loads(cli(tmp_path, "prices", "list").stdout)[0]
+    assert (drawn["unit"], drawn["per_image"]) == ("image", "0.03")
+    assert "take no --hold" in cli(tmp_path, *pictures, "--hold", "1").stderr
+    assert cli(tmp_path, "prices", "retire", "a1").returncode == 0
     assert cli(tmp_path, "prices", "retire", "s1").returncode == 0
     assert cli(tmp_path, "prices", "retire", "v1").returncode == 0
-    assert [p["active"] for p in json.loads(cli(tmp_path, "prices", "list").stdout)] == [0, 0]
+    assert [p["active"] for p in json.loads(cli(tmp_path, "prices", "list").stdout)] == [0, 0, 0]
 
 
 def test_a_minute_price_charges_time_and_never_tokens():

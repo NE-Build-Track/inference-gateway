@@ -1,0 +1,278 @@
+"""A gateway selling the mock runner's models, with nothing paid on the network.
+
+Real: the gateway, its ledger and prices, Builder Core's engine, its HTTP calls and its reading of
+discovery. With `node=True` the calls also pass through livepeer/node's orchestrator and its
+discovery service, in Docker. Not real: the models, and payment, because the node runs offchain.
+"""
+
+import asyncio
+import json
+import os
+import socket
+import subprocess
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass, replace
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import httpx
+import openai
+import uvicorn
+from livepeer_builder import EngineSupply
+from livepeer_builder.adapters.clock import SystemClock
+from livepeer_builder.adapters.sdk import HttpDiscoverySource, SdkRunnerTransport
+from livepeer_builder.testing import make_engine
+from runner import MODELS, mock_runner
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+from inference_gateway.adapters.ledger import SQLiteLedger
+from inference_gateway.adapters.runner_metadata import PROFILES
+from inference_gateway.app import create_app
+from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
+from inference_gateway.core.accounting import Price
+from inference_gateway.runtime import admission, allot_actor
+
+# Compose pins the same release. It holds the orchestrator and the discovery service.
+NODE_IMAGE = os.environ.get(
+    "MOCK_NODE_IMAGE",
+    "livepeer/node:v1.0.13@sha256:f89b233d7ce5a8d392412e0d9b01e42ecce598f2d2954ed25cb190fe55a84a34",
+)
+CREDIT = Decimal(100)
+IMAGE_PRICE = Decimal("0.03")
+PRICES = [Price.by_image(f"{m}-1", m, "usd", IMAGE_PRICE) for m in ("mock-image", "mock-flux")]
+
+
+def metadata(model: str, endpoints: tuple[str, ...]) -> str:
+    value = {
+        "inference_contract": 1,
+        "model_name": model,
+        "runtime": {"name": "proxy", "image": "mock/runner@sha256:" + "0" * 64},
+        "deployment_revision": "sha256:" + "0" * 64,
+        "endpoints": {name: PROFILES[name] for name in endpoints},
+        "limits": {"context_tokens": 4096},
+        "admission": "candidate",
+    }
+    return json.dumps(value, separators=(",", ":"))
+
+
+@dataclass
+class Network:
+    base: str
+    key: str
+    user: str
+    ledger: SQLiteLedger
+    calls: list[str]  # The paths of the requests the runner received.
+
+    def client(self, **options: Any) -> openai.AsyncOpenAI:
+        """OpenAI's client, which here refuses an answer that doesn't match its own types."""
+        settings = {"api_key": self.key, "max_retries": 0, "timeout": 60, **options}
+        return openai.AsyncOpenAI(
+            base_url=self.base + "/v1", _strict_response_validation=True, **settings
+        )
+
+    def http(self) -> httpx.AsyncClient:
+        headers = {"Authorization": f"Bearer {self.key}"}
+        return httpx.AsyncClient(base_url=self.base, headers=headers, timeout=60)
+
+    def customer(self, credit: str) -> str:
+        """Another customer's key."""
+        user = self.ledger.create_user("Another")
+        if Decimal(credit):
+            self.ledger.credit(user, Decimal(credit), "opening", uuid4().hex)
+        return self.ledger.create_key(user, "k", frozenset({"inference"}))[1]
+
+    @property
+    def rows(self) -> list[dict[str, Any]]:
+        """The first customer's requests, oldest first."""
+        found = self.ledger.rows(self.ledger.authenticate(self.key), 0, 253402300799.0)
+        return sorted(found, key=lambda row: row["created"])
+
+    @property
+    def money(self) -> tuple[Decimal, Decimal]:
+        """What the first customer has spent, and what is held."""
+        found = self.ledger.balance(self.user)
+        return CREDIT - Decimal(found["balance"]), Decimal(found["held"])
+
+
+@asynccontextmanager
+async def served(app: Any) -> AsyncIterator[str]:
+    """The app on a free loopback port."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="on"))
+    task = asyncio.create_task(server.serve(sockets=[listener]))
+    try:
+        while not server.started:
+            if task.done():
+                await task
+                raise RuntimeError("The server didn't start")
+            await asyncio.sleep(0.01)
+        yield f"http://127.0.0.1:{listener.getsockname()[1]}"
+    finally:
+        server.should_exit = True
+        await task
+        listener.close()
+
+
+def inventory() -> Starlette:
+    """The discovery document a node would serve for the mock's models."""
+
+    async def discovery(request: Any) -> JSONResponse:
+        runner = request.app.state.runner
+        runners = [
+            {
+                "observed_at": "2026-12-23T00:00:00Z",
+                "url": f"{runner}/apps/{model}/app",
+                "app": app,
+                "metadata": metadata(model, endpoints),
+                "mode": "single-shot",
+                "capacity": 8,
+                "capacity_used": 0,
+                "capacity_available": 8,
+                "price_info": {"price": 0, "currency": "wei", "unit": "seconds"},
+            }
+            for model, (app, endpoints) in MODELS.items()
+        ]
+        return JSONResponse([{"address": runner, "runners": runners}])
+
+    return Starlette(routes=[Route("/discovery", discovery)])
+
+
+def free_port() -> int:
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        return int(listener.getsockname()[1])
+
+
+async def docker(*command: str) -> None:
+    done = await asyncio.to_thread(
+        subprocess.run, ["docker", *command], capture_output=True, text=True
+    )
+    if done.returncode:
+        raise RuntimeError(f"docker {command[0]}: {done.stderr.strip()}")
+
+
+@asynccontextmanager
+async def container(name: str, image: str, program: str, config: Path) -> AsyncIterator[None]:
+    """Runs on the host's own network, listening on loopback only, and leaves nothing behind."""
+    try:
+        await docker(
+            *("run", "-d", "--rm", "--name", name, "--network", "host", "--tmpfs", "/data"),
+            *("--user", "0:0", "-v", f"{config}:/etc/mock:ro", "--entrypoint", program),
+            *(image, "--config", f"/etc/mock/{config.name}.toml"),
+        )
+        yield
+    finally:
+        await asyncio.to_thread(subprocess.run, ["docker", "rm", "-f", name], capture_output=True)
+
+
+@asynccontextmanager
+async def real_node(runner: str, directory: Path) -> AsyncIterator[str]:
+    """The mock behind livepeer/node: an offchain orchestrator, and its discovery service."""
+    node, found, name = free_port(), free_port(), "mock-" + uuid4().hex[:8]
+    grant = json.dumps([runner.removeprefix("http://")])
+    settings = {
+        "node": [
+            'DataDir = "/data"',
+            f'Listen = "127.0.0.1:{node}"',
+            f'MetricsListen = "127.0.0.1:{free_port()}"',
+            f'ServiceURL = "http://127.0.0.1:{node}"',
+            'RunnerConfig = "/etc/mock/runners.toml"',
+            f"RunnerGrants = {grant}",
+            f"HealthGrants = {grant}",
+        ],
+        "discovery": [
+            f'Listen = "127.0.0.1:{found}"',
+            f'MetricsListen = "127.0.0.1:{free_port()}"',
+            f'Nodes = ["http://127.0.0.1:{node}"]',
+            f'Grants = ["127.0.0.1:{node}"]',
+            'RefreshInterval = "1s"',
+        ],
+    }
+    for part, lines in settings.items():
+        (directory / part).mkdir()
+        (directory / part / f"{part}.toml").write_text("\n".join(lines) + "\n")
+    (directory / "node/runners.toml").write_text(
+        "\n".join(
+            f"[[Runners]]\nID = {json.dumps(model)}\nRunnerURL = {json.dumps(runner)}\n"
+            f"App = {json.dumps(app)}\nMetadata = {json.dumps(metadata(model, endpoints))}\n"
+            'Mode = "single-shot"\nStatus = "ready"\nCapacity = 8\n'
+            f'HealthURL = "{runner}/health"\nHealthCode = 200\n'
+            '[Runners.PriceInfo]\nPrice = 0.0\nCurrency = "usd"\nUnit = "hour"\n'
+            for model, (app, endpoints) in MODELS.items()
+        )
+    )
+    async with (
+        container(name + "-node", NODE_IMAGE, "livepeer-orchestrator", directory / "node"),
+        container(name + "-discovery", NODE_IMAGE, "livepeer-discovery", directory / "discovery"),
+        httpx.AsyncClient() as client,
+    ):
+        url = f"http://127.0.0.1:{found}/discovery"
+        for _ in range(100):
+            try:
+                entries = (await client.get(url)).json()
+                ready = sum(
+                    r.get("capacity_available", 0) > 0
+                    for entry in entries
+                    for r in entry.get("runners") or []
+                )
+                if ready == len(MODELS):
+                    yield url
+                    return
+            except (httpx.HTTPError, ValueError):
+                pass
+            await asyncio.sleep(0.2)
+        logs = await asyncio.to_thread(
+            subprocess.run, ["docker", "logs", name + "-node"], capture_output=True, text=True
+        )
+        raise RuntimeError("The node didn't list the mock runner: " + logs.stderr[-1500:])
+
+
+@asynccontextmanager
+async def network(directory: Path, *, node: bool = False) -> AsyncIterator[Network]:
+    runner = mock_runner()
+    async with AsyncExitStack() as stack:
+        runner_url = await stack.enter_async_context(served(runner))
+        if node:
+            discovery = await stack.enter_async_context(real_node(runner_url, directory))
+        else:
+            listing = inventory()
+            listing.state.runner = runner_url
+            discovery = await stack.enter_async_context(served(listing)) + "/discovery"
+        options = LivepeerSettings(
+            routes=tuple(ModelRoute(name=m, app=app) for m, (app, _) in MODELS.items()),
+            allotment_usd=Decimal(5),
+        )
+
+        def reading_discovery(parts: Any) -> Any:
+            source = HttpDiscoverySource(discovery)
+            return admission(options)(replace(parts, discovery_source=source))
+
+        engine = await stack.enter_async_context(
+            make_engine(
+                supply=EngineSupply(clock=SystemClock(), transport=SdkRunnerTransport(None)),
+                decorate=reading_discovery,
+                database_url=f"sqlite+aiosqlite:///{directory / 'engine.db'}",
+            )
+        )
+        await allot_actor(engine, options)
+        ledger = SQLiteLedger(str(directory / "gateway.db"))
+        user = ledger.create_user("Customer")
+        ledger.credit(user, CREDIT, "opening", "opening")
+        key = ledger.create_key(user, "k", frozenset({"inference", "reports"}))[1]
+        for price in PRICES:
+            ledger.set_price(price)
+
+        async def factory(_: LivepeerSettings) -> Any:
+            return engine
+
+        app = create_app(
+            settings=Settings(backend="livepeer", accounting_db=ledger.path),
+            livepeer_settings=options,
+            engine_factory=factory,
+        )
+        base = await stack.enter_async_context(served(app))
+        yield Network(base, key, user, ledger, runner.state.calls)

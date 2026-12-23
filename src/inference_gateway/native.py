@@ -10,6 +10,7 @@ import anyio
 
 from inference_gateway.adapters.alterations import StreamUsageFilter
 from inference_gateway.adapters.native_usage import SpeechObserver, UsageObserver
+from inference_gateway.adapters.pictures import ImagesObserver
 from inference_gateway.adapters.recording import CONVERTED, TranscriptObserver
 from inference_gateway.core.accounting import believable
 from inference_gateway.core.backend import BackendError
@@ -53,10 +54,12 @@ async def forward(
     body = None
     iterator = None
     recorded = False
-    limit = 8 * 1024 * 1024
-    observer: UsageObserver | SpeechObserver | TranscriptObserver
+    limit = request.answer_limit
+    observer: UsageObserver | SpeechObserver | TranscriptObserver | ImagesObserver
     if request.characters is not None:
         observer = SpeechObserver(request.characters)
+    elif request.images is not None:
+        observer = ImagesObserver(request.images, limit)
     elif request.recording:
         observer = TranscriptObserver(request.transcript, limit)
     else:

@@ -12,7 +12,15 @@ from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
 from inference_gateway.core.accounting import REALTIME, AccountingSource, Ledger, believable
 from inference_gateway.core.backend import Backend, BackendError
-from inference_gateway.core.models import Characters, Event, Finished, Generate, Seconds, Usage
+from inference_gateway.core.models import (
+    Characters,
+    Event,
+    Finished,
+    Generate,
+    Images,
+    Seconds,
+    Usage,
+)
 from inference_gateway.core.service import GenerationService
 
 
@@ -78,6 +86,8 @@ async def reconcile_once(
             )
         elif row["characters"] is not None:
             usage = Characters(row["characters"])
+        elif row["images"] is not None:
+            usage = Images(row["images"])
         elif row["seconds"] is not None and row["protocol"] != REALTIME:
             usage = Seconds(row["seconds"])
         try:

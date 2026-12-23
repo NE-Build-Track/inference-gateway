@@ -311,7 +311,21 @@ schemas 1 to 4 are gone. A database with another number is refused and left as i
 
 Nothing is in production, so no record of an earlier release has to be read. A later schema change needs a
 number of its own and a step from 5 to it, tested on a database with data. Schema 6 added prepaid
-balances, schema 7 the change log, and schema 8 speech.
+balances, schema 7 the change log, schema 8 speech, and schema 9 images.
+
+## Endpoints without runners are tested on mocks
+
+Agreed with the owner on 23 December 2026. Build the remaining SDK endpoints before runners for them appear, and test them on
+[mock runners](../../live-runner/mock/README.md) rather than on the live network. Hold the mocks to OpenAI's own SDK types, and pass the
+requests through livepeer/node, so that only the model and the payment are missing. Say in each endpoint's document that no
+paid check has run. Revisit each when a runner appears.
+
+## Images are charged by the image
+
+Decided 23 December 2026. Open image models report no token usage, so charge one price for each image that arrives, whatever its size,
+and never for more than the client asked for. Hold the price of all of them, because it is known before the request starts.
+Charge nothing for a client that leaves first, as for a transcript: nothing has arrived. Refuse streams, which no runner on the network
+offers. Revisit when customers need prices by size, or when clients leave early often enough to cost the operator.
 
 ## Transcripts in text and subtitles are made by the gateway
 

@@ -27,6 +27,7 @@ this renderer does not create them.
 | `systemone` | `/v1/systemone` | Input/output usage from the unary response; zero output is valid; no streaming |
 | `speech` | `/v1/audio/speech` | None from the runner: the gateway counts the characters of `input`. The bundle has no runtime for it |
 | `transcriptions`, `translations` | `/v1/audio/transcriptions`, `/v1/audio/translations` | `usage` of type `duration`, in seconds, in `json` and `verbose_json` answers. The bundle has no runtime for them |
+| `image_generations`, `image_edits`, `image_variations` | `/v1/images/generations`, `/v1/images/edits`, `/v1/images/variations` | None from the runner: the gateway counts the images in `data`. The bundle has no runtime for them |
 
 These profiles define test targets, not claims that a declared runtime passes. Native
 requests retain backend validation semantics. Profiles do not promise every provider
