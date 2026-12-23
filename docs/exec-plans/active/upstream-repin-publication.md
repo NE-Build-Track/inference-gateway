@@ -38,7 +38,7 @@ infrastructure only; nothing is pushed to upstream Livepeer repositories.
       before payment.
 - [x] Compose image names match the registry repositories; `IMAGE_REGISTRY` and `IMAGE_TAG`
       select a published release.
-- [ ] Push all four images under one release tag to `registry.livepeer.tools/ne-build-track/`: gateway, node,
+- [ ] Push all five images under one release tag to `registry.livepeer.tools/ne-build-track/`: gateway, node, on-chain discovery,
       Clearinghouse and, since Builder Core `v0.2.0`, `inference-discovery` (livepeer/node `7fafb26`). Record the
       manifest digests here. October's history:
       The `m3-upstream-20261029` tag was never pushed. Releases moved to version tags instead:

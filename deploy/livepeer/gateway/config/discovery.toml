@@ -1,14 +1,15 @@
-# livepeer/node's livepeer-discovery in static mode (Builder Core D63). Each listed orchestrator is
-# queried at <URL>/discovery at start and every RefreshInterval. Replace these and
-# GATEWAY_APPROVED_ORCHESTRATORS together. Discovery trusts the same certificates as the gateway
-# (system roots plus config/runner-trust), so an orchestrator with an untrusted certificate is left
-# out; pin one with config/pin-orchestrator-certs.py and scripts/prepare-runner-trust.py to keep it.
+# livepeer/node's livepeer-discovery (Builder Core D63). Each address in Nodes is an orchestrator, or
+# another discovery service, and is queried at <URL>/discovery at start and every RefreshInterval.
+# Discovery trusts the same certificates as the gateway (system roots plus config/runner-trust), so an
+# orchestrator with an untrusted certificate is left out; pin one with config/pin-orchestrator-certs.py
+# and scripts/prepare-runner-trust.py to keep it.
 # A runner without an observed_at stamp (node v1.0.2 and earlier) is dropped. A private address,
 # such as a local orchestrator, also needs a Grants entry (IP[:port] or CIDR).
 # A non-loopback listener needs the unsafe@ prefix; /readyz and /metrics stay on loopback.
 Listen = "unsafe@0.0.0.0:8939"
 MetricsListen = "127.0.0.1:8940"
 Nodes = [
+  # "http://onchain-discovery:8939",  # the orchestrators on chain; needs Compose's `onchain` profile
   "https://orch-us-central.xodeapp.xyz:18935",
   "https://us-central-metrics.speedybird.xyz:28935",
   "https://orch-eu-central.open-pool.com:443",
@@ -18,3 +19,6 @@ Nodes = [
   "https://livepeer-ai.xodeapp.xyz:38935",
 ]
 RefreshInterval = "30s"
+# For the orchestrators on chain: the ranges Docker gives containers addresses from. They let discovery
+# reach a private address only when Nodes names it. Add your own entries to the same list.
+# Grants = ["172.16.0.0/12", "192.168.0.0/16"]

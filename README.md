@@ -76,7 +76,7 @@ it asks for token usage on streamed chats so they can be billed, and it tells ru
 responses. Both have a flag. For a runner that speaks only OpenAI chat, a route with
 `"mode":"validated"` translates instead.
 [System One decisions](docs/product-specs/system-one.md) use this path. The gateway uses any runner of the
-route's app that declares System One, so set `GATEWAY_APPROVED_ORCHESTRATORS` to the operators you trust.
+route's app that declares System One, and `GATEWAY_APPROVED_ORCHESTRATORS` can limit which operators serve.
 
 The [native contract](docs/product-specs/native-inference.md) describes configuration and
 limits. The [live-runner bundle](live-runner/README.md) supplies candidate manifests,

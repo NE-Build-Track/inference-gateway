@@ -302,6 +302,20 @@ def test_shared_key_and_clearinghouse_discovery_work_from_compose_values():
     assert settings.discovery_url == "https://clearinghouse.test/v1/clearinghouse/discovery"
 
 
+def test_on_chain_discovery_is_off_until_its_two_lines_are_uncommented():
+    compose = (GATEWAY / "compose.yaml").read_text()
+    [service] = re.findall(r"(?ms)^  onchain-discovery:\n(.*?)^  gateway:", compose)
+    assert "profiles: [onchain]" in service and "network_mode" not in service
+    [port] = re.findall(r'--listen, "0\.0\.0\.0:(\d+)"', service)
+    text = (GATEWAY / "config/discovery.toml").read_text()
+    shipped = tomllib.loads(text)
+    assert shipped["Nodes"] and "Grants" not in shipped
+    assert all(url.startswith("https://") for url in shipped["Nodes"])
+    enabled = tomllib.loads(re.sub(r'(?m)^( *)# (?="http|Grants = )', r"\1", text))
+    assert enabled["Nodes"] == [f"http://onchain-discovery:{port}", *shipped["Nodes"]]
+    assert all(ipaddress.ip_network(grant).is_private for grant in enabled["Grants"])
+
+
 def test_the_railway_image_requires_issued_keys_by_default():
     text = (ROOT / "deploy/railway/gateway/Dockerfile").read_text()
     assert "GATEWAY_ACCOUNTING_DB=/data/gateway.db" in text
