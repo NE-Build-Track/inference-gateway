@@ -97,6 +97,26 @@
        "default": 100,
        "title": "Limit"
       }
+     },
+     {
+      "name": "user_ids",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "maxItems": 1000
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "User Ids"
+      }
      }
     ]
    },
@@ -707,6 +727,20 @@
       },
       "style": "form",
       "explode": true
+     },
+     {
+      "name": "order",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "asc",
+        "desc"
+       ],
+       "default": "asc"
+      },
+      "description": "`desc` gives the newest first"
      }
     ]
    }

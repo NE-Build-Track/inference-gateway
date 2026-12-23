@@ -142,9 +142,10 @@ def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> Fa
         balance_below: Annotated[Decimal | None, Query(allow_inf_nan=False)] = None,
         after: Annotated[str | None, Query(max_length=200)] = None,
         limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+        user_ids: Annotated[list[str] | None, Query(max_length=1000)] = None,
     ) -> UserPage:
         """By name. While `has_more`, send the last `id` as `after` for the next page."""
-        found = ledger.users(search, balance_below, after, limit + 1)
+        found = ledger.users(search, balance_below, after, limit + 1, user_ids)
         return UserPage(data=[User(**u) for u in found[:limit]], has_more=len(found) > limit)
 
     @app.post("/admin/users", status_code=201)

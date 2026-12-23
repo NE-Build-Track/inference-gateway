@@ -20,6 +20,7 @@ from inference_gateway.core.accounting import Observation, Price
 from inference_gateway.core.models import Finished
 
 SAMPLES = {
+    "order": "desc",
     "limit": 2,
     "bucket_width": "1d",
     "models": ["fake-model", "other"],

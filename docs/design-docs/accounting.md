@@ -211,6 +211,8 @@ Adjustments appear in their original request's bucket. End defaults to the curre
 plus one. Use `bucket_width=1m`, `1h`, or `1d`; cost reports use `1d`. Windows are limited to
 31 days and 10,000 buckets.
 
+Request lists come oldest first. Send `order=desc` for the newest first.
+
 `limit` is 1–1000, default 100. For bucket reports it counts buckets; for request lists it
 counts requests. Follow `next_page` using the same query and `page`. Cursors preserve the
 end time and pagination position, but do not freeze accounting against later reconciliation.

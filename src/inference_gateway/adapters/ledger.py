@@ -352,11 +352,13 @@ class SQLiteLedger:
         balance_below: Decimal | None = None,
         after: str | None = None,
         limit: int | None = None,
+        ids: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Users by name, with what their running requests hold and what is available.
 
         `search` is part of a name or address, or a whole ID. `balance_below` finds the enabled
-        prepaid users with less than that. `after` is the last user of the page before.
+        prepaid users with less than that. `after` is the last user of the page before. `ids` finds
+        only those users, and leaves out an ID that nobody has.
         """
         where, params = ["1"], list[Any]()
         if search:
@@ -365,6 +367,9 @@ class SQLiteLedger:
         if balance_below is not None:
             where.append("billing='prepaid' AND NOT disabled AND below(balance,?)")
             params.append(str(balance_below))
+        if ids is not None:
+            where.append("id IN (SELECT value FROM json_each(?))")
+            params.append(json.dumps(ids))
         with self.connection() as db:
             db.create_function("folded", 1, lambda text: (text or "").casefold())
             db.create_function("below", 2, lambda a, b: Decimal(a) < Decimal(b))
@@ -1078,6 +1083,7 @@ class SQLiteLedger:
         after: tuple[float, str] | None = None,
         offset: int = 0,
         limit: int | None = None,
+        newest_first: bool = False,
     ) -> list[dict[str, Any]]:
         """Requests in [start, end) ordered by (created, id), each with its entries.
 
@@ -1098,7 +1104,7 @@ class SQLiteLedger:
             where.append(f"r.{column} IN ({','.join('?' * len(values))})")
             params.extend(values)
         if after is not None:
-            where.append("(r.created,r.id)>(?,?)")
+            where.append(f"(r.created,r.id){'<' if newest_first else '>'}(?,?)")
             params.extend(after)
         capped = limit is None
         params.extend([REPORT_ROW_LIMIT + 1 if limit is None else limit, offset])
@@ -1109,7 +1115,12 @@ class SQLiteLedger:
                     "SELECT r.*,p.currency FROM requests r JOIN prices p ON "
                     "p.version=r.price_version WHERE "
                     + " AND ".join(where)
-                    + " ORDER BY r.created,r.id LIMIT ? OFFSET ?",
+                    + (
+                        " ORDER BY r.created DESC,r.id DESC"
+                        if newest_first
+                        else " ORDER BY r.created,r.id"
+                    )
+                    + " LIMIT ? OFFSET ?",
                     params,
                 )
             ]

@@ -181,6 +181,9 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
                 "outcomes",
                 "outcomes[]",
             }
+            listing = request.url.path.endswith("/requests")
+            if listing:
+                allowed.add("order")
             if set(q) - allowed:
                 raise ValueError("Unsupported report parameter")
             start_raw = q.get("start_time") or q.get("starting_at")
@@ -202,7 +205,7 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
                     after = (float(cursor["after"][0]), str(cursor["after"][1]))
                 else:
                     offset = int(cursor["offset"])
-                if after is not None and not request.url.path.endswith("/requests"):
+                if after is not None and not listing:
                     raise ValueError("Cursor does not match query")
             if not math.isfinite(end) or end <= start or end - start > 31 * 86400 or offset < 0:
                 raise ValueError("Use a positive window of at most 31 days")
@@ -241,7 +244,10 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
             if set(group) - supported or len(group) != len(set(group)):
                 raise ValueError("Unsupported grouping")
             cursor_after: list[Any] | None = None
-            if request.url.path.endswith("/requests"):
+            if listing:
+                order = q.get("order", "asc")
+                if order not in ("asc", "desc"):
+                    raise ValueError("Unsupported order")
                 # Read one page past the limit to learn whether another page exists.
                 rows = ledger.rows(
                     principal,
@@ -251,6 +257,7 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
                     after=after,
                     offset=offset,
                     limit=limit + 1,
+                    newest_first=order == "desc",
                 )
                 more = len(rows) > limit
                 selected = rows[:limit]
@@ -511,7 +518,8 @@ def _parameters(path: str) -> list[dict[str, Any]]:
     if not anthropic:
         found.append(several("outcomes", OUTCOMES))
     if path.endswith("/requests"):
-        return found
+        order = {"type": "string", "enum": ["asc", "desc"], "default": "asc"}
+        return [*found, parameter("order", order, description="`desc` gives the newest first")]
     daily = path.endswith(("costs", "cost_report"))
     widths = ["1d"] if daily else ["1m", "1h", "1d"]
     found.append(parameter("bucket_width", {"type": "string", "enum": widths, "default": "1d"}))

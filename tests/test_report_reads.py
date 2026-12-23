@@ -307,6 +307,21 @@ async def test_request_list_filters_and_pages_in_sql(book):
         first = (await admin.get("/admin/requests", params=params)).json()
         misused = await admin.get("/admin/usage", params={**params, "page": first["next_page"]})
         assert misused.status_code == 400
+        # Newest first is the exact reverse, ties included, with nothing lost between pages.
+        newest = {**params, "order": "desc"}
+        listed = await pages(admin, "/admin/requests", newest)
+        assert [r["id"] for r in listed] == [r[0] for r in reversed(every)]
+        listed = await pages(admin, "/admin/requests", {**newest, "user_ids": bob})
+        assert [r["id"] for r in listed] == [r[0] for r in reversed(every) if r[1] == "bob"]
+        first = (await admin.get("/admin/requests", params=newest)).json()
+        turned = await admin.get("/admin/requests", params={**params, "page": first["next_page"]})
+        assert turned.status_code == 400
+        assert (
+            await admin.get("/admin/requests", params={**params, "order": "up"})
+        ).status_code == 400
+        assert (
+            await admin.get("/admin/usage", params={**params, "order": "desc"})
+        ).status_code == 400
 
 
 @pytest.mark.parametrize("path", ["/admin/usage", "/admin/costs", "/admin/wholesale"])

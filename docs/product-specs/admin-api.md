@@ -63,6 +63,7 @@ requests hold, and what is available. While `has_more` is true, send the last us
 | --- | --- |
 | `search` | Users with this text in their name or email address, or with exactly this ID |
 | `balance_below` | Prepaid users who aren't disabled and have less than this amount |
+| `user_ids` | The users with these IDs, up to 1000. Repeat it for each. An ID that nobody has is left out |
 
 ### A user's email address
 

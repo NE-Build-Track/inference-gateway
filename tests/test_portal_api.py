@@ -312,7 +312,20 @@ async def test_users_are_searched_and_paged_by_name(office):
             ("nobody", []),
         ):
             assert {u["id"] for u in (await page(search=text))[0]} == set(expected), text
-        for wrong in ({"limit": 0}, {"limit": 1001}, {"balance_below": "NaN"}):
+        chosen, more = await page(user_ids=[ids[5], ids[0], ids[0], "nobody"])
+        assert {u["id"] for u in chosen} == {ids[0], ids[5]} and not more
+        assert [u["id"] for u in (await page(user_ids=ids, search="zoe"))[0]] == ids[5:]
+        assert (await page(user_ids=ids, limit=6)) == (
+            [u for u in everyone if u["id"] in ids],
+            False,
+        )
+        assert (await page(user_ids="nobody"))[0] == []
+        for wrong in (
+            {"limit": 0},
+            {"limit": 1001},
+            {"balance_below": "NaN"},
+            {"user_ids": ["x"] * 1001},
+        ):
             assert (await c.get("/admin/users", params=wrong)).status_code == 400
         assert (await c.get("/admin/users", params={"after": "none"})).status_code == 404
 
