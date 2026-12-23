@@ -13,6 +13,8 @@ gives both of them web pages. Paying by card comes later, in [its own plan](card
 - Customers join by invitation only.
 - Customer pages don't wait for card payments. Until those exist, staff add credit.
 - The web apps use React, TypeScript and pnpm. Views hold no data loading or transformation. Tests cover at least 95%.
+- Anyone can see one page without signing in: the models and their prices. Search engines can index it, so it is made into plain HTML.
+- English only, with dates and money formatted for the reader. The last two versions of Chrome, Edge, Firefox and Safari.
 - Dependencies start current and stay current. Three of the owner's web skills guide the work.
 
 ## Where it runs
@@ -102,11 +104,10 @@ Each feature has the same files, and each file has one job:
   Security fixes may skip the wait.
 - **Install scripts are blocked** unless we approve the package.
 - **Dependabot** opens grouped updates each week, and security fixes at once, for the web packages, the gateway's Python packages, the Docker base images and the
-  CI actions. The repository has nothing that does this today.
+  CI actions. Each SDK gets its own pull request.
 - CI fails on a known vulnerability of high or critical severity.
 - Before adding a package: does the browser already do it, is it maintained, and does it accept our versions?
 
-On 23 December the gateway had 22 Python packages with newer versions, and no known vulnerabilities.
 
 ## The owner's web skills
 
@@ -167,7 +168,7 @@ Anything that moves money or stops service shows what will change and asks for c
 | Home | The balance, what running requests hold, and how to connect an SDK |
 | Keys | Create, rotate or revoke their own keys |
 | Usage | Their requests and charges, by day and model |
-| Models | What is for sale, and its price |
+| Models | What is for sale, and its price. Anyone can see it without signing in |
 
 Customers never see network costs, margins or other customers. To add credit they contact you, until card payments exist.
 
@@ -186,7 +187,7 @@ admin port stays private, and only `portal-customer` holds that key.
 
 ## Work, as stacked PRs
 
-1. Dependabot, and the gateway's Python packages brought up to date.
+1. Dependabot, and the gateway's Python packages brought up to date (#68 and #69).
 2. The gateway changes above, with a database migration.
 3. The portal's base: the server, both React apps, the skills, CI with the coverage gate, and email sign-in with a fake Resend.
 4. Staff pages.
@@ -209,11 +210,8 @@ admin port stays private, and only `portal-customer` holds that key.
 
 ## Still open
 
-| Question | Recommendation |
+| Question | Where it stands |
 | --- | --- |
-| Should anyone be able to see a page without signing in, such as the models and their prices? | Yes, one page. Search engines need something to find, and it would be made into plain HTML at build time or by the server. Without it, the SEO skill has almost nothing to do |
-| Which browsers? | The last two versions of Chrome, Edge, Firefox and Safari |
-| A name, logo and main colour? | Needed before the customer pages; the staff pages can start plain |
-| Languages? | English only, with dates and money formatted for the reader |
-| The customer site's address, and the email sender? | Needed for the last step only |
-| GitHub or Google sign-in? | Later |
+| A name, logo and main colour | Three concepts are with the owner. Needed before the customer pages; the staff pages can start plain |
+| The customer site's address, and the email sender | Needed for the last step only |
+| GitHub or Google sign-in | Later |
