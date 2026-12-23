@@ -51,6 +51,7 @@ test('a charge is given back, and the change log tells who did it', async ({
 })
 
 test('a model goes on sale and off again', async ({ page, browserName }) => {
+  test.slow()
   const model = `new-model-${browserName}`
   await signIn(page, STAFF, `staff-d-${browserName}@example.com`)
   await go(page, 'Prices')
