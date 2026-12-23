@@ -1,12 +1,15 @@
 """Identity, retail pricing, and the backend-neutral wholesale observation port."""
 
+import re
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any, Literal, Protocol
 
 from inference_gateway.core.models import Characters, Finished, Images, Seconds, Usage
 
-SCOPES = frozenset({"inference", "reports", "admin"})
+SCOPES = frozenset({"inference", "reports", "admin", "portal"})
+# What a customer's own key may do, and so what a customer may manage for themselves.
+CUSTOMER_SCOPES = frozenset({"inference", "reports"})
 QUANTUM = Decimal("0.000000001")
 
 # Observations that further refreshes cannot improve, apart from a late correction.
@@ -75,6 +78,21 @@ def next_refresh(now: float, created: float, settled: bool) -> float:
     if age >= (SETTLED_FOR if settled else UNRESOLVED_FOR):
         return PAUSED
     return now + max(REFRESH_FLOOR, age / 10)
+
+
+EMAIL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
+
+
+def email_address(text: str) -> str:
+    """The one form in which an address is kept and compared.
+
+    ASCII only, and checked before the case is changed: some other letters turn into ASCII ones, so
+    two people's addresses could become the same.
+    """
+    address = text.strip()
+    if address.isascii() and len(address) <= 254 and EMAIL.fullmatch(address.lower()):
+        return address.lower()
+    raise ValueError("Give one email address, such as ann@example.com")
 
 
 @dataclass(frozen=True)

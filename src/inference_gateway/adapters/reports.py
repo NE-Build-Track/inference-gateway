@@ -16,7 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from inference_gateway.adapters.ledger import SQLiteLedger
-from inference_gateway.core.accounting import REALTIME, plain
+from inference_gateway.core.accounting import REALTIME, Missing, Principal, plain
 
 # Reports run in worker threads so a large read cannot stall inference on the event loop. Their
 # Python work still competes for the interpreter lock, so only this many run at once; the rest wait.
@@ -43,6 +43,30 @@ PRIVATE_REPORTS = (
     "/admin/costs",
     "/admin/wholesale",
 )
+# Served on the private port to the customer portal, about the one customer in the path.
+CUSTOMER_REPORTS = (
+    "/portal/users/{user_id}/requests",
+    "/portal/users/{user_id}/usage",
+    "/portal/users/{user_id}/costs",
+)
+# All that a customer is shown of a request.
+CUSTOMER_FIELDS = (
+    "id",
+    "key_id",
+    "model",
+    "protocol",
+    "created",
+    "outcome",
+    "billing_status",
+    "input_tokens",
+    "cached_input_tokens",
+    "output_tokens",
+    "seconds",
+    "characters",
+    "images",
+    "currency",
+    "retail_amount",
+)
 
 
 def epoch(value: str) -> float:
@@ -67,7 +91,7 @@ def unmeasured(row: dict[str, Any]) -> bool:
 
 
 def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -> None:
-    """Adds reports to the public app, for a customer's own usage, or to the private one."""
+    """Adds reports to the public app, for a customer's own usage, or to a private API."""
     limiter: anyio.CapacityLimiter | None = None
 
     async def report(request: Request) -> JSONResponse:
@@ -79,7 +103,8 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
 
     def build(request: Request) -> JSONResponse:
         anthropic = "/organizations/" in request.url.path
-        gateway = request.url.path.startswith("/admin/")
+        customer: str | None = request.path_params.get("user_id")
+        gateway = request.url.path.startswith(("/admin/", "/portal/"))
         costs = request.url.path.endswith(("costs", "cost_report"))
         wholesale = request.url.path.endswith("wholesale")
         key = request.headers.get("x-api-key") or request.headers.get(
@@ -102,8 +127,16 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
 
         if principal is None:
             return error(401, "Invalid API key")
-        if not principal.permits("admin" if gateway or anthropic else "reports"):
+        needed = "portal" if customer else "admin" if gateway or anthropic else "reports"
+        if not principal.permits(needed):
             return error(403, "Insufficient reporting permission")
+        if customer:
+            try:
+                ledger.customer(customer)
+            except Missing:
+                return error(404, "Unknown user")
+            # From here on this is the customer's own view, whatever the key could see.
+            principal = Principal(customer, principal.key_id, frozenset({"reports"}))
         if "request_id" in request.path_params:
             row = ledger.get_request(principal, request.path_params["request_id"])
             return (
@@ -211,6 +244,10 @@ def attach_reports(app: FastAPI, ledger: SQLiteLedger, paths: tuple[str, ...]) -
                 selected = rows[:limit]
                 if more:
                     cursor_after = [selected[-1]["created"], selected[-1]["id"]]
+                if customer:
+                    selected = [
+                        {field: row[field] for field in CUSTOMER_FIELDS} for row in selected
+                    ]
             else:
                 width = q.get("bucket_width", "1d")
                 sizes = {"1m": 60, "1h": 3600, "1d": 86400}

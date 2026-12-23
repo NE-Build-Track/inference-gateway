@@ -1,6 +1,7 @@
 # The portal: web pages for staff and customers
 
-Status: planned. The owner agreed to the main choices on 23 December 2026, listed [below](#agreed-with-the-owner). Nothing is built.
+Status: in progress. The owner agreed to the main choices on 23 December 2026, listed [below](#agreed-with-the-owner), and to start that day.
+The gateway changes come first; there are no pages yet.
 
 Staff manage users, keys, balances and prices with `curl` or the `gateway` command, and customers can see nothing for themselves. The portal
 gives both of them web pages. Paying by card comes later, in [its own plan](card-payments.md).
@@ -191,7 +192,7 @@ Customers never see network costs, margins or other customers. To add credit the
 | Gap today | Change |
 | --- | --- |
 | A user has only a name | An optional `email`, unique, which the change log leaves out |
-| The public container would need an `admin` key | A `portal` permission: look up one user by exact email; read that user's balance, credits and usage; manage keys that can't be `admin`. No list of users, credit, prices, corrections or network costs |
+| The public container would need an `admin` key | A `portal` permission: look up one user by exact email; read that user's balance, credits and usage; manage keys that can't be `admin`; read the prices for sale. No list of users, adding credit, setting prices, corrections or network costs. [Its endpoints](../../product-specs/admin-api.md#for-the-customer-portal) are its own |
 | The change log names the key, and staff would share one | A header with the staff member's address, saved with each change |
 | `/admin/users` returns everyone, without balances | Search, pages and balances |
 | The API describes what it accepts, but not one of its 25 answers | Describe them all, so that the browser client and its types can be generated |
@@ -202,7 +203,7 @@ admin port stays private, and only `portal-customer` holds that key.
 ## Work, as stacked PRs
 
 1. Dependabot, and the gateway's Python packages brought up to date (#68 and #69).
-2. The gateway changes above, with a database migration.
+2. The gateway changes above, with a database migration: first the addresses, permission, staff names and search, then the described answers.
 3. The portal's base: the server, both React apps, the skills, CI with the coverage gate, and email sign-in with a fake Resend.
 4. Staff pages.
 5. Customer pages and invitations.

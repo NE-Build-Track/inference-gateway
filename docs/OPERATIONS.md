@@ -95,6 +95,14 @@ See [accounting](design-docs/accounting.md) for exact monetary semantics and the
 v0.3.0 reads only the live runner standard's metadata (runner contract v1) and routes by capability.
 Later versions don't; see below. v0.3.0's own settings are in its tag's documentation.
 
+## Upgrading from v0.5.0
+
+Not released yet. **Back up the accounting database first**: the next version upgrades it from schema 9 to 10 at its first start and
+keeps the data, but v0.5.0 then refuses it.
+
+- **`GET /admin/users` now gives 100 users at a time**, by name. A script that needs them all must
+  [follow the pages](product-specs/admin-api.md#find-users).
+
 ## Upgrading from v0.4.0 to v0.5.0
 
 No setting changes. **Back up the accounting database first**: v0.5.0 upgrades it from schema 8 to 9 at its first

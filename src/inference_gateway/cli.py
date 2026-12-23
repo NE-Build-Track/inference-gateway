@@ -23,6 +23,9 @@ def _recorded(ledger: SQLiteLedger, args: argparse.Namespace) -> AbstractContext
             name, target, detail = "user.change", args.user_id, {"disabled": True}
         case "users", "billing":
             name, target, detail = "user.change", args.user_id, {"billing": args.billing}
+        case "users", "email":
+            detail = {"email": "changed" if args.email else "removed"}
+            name, target = "user.change", args.user_id
         case "credits", "add":
             detail = {"amount": args.amount, "operation_id": args.operation_id}
             name, target = "credit.add", args.user_id
@@ -51,7 +54,10 @@ def _run(ledger: SQLiteLedger, args: argparse.Namespace) -> Any:
         if args.action == "create":
             result = {
                 "user_id": ledger.create_user(
-                    args.name, "unlimited" if args.unlimited else "prepaid", args.currency
+                    args.name,
+                    "unlimited" if args.unlimited else "prepaid",
+                    args.currency,
+                    args.email,
                 )
             }
         elif args.action == "list":
@@ -60,6 +66,8 @@ def _run(ledger: SQLiteLedger, args: argparse.Namespace) -> Any:
             result = ledger.balance(args.user_id)
         elif args.action == "billing":
             ledger.set_billing(args.user_id, args.billing)
+        elif args.action == "email":
+            ledger.update_user(args.user_id, email=args.email)
         else:
             ledger.disable_user(args.user_id)
     elif args.area == "credits":
@@ -134,9 +142,13 @@ def main() -> None:
     user.add_argument("name")
     user.add_argument("--unlimited", action="store_true", help="Bill later: no balance is checked")
     user.add_argument("--currency", default="usd")
+    user.add_argument("--email", help="Where they get codes to sign in to the portal")
     users.add_parser("list")
     users.add_parser("disable").add_argument("user_id")
     users.add_parser("balance").add_argument("user_id")
+    email = users.add_parser("email", help="Change a user's address, or remove it")
+    email.add_argument("user_id")
+    email.add_argument("email", nargs="?", default="")
     billing = users.add_parser("billing")
     billing.add_argument("user_id")
     billing.add_argument("billing", choices=["prepaid", "unlimited"])

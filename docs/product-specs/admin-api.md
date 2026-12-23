@@ -22,12 +22,13 @@ On the public port every one of these paths is a 404.
 
 ## Endpoints
 
-`GET /admin/openapi.json` describes the request bodies. It needs a key too.
+`GET /admin/openapi.json` describes the request bodies. It needs a key too. The customer portal has
+[its own endpoints](#for-the-customer-portal), under `/portal`.
 
 | Endpoint | What it does |
 | --- | --- |
-| `GET`, `POST /admin/users` | List users, or create one with `name`, and optionally `billing` and `currency` |
-| `GET`, `PATCH /admin/users/{id}` | Read a user, or change `name`, `disabled` or `billing` |
+| `GET`, `POST /admin/users` | [Find users](#find-users), or create one with `name`, and optionally `email`, `billing` and `currency` |
+| `GET`, `PATCH /admin/users/{id}` | Read a user, or change `name`, `email`, `disabled` or `billing` |
 | `GET /admin/users/{id}/balance` | The balance, what running requests hold, and what is available |
 | `GET`, `POST /admin/users/{id}/credits` | List credits, or add one with `amount`, `reason` and `operation_id` |
 | `GET`, `POST /admin/users/{id}/keys` | List keys, or create one with `name`, `scopes` and `expires` |
@@ -51,6 +52,49 @@ The two Anthropic-shaped reports are here too, at `/v1/organizations/usage_repor
   a used version is a 409.
 - **Errors** are `{"error": {"type", "message"}}`: 400 for a bad request, 404 for something that doesn't exist, 409
   for an ID already used. A message never repeats the value that was sent.
+
+### Find users
+
+`GET /admin/users` lists users by name, 100 at a time or up to `limit=1000`, with the balance of each, what running
+requests hold, and what is available. While `has_more` is true, send the last user's `id` as `after` for the next page.
+
+| Parameter | Finds |
+| --- | --- |
+| `search` | Users with this text in their name or email address, or with exactly this ID |
+| `balance_below` | Prepaid users who aren't disabled and have less than this amount |
+
+### A user's email address
+
+An address is optional, and belongs to one user: giving it to a second one is a 409. It is kept in lower case, and must be plain
+ASCII. **Whoever reads mail at that address can sign in to the customer portal as this user**, so check a change before you make
+it. Send `"email": null` to remove an address.
+
+## For the customer portal
+
+These endpoints are for the server behind a customer portal, which is open to the internet. They take a key with the `portal`
+permission, and that key opens nothing else: not `/admin`, not Builder Core's API, and no model.
+
+```sh
+gateway keys create USER_ID --name portal --scopes portal
+```
+
+| Endpoint | What it does |
+| --- | --- |
+| `POST /portal/users/find` | Finds one user by exact `email`, sent in the body |
+| `GET /portal/users/{id}` | That user's name, address, billing and currency |
+| `GET /portal/users/{id}/balance`, `/credits` | Their balance, and the money added to it |
+| `GET /portal/users/{id}/requests`, `/usage`, `/costs` | Their requests and charges, with the [reports' parameters](../design-docs/accounting.md#reporting-api) |
+| `GET`, `POST /portal/users/{id}/keys` | Lists their keys, or creates one with `name`, `scopes` and `expires` |
+| `POST /portal/users/{id}/keys/{key_id}/rotate`, `/revoke` | Replaces a key of theirs, or ends it |
+| `GET /portal/prices` | The prices now for sale |
+
+- **A disabled user is a 404** everywhere here, so disabling someone ends their use of the portal too.
+- **Keys** can have only the `inference` and `reports` permissions. A user's key with any other permission isn't listed, and can't
+  be replaced or ended here. A user can have 50 working keys.
+- **Left out:** what the network charged, margins, the reasons staff gave for credits and corrections, and any list of users.
+
+**Keep this key as safe as an admin key.** A thief who also knows a customer's address or user ID could read that customer's usage
+and replace their keys. So the private port must stay private, and only the portal's server may hold the key.
 
 ## Builder Core's API
 
@@ -114,7 +158,10 @@ These calls aren't in the gateway's change log. Builder Core writes its own log 
 
 Every change made through this API or the `gateway` command is recorded in the same transaction as the change. A
 record has the time, the `actor`, the `action`, its `target`, and a few details such as an amount. The actor is the ID
-of the key that was used, or `cli`. Secrets, users' names and reasons are left out. A repeated operation that changed
-nothing isn't recorded. Records can't be edited or deleted.
+of the key that was used, or `cli`. Secrets, users' names and addresses, and reasons are left out, though a record does say that an
+address changed. A repeated operation that changed nothing isn't recorded. Records can't be edited or deleted.
+
+**When several people share one key**, as behind a staff website, send the person's email address with each change, in the
+`X-Staff-Email` header. It is saved as `staff`. The gateway can't check it: it trusts whoever holds the admin key.
 
 Records come newest first, 100 at a time or up to `limit=1000`. For the next page, send the last record's `id` as `before`.
