@@ -5,7 +5,7 @@ import time
 from dataclasses import replace
 from decimal import Decimal
 
-import httpx
+import httpx2
 import pytest
 from openai import AsyncOpenAI
 
@@ -116,7 +116,9 @@ async def test_registry_generation_usage_and_reports(book, protocol, streaming):
     app = create_app(settings=Settings(accounting_db=ledger.path))
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
+        httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
+        ) as client,
     ):
         body = {
             "model": "fake-model",
@@ -156,8 +158,8 @@ async def test_reporting_access_filters_and_openai_sdk(book):
     _, inference_secret = ledger.create_key(uid, "infer", frozenset({"inference"}))
     _, admin = ledger.create_key(uid, "admin", frozenset({"admin"}))
     app = create_app(settings=Settings(accounting_db=ledger.path))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as client:
         path = "/v1/organization/usage/completions"
         params = {"start_time": int(time.time()) - 60}
@@ -200,8 +202,8 @@ async def test_anthropic_reports_pagination_and_currency(book):
     ledger.record_usage("req_test", Finished("stop", 10, 20))
     _, secret = ledger.create_key(uid, "admin", frozenset({"admin"}))
     app = create_admin_app(ledger)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app),
         base_url="http://test",
         headers={"x-api-key": secret},
     ) as c:
@@ -325,8 +327,10 @@ async def test_wholesale_observations_are_admin_only_and_not_retail(book):
     )
     _, admin = ledger.create_key(uid, "admin", frozenset({"admin"}))
     app = create_admin_app(ledger)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test", headers={"x-api-key": admin}
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app),
+        base_url="http://test",
+        headers={"x-api-key": admin},
     ) as c:
         params = {"start_time": int(time.time()) - 60}
         row = (await c.get("/admin/requests", params=params)).json()["data"][0]
@@ -363,8 +367,8 @@ async def test_unknown_charges_are_not_reported_as_zero_and_detail_is_isolated(b
     other = ledger.create_user("other", "unlimited")
     _, key = ledger.create_key(other, "reader", frozenset({"reports"}))
     app = create_app(settings=Settings(accounting_db=ledger.path))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as c:
         headers = {"x-api-key": secret}
         assert ledger.get_request(ledger.authenticate(secret), "req_test")["retail_amount"] is None
@@ -385,8 +389,8 @@ async def test_currency_groups_do_not_mix_and_anthropic_rejects_non_usd(book):
     begin(book, "eur")
     ledger.record_usage("eur", Finished("stop", 10, 20))
     app = create_admin_app(ledger)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app),
         base_url="http://test",
         headers={"x-api-key": secret},
     ) as c:
@@ -439,8 +443,8 @@ async def test_cost_reports_never_use_scientific_notation(book):
     ledger.record_usage("req_test", Finished("stop", 3, 0))
     ledger.observation("req_test", Observation("observed", "job", "1E-7", "usd"))
     app = create_admin_app(ledger)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as client:
         for path, amount in {
             "/admin/costs": "0.000000300",

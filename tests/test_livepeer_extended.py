@@ -3,7 +3,7 @@
 import json
 from dataclasses import replace
 
-import httpx
+import httpx2
 import pytest
 from anthropic import AsyncAnthropic
 from livepeer_builder.testing import FakeEngine, FakeJobStream, Reply, runner
@@ -152,7 +152,7 @@ async def test_extended_sdk_contract(protocol, streaming, feature):
     engine = scripted(tuple(raw[i : i + 3] for i in range(0, len(raw), 3)))
     app = create_app(LivepeerBackend(engine, OPTIONS))
     options, extra = body(feature, protocol)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         if protocol == "openai":
             client = AsyncOpenAI(
                 api_key="local", base_url="http://test/v1", http_client=http, max_retries=0
@@ -255,8 +255,8 @@ def test_reasoning_history_is_preserved_without_fabricating_signatures():
 async def test_invalid_structured_response_has_no_success(streaming, protocol):
     engine = scripted([frame({"content": '{"city":"Wrong"}'}), *ending()])
     options, _ = body("structured_output", protocol)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(LivepeerBackend(engine, OPTIONS))),
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(LivepeerBackend(engine, OPTIONS))),
         base_url="http://test",
     ) as http:
         response = await http.post(
@@ -542,11 +542,11 @@ async def test_remaining_request_controls_through_sdk(protocol, streaming, featu
     if protocol == "anthropic":
         options["max_tokens"] = 2048
     if feature == "sampling":
-        options["top_p"] = 0.5
         if protocol == "anthropic":
-            options["top_k"] = 3
+            # No longer arguments of the SDK, though the gateway still takes them.
+            options["extra_body"] = {"top_p": 0.5, "top_k": 3}
         else:
-            options.update(seed=0, presence_penalty=0.5, frequency_penalty=-0.5)
+            options.update(top_p=0.5, seed=0, presence_penalty=0.5, frequency_penalty=-0.5)
     elif feature == "reasoning_control":
         if protocol == "anthropic":
             options["thinking"] = {"type": "enabled", "budget_tokens": 1024}
@@ -564,7 +564,7 @@ async def test_remaining_request_controls_through_sdk(protocol, streaming, featu
             }
         )
         options["messages"][0]["content"] = [{"type": "text", "text": "hello"}, media]
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(backend))) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=create_app(backend))) as http:
         if protocol == "openai":
             client = AsyncOpenAI(api_key="local", base_url="http://test/v1", http_client=http)
             result = await client.chat.completions.create(**options, stream=streaming)

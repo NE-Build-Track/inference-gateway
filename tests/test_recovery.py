@@ -6,7 +6,7 @@ what a deployed engine computes for the same record (Core D71).
 
 import json
 
-import httpx
+import httpx2
 import pytest
 from livepeer_builder import (
     ActorContext,
@@ -154,8 +154,8 @@ async def test_a_failed_job_is_answered_by_its_recovery(mode, recovery, fails, e
     )
     app = app_for(mode, engine)
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.post(PATH, json=BODY)
     job = await only_job(engine)
@@ -193,8 +193,8 @@ async def test_the_anthropic_shape_carries_the_same_decision(recovery, fails, ex
         streaming=True, runners=[chat_runner()], replies={("chat", PATH): scripted(fails)}
     )
     app = app_for("validated", engine)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as client:
         response = await client.post(
             "/v1/messages",
@@ -218,8 +218,8 @@ async def test_a_failure_after_the_stream_opened_ends_it_with_an_error_frame():
     )
     engine = FakeEngine(streaming=True, runners=[chat_runner()], replies={("chat", PATH): reply})
     app = app_for("validated", engine)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as client:
         response = await client.post(PATH, json={**BODY, "stream": True})
     assert (await only_job(engine)).recovery == "check"
@@ -346,8 +346,8 @@ async def test_an_engine_error_with_no_job_keeps_each_routes_answer(mode, error,
     )
     app = app_for(mode, engine)
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.post(PATH, json=BODY)
     assert response.status_code == status

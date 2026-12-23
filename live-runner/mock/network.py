@@ -19,7 +19,7 @@ from typing import Any
 from uuid import uuid4
 
 import anthropic
-import httpx
+import httpx2
 import openai
 import uvicorn
 from livepeer_builder import EngineSupply
@@ -95,9 +95,9 @@ class Network:
             **options,
         )
 
-    def http(self) -> httpx.AsyncClient:
+    def http(self) -> httpx2.AsyncClient:
         headers = {"Authorization": f"Bearer {self.key}"}
-        return httpx.AsyncClient(base_url=self.base, headers=headers, timeout=60)
+        return httpx2.AsyncClient(base_url=self.base, headers=headers, timeout=60)
 
     def customer(self, credit: str) -> str:
         """Another customer's key."""
@@ -228,7 +228,7 @@ async def real_node(runner: str, directory: Path) -> AsyncIterator[str]:
     async with (
         container(name + "-node", NODE_IMAGE, "livepeer-orchestrator", directory / "node"),
         container(name + "-discovery", NODE_IMAGE, "livepeer-discovery", directory / "discovery"),
-        httpx.AsyncClient() as client,
+        httpx2.AsyncClient() as client,
     ):
         url = f"http://127.0.0.1:{found}/discovery"
         for _ in range(100):
@@ -242,7 +242,7 @@ async def real_node(runner: str, directory: Path) -> AsyncIterator[str]:
                 if ready == len(MODELS):
                     yield url
                     return
-            except (httpx.HTTPError, ValueError):
+            except (httpx2.HTTPError, ValueError):
                 pass
             await asyncio.sleep(0.2)
         logs = await asyncio.to_thread(

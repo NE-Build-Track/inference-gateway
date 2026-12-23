@@ -267,7 +267,7 @@ async def test_a_repeat_after_a_refused_payment_is_the_job_accounting_finds():
 
 
 async def test_cached_usage_roundtrips_through_anthropic_stream_sdk():
-    import httpx
+    import httpx2
     from anthropic import AsyncAnthropic
 
     from inference_gateway.app import create_app
@@ -281,7 +281,7 @@ async def test_cached_usage_roundtrips_through_anthropic_stream_sdk():
             yield Finished("stop", 100, 5, 80)
 
     app = create_app(MeasuredBackend())
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         client = AsyncAnthropic(base_url="http://test", api_key="local", http_client=http)
         async with client.messages.stream(
             model="test", max_tokens=10, messages=[{"role": "user", "content": "hi"}]

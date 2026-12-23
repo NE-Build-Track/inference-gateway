@@ -9,7 +9,7 @@ import tempfile
 from decimal import Decimal
 from pathlib import Path
 
-import httpx
+import httpx2
 from livepeer_builder import EngineSupply
 from livepeer_builder.testing import ScriptedStreamTransport, StreamScript, make_engine, runner
 
@@ -57,8 +57,8 @@ async def main() -> None:
                 engine_factory=factory,
             )
             async with app.router.lifespan_context(app):
-                async with httpx.AsyncClient(
-                    transport=httpx.ASGITransport(app=app), base_url="http://fixture"
+                async with httpx2.AsyncClient(
+                    transport=httpx2.ASGITransport(app=app), base_url="http://fixture"
                 ) as client:
                     assert (await client.get("/readyz")).status_code == 200
                     for route in ["/v1/chat/completions", "/v1/messages"]:

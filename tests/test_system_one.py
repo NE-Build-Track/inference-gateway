@@ -10,7 +10,6 @@ from decimal import Decimal
 from uuid import UUID
 
 import anthropic as anthropic_sdk
-import httpx
 import httpx2
 import openai as openai_sdk
 import pytest
@@ -132,7 +131,7 @@ def gateway(*supply, replies=None, tmp_path=None, prices=None, routes=None):
 
 
 def http_client(app):
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://test")
 
 
 def decisions_sdk(app, secret="unused", retry=None):

@@ -90,7 +90,7 @@ async def openai_case(client, streaming, tools=False, followup=None):
 
 async def anthropic_case(client, streaming, tools=False, followup=None):
     messages = [{"role": "user", "content": "Say hello in one short sentence."}]
-    args = {"model": MODEL, "max_tokens": 160, "temperature": 0}
+    args = {"model": MODEL, "max_tokens": 160, "extra_body": {"temperature": 0}}
     if tools:
         messages = [{"role": "user", "content": "Use weather to get the weather in Boston."}]
         args["tools"] = [

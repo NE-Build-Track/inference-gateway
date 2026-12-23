@@ -1,6 +1,6 @@
 import json
 
-import httpx
+import httpx2
 import pytest
 from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
@@ -12,7 +12,7 @@ from inference_gateway.testing import FakeBackend
 @pytest.fixture
 async def clients():
     app = create_app(FakeBackend({"weather": {"city": "Boston"}}))
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         yield (
             AsyncOpenAI(api_key="fake", base_url="http://test/v1", http_client=http),
             AsyncAnthropic(api_key="fake", base_url="http://test", http_client=http),

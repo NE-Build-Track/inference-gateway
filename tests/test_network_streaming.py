@@ -4,7 +4,7 @@ import asyncio
 import socket
 from contextlib import asynccontextmanager
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
 from runner_helpers import CHAT, allot, runner_metadata
@@ -55,7 +55,7 @@ async def test_first_delta_arrives_before_finish_and_disconnect_closes_backend(p
     if protocol == "anthropic":
         body["max_tokens"] = 100
     async with serve(create_app(backend, Settings(timeout_seconds=20))) as url:
-        async with httpx.AsyncClient(base_url=url, timeout=3) as client:
+        async with httpx2.AsyncClient(base_url=url, timeout=3) as client:
             async with client.stream(
                 "POST", path, json=body, headers={"anthropic-version": "2023-06-01"}
             ) as response:
@@ -113,7 +113,7 @@ async def test_livepeer_socket_disconnect_preserves_engine_outcome(protocol, mod
             if protocol == "anthropic":
                 body["max_tokens"] = 100
             if mode == "streaming":
-                async with httpx.AsyncClient(base_url=url, timeout=3) as client:
+                async with httpx2.AsyncClient(base_url=url, timeout=3) as client:
                     async with client.stream(
                         "POST", path, json=body, headers={"anthropic-version": "2023-06-01"}
                     ) as response:

@@ -2,7 +2,7 @@ import json
 import time
 from decimal import Decimal
 
-import httpx
+import httpx2
 import pytest
 from livepeer_builder.testing import Fails, FakeEngine, Reply, runner
 from runner_helpers import runner_metadata
@@ -97,8 +97,8 @@ async def test_native_http_keeps_bytes_and_accounts(endpoint, tmp_path):
         "anthropic-beta": "future-beta",
     }
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             result = await client.post(PATHS[endpoint], content=raw, headers=headers)
             assert result.status_code == 200, result.text
@@ -128,8 +128,8 @@ async def test_native_http_errors_keep_status_and_bytes_without_usage(tmp_path, 
         tmp_path,
     )
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.post(
                 "/v1/responses",
@@ -163,8 +163,8 @@ async def test_forwarded_native_errors_disable_sdk_retries(status, streaming):
     if streaming:
         body["stream_options"] = {"include_usage": True}
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.post("/v1/chat/completions", json=body)
     # SDKs retry 429/5xx by default; each retry would be a new paid request.
@@ -176,8 +176,8 @@ async def test_a_retired_model_is_refused_by_name_and_not_listed(tmp_path):
     app, engine, ledger, secret = setup("chat_completions", b"{}", tmp_path)
     ledger.retire_price("v1")
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app),
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app),
             base_url="http://test",
             headers={"authorization": "Bearer " + secret},
         ) as client:
@@ -200,7 +200,7 @@ async def test_default_sdk_retries_do_not_repeat_forwarded_native_error(protocol
     app, engine, _, _ = setup(endpoint, reply)
     messages = [{"role": "user", "content": "hello"}]
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
             if protocol == "openai":
                 client = AsyncOpenAI(base_url="http://test/v1", api_key="local", http_client=http)
                 with pytest.raises(OpenAIStatusError):
@@ -223,8 +223,8 @@ async def test_native_stream_unknown_events_are_unchanged():
         Reply(content_type="text/event-stream", chunks=tuple(bytes([b]) for b in raw)),
     )
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.post(
                 "/v1/chat/completions",
@@ -250,8 +250,8 @@ async def test_native_stream_unknown_events_are_unchanged():
 async def test_invalid_request_or_a_busy_runner_never_dispatches(body, status):
     app, engine, _, _ = setup("chat_completions", Reply(), capacity=0)
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.post("/v1/chat/completions", content=body)
             assert response.status_code == status
@@ -278,8 +278,8 @@ async def test_a_coding_agents_custom_tool_reaches_the_runner():
     app, engine, _, _ = setup("chat_completions", reply)
     tools = [{"type": "custom", "custom": {"name": "apply_patch"}}, {"type": "web_search"}]
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.post(
                 "/v1/chat/completions", json={**BODIES["chat_completions"], "tools": tools}
@@ -304,8 +304,8 @@ async def test_incomplete_response_keeps_provider_payload_and_measured_usage(tmp
         tmp_path,
     )
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.post(
                 "/v1/responses",
@@ -324,8 +324,8 @@ async def test_encoded_response_is_not_returned_as_unencoded_json():
         "responses", Reply(headers=(("Content-Encoding", "gzip"),), chunks=(b"compressed",))
     )
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             result = await client.post("/v1/responses", json=BODIES["responses"])
     assert result.status_code == 502
@@ -335,8 +335,8 @@ async def test_encoded_response_is_not_returned_as_unencoded_json():
 async def test_authentication_precedes_native_dispatch(tmp_path):
     app, engine, _, _ = setup("chat_completions", Reply(), tmp_path)
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             result = await client.post("/v1/chat/completions", json={"model": "m"})
     assert result.status_code == 401 and not engine.jobs.requests
@@ -365,8 +365,8 @@ async def test_native_deadline_before_headers_returns_504():
 
     backend = WaitingBackend()
     app = create_app(settings=Settings(timeout_seconds=0.01), native_backend=backend)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as client:
         result = await client.post("/v1/chat/completions", json={"model": "m"})
     assert result.status_code == 504 and backend.cancelled
@@ -488,7 +488,7 @@ async def test_native_routes_work_through_provider_sdks(endpoint):
         Reply(content_type="application/json", chunks=(json.dumps(payloads[endpoint]).encode(),)),
     )
     async with app.router.lifespan_context(app):
-        http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        http = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://test")
         if endpoint == "messages":
             async with AsyncAnthropic(
                 base_url="http://test", api_key="local", http_client=http, max_retries=0
@@ -535,8 +535,8 @@ async def test_engine_failures_keep_timeout_and_availability_status(kind, paid, 
         Fails(kind=kind, message="private backend detail", payment_sent=paid),
     )
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             response = await client.post("/v1/chat/completions", json=BODIES["chat_completions"])
     assert response.status_code == expected
@@ -603,8 +603,8 @@ async def test_native_image_input_preserves_bytes_and_accounts(endpoint, streami
     )
     raw = json.dumps(body, indent=2).encode()
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://test"
         ) as client:
             result = await client.post(
                 PATHS[endpoint],
@@ -647,7 +647,7 @@ async def test_the_anthropic_beta_client_reaches_a_native_route():
         "messages", Reply(content_type="application/json", chunks=(json.dumps(answer).encode(),))
     )
     async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
             client = AsyncAnthropic(
                 api_key="local", base_url="http://test", http_client=http, max_retries=0
             )

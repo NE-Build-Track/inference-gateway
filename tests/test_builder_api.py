@@ -6,7 +6,7 @@ import os
 import sys
 from decimal import Decimal
 
-import httpx
+import httpx2
 from livepeer_builder import EngineSupply
 from livepeer_builder.http.app import create_app as whole_builder_app
 from livepeer_builder.testing import (
@@ -92,9 +92,9 @@ async def test_the_private_port_serves_the_running_engine(tmp_path):
             port = app.state.admin_port
             headers = {"Authorization": "Bearer " + key}
             async with (
-                httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", headers=headers) as private,
-                httpx.AsyncClient(
-                    transport=httpx.ASGITransport(app=app), base_url="http://t", headers=headers
+                httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}", headers=headers) as private,
+                httpx2.AsyncClient(
+                    transport=httpx2.ASGITransport(app=app), base_url="http://t", headers=headers
                 ) as public,
             ):
                 who = await private.get("/builder/v1/me")

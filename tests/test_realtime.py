@@ -8,7 +8,7 @@ import time
 from contextlib import asynccontextmanager
 from decimal import Decimal
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
 import websockets
@@ -613,8 +613,8 @@ async def test_a_session_lost_by_the_network_is_told_apart():
 
 
 async def listed(app, key="local", **headers):
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+    transport = httpx2.ASGITransport(app=app)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://test") as http:
         answer = await http.get("/v1/models", headers={"authorization": "Bearer " + key, **headers})
     return [model.get("id") or model["name"] for model in answer.json().get("data", [])]
 

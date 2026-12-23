@@ -3,7 +3,7 @@
 import time
 from decimal import Decimal
 
-import httpx
+import httpx2
 import pytest
 from livepeer_builder.testing import Reply
 from test_native_http import setup
@@ -35,8 +35,8 @@ async def test_a_lost_usage_report_is_sent_again_and_the_operator_sees_the_image
     app, _, ledger, secret = setup("image_generations", ANSWER, tmp_path)
     ledger.set_price(Price.by_image("a1", "m", "usd", Decimal("0.03")))
     async with app.router.lifespan_context(app):
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        transport = httpx2.ASGITransport(app=app)
+        async with httpx2.AsyncClient(transport=transport, base_url="http://test") as client:
             answer = await client.post(
                 "/v1/images/generations",
                 json={"model": "m", "prompt": "A quay", "n": None},

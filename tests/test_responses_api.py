@@ -1,6 +1,6 @@
 import json
 
-import httpx
+import httpx2
 import pytest
 from livepeer_builder.testing import FakeEngine, Reply, runner
 from openai import AsyncOpenAI
@@ -53,7 +53,7 @@ def backend(frames):
 @pytest.mark.parametrize("native", [False, True])
 async def test_responses_sdk_text_and_usage(native, streaming):
     selected, engine = backend(await native_frames()) if native else (FakeBackend(), None)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(selected))) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=create_app(selected))) as http:
         client = AsyncOpenAI(
             api_key="test", base_url="http://test/v1", http_client=http, max_retries=0
         )
@@ -92,7 +92,7 @@ async def test_runner_answer_capped_by_max_output_tokens_is_delivered(streaming)
 
     frames = [f async for f in stream(events(), ResponseIdentity("resp_runner", "gemma", 123))]
     selected, _ = backend(frames)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(selected))) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=create_app(selected))) as http:
         client = AsyncOpenAI(
             api_key="test", base_url="http://test/v1", http_client=http, max_retries=0
         )
@@ -112,7 +112,7 @@ async def test_runner_answer_capped_by_max_output_tokens_is_delivered(streaming)
 async def test_native_function_call_and_stateless_result(streaming):
     selected, engine = backend(await native_frames(True))
     app = create_app(selected)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         client = AsyncOpenAI(
             api_key="test", base_url="http://test/v1", http_client=http, max_retries=0
         )
@@ -171,8 +171,8 @@ async def test_native_function_call_and_stateless_result(streaming):
 )
 async def test_unsupported_responses_fail_before_dispatch(extra):
     selected, engine = backend(await native_frames())
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(selected)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(selected)), base_url="http://test"
     ) as http:
         result = await http.post("/v1/responses", json={"model": "gemma", "input": "hi", **extra})
     assert result.status_code == 400 and not engine.jobs.requests
@@ -180,8 +180,8 @@ async def test_unsupported_responses_fail_before_dispatch(extra):
 
 async def test_catalog_auth_and_no_paid_dispatch():
     selected, engine = backend(await native_frames())
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(selected, Settings(api_key="secret"))),
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(selected, Settings(api_key="secret"))),
         base_url="http://test",
     ) as http:
         assert (await http.get("/v1/models")).status_code == 401
@@ -235,8 +235,8 @@ async def test_responses_registry_usage_and_job_correlation(tmp_path, streaming)
     selected._usage_recorder = ledger.record_usage
     selected._job_recorder = ledger.bind_job
     app = create_app(selected, Settings(backend="livepeer", accounting_db=ledger.path))
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
     ) as http:
         headers = {"Authorization": "Bearer " + key}
         catalog = await http.get("/v1/models", headers=headers)
@@ -270,8 +270,8 @@ async def test_models_excludes_unpriced_and_reports_only_key(tmp_path):
     _, key = ledger.create_key(uid, "test", frozenset({"inference"}))
     _, reports = ledger.create_key(uid, "reports", frozenset({"reports"}))
     selected, engine = backend(await native_frames())
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(
             app=create_app(selected, Settings(accounting_db=ledger.path))
         ),
         base_url="http://test",
@@ -291,8 +291,8 @@ async def test_native_stream_failure_has_no_success_terminal():
     del last["response"]["usage"]
     frames[-1] = "data: " + json.dumps(last) + "\n\n"
     selected, _ = backend(frames)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(selected)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(selected)), base_url="http://test"
     ) as http:
         result = await http.post(
             "/v1/responses", json={"model": "gemma", "input": "hi", "stream": True}
@@ -316,8 +316,8 @@ async def test_responses_image_input_forwarding():
             mode="validated",
         ),
     )
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(selected)), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app(selected)), base_url="http://test"
     ) as http:
         result = await http.post(
             "/v1/responses",
@@ -378,7 +378,7 @@ async def test_native_cancellation_and_deadline_close_engine_stream(monkeypatch,
 
 async def test_sdk_responses_stream_accumulator():
     selected, _ = backend(await native_frames())
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(selected))) as http:
+    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=create_app(selected))) as http:
         client = AsyncOpenAI(
             api_key="test", base_url="http://test/v1", http_client=http, max_retries=0
         )
@@ -388,8 +388,8 @@ async def test_sdk_responses_stream_accumulator():
 
 
 async def test_responses_truncation_is_incomplete():
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app()), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app()), base_url="http://test"
     ) as http:
         for streaming in (False, True):
             result = await http.post(
@@ -418,8 +418,8 @@ async def test_responses_truncation_is_incomplete():
 
 
 async def test_responses_structured_text():
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app()), base_url="http://test"
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=create_app()), base_url="http://test"
     ) as http:
         result = await http.post(
             "/v1/responses",

@@ -7,7 +7,7 @@ import time
 from contextlib import asynccontextmanager
 from decimal import Decimal
 
-import httpx
+import httpx2
 import pytest
 from openai import AsyncOpenAI
 
@@ -36,9 +36,9 @@ class Office:
 
     @asynccontextmanager
     async def client(self, key=None, app=None):
-        transport = httpx.ASGITransport(app=app or create_admin_app(self.ledger))
+        transport = httpx2.ASGITransport(app=app or create_admin_app(self.ledger))
         headers = {"Authorization": f"Bearer {key or self.admin}"}
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             transport=transport, base_url="http://t", headers=headers
         ) as c:
             yield c
@@ -225,11 +225,11 @@ async def test_the_private_port_opens_and_closes_with_the_gateway(office):
     headers = {"Authorization": "Bearer " + office.admin}
     async with app.router.lifespan_context(app):
         url = f"http://127.0.0.1:{app.state.admin_port}"
-        async with httpx.AsyncClient(base_url=url, headers=headers) as c:
+        async with httpx2.AsyncClient(base_url=url, headers=headers) as c:
             assert (await c.get("/admin/users")).status_code == 200
             assert (await c.post("/v1/chat/completions", json=CHAT)).status_code == 404
-    async with httpx.AsyncClient(base_url=url) as c:
-        with pytest.raises(httpx.ConnectError):
+    async with httpx2.AsyncClient(base_url=url) as c:
+        with pytest.raises(httpx2.ConnectError):
             await c.get("/admin/users")
 
 
