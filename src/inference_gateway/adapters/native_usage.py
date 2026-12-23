@@ -5,7 +5,7 @@ from typing import Any
 
 from inference_gateway.backends.sse import SSEDecoder
 from inference_gateway.core.backend import BackendError
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Characters, Finished, Usage
 
 
 def _count(value: Any) -> int:
@@ -171,4 +171,29 @@ class UsageObserver:
             or (require_success and self.failed)
         ):
             raise BackendError("Native response lacks successful terminal usage")
+        return self.measured
+
+
+class SpeechObserver:
+    """Speech reports no usage: whole audio is charged for its text, which the gateway counted."""
+
+    failed = False
+
+    def __init__(self, characters: int) -> None:
+        self.characters = Characters(characters)
+        self.measured: Usage | None = None
+        self.started = False
+
+    def feed(self, chunk: bytes) -> bytes:
+        self.started = self.started or bool(chunk)
+        return chunk
+
+    def so_far(self) -> Usage | None:
+        """The runner has the whole text, so a client that leaves once audio comes pays for it."""
+        return self.characters if self.started else None
+
+    def finish(self, *, require_success: bool = True, require_usage: bool = True) -> Usage | None:
+        if not self.started:
+            raise BackendError("Speech answer has no audio")
+        self.measured = self.characters
         return self.measured

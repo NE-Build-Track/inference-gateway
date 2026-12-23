@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Any, Literal, Protocol
 
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Characters, Finished, Usage
 
 SCOPES = frozenset({"inference", "reports", "admin"})
 QUANTUM = Decimal("0.000000001")
@@ -53,8 +53,10 @@ def plain(amount: Decimal) -> str:
     return format(amount, "f")
 
 
-def believable(usage: Finished) -> bool:
+def believable(usage: Usage) -> bool:
     """Whether a runner's counts could be real. A count that can't be is never charged or kept."""
+    if isinstance(usage, Characters):
+        return True  # The gateway counted them itself.
     return max(usage.input_tokens, usage.output_tokens) <= MAX_REQUEST_TOKENS
 
 
@@ -80,7 +82,7 @@ class Principal:
         return scope in self.scopes or "admin" in self.scopes
 
 
-Unit = Literal["token", "minute"]
+Unit = Literal["token", "minute", "character"]
 Billing = Literal["prepaid", "unlimited"]
 
 # How many seconds a session holds money for, beyond its time so far.
@@ -89,7 +91,7 @@ SESSION_AHEAD = 60
 
 @dataclass(frozen=True)
 class Price:
-    """A model's retail rate: by tokens, or with `per_minute` by the time a session is open."""
+    """A model's retail rate: by tokens, by a session's open time, or by the characters spoken."""
 
     version: str
     model: str
@@ -99,10 +101,16 @@ class Price:
     cached_input_per_million: Decimal | None = None
     per_minute: Decimal | None = None
     hold: Decimal = DEFAULT_HOLD
+    per_million_characters: Decimal | None = None
 
     @classmethod
     def by_minute(cls, version: str, model: str, currency: str, rate: Decimal) -> "Price":
         return cls(version, model, currency, Decimal(0), Decimal(0), None, rate)
+
+    @classmethod
+    def by_character(cls, version: str, model: str, currency: str, rate: Decimal) -> "Price":
+        zero = Decimal(0)
+        return cls(version, model, currency, zero, zero, per_million_characters=rate)
 
     @property
     def free(self) -> bool:
@@ -111,18 +119,33 @@ class Price:
             self.output_per_million,
             self.cached_input_per_million,
             self.per_minute,
+            self.per_million_characters,
         )
         return not any(rates)
 
-    def set_aside(self, seconds: int = 0) -> Decimal:
-        """What a running request holds: a session's time so far and one more minute, or `hold`."""
+    def set_aside(self, seconds: int = 0, characters: int = 0) -> Decimal:
+        """What a running request holds: a session's time so far and one more minute, speech's whole
+        charge, which is known before it starts, or `hold`."""
         if self.free:
             return Decimal(0)
+        if self.unit == "character":
+            return self.charge_characters(characters)
         return self.hold if self.per_minute is None else self.charge_time(seconds + SESSION_AHEAD)
 
     @property
     def unit(self) -> Unit:
+        if self.per_million_characters is not None:
+            return "character"
         return "token" if self.per_minute is None else "minute"
+
+    def charge_characters(self, characters: int) -> Decimal:
+        if self.per_million_characters is None or characters < 0:
+            raise ValueError("Speech needs a character price and a count")
+        with localcontext() as context:
+            context.prec = 50
+            return (Decimal(characters) * self.per_million_characters / 1000000).quantize(
+                QUANTUM, rounding=ROUND_HALF_EVEN
+            )
 
     def charge_time(self, seconds: int) -> Decimal:
         if self.per_minute is None or seconds < 0:
@@ -147,14 +170,15 @@ class Price:
             self.output_per_million,
             self.cached_input_per_million or self.input_per_million,
             self.per_minute or Decimal(0),
+            self.per_million_characters or Decimal(0),
             self.hold,
         ):
             if not rate.is_finite() or rate < 0 or rate > Decimal("1000000000"):
                 raise ValueError("Invalid retail rate")
 
     def charge(self, usage: Finished) -> Decimal:
-        if self.per_minute is not None:
-            raise ValueError("A minute price doesn't charge tokens")
+        if self.unit != "token":
+            raise ValueError(f"A {self.unit} price doesn't charge tokens")
         if (
             usage.input_tokens < 0
             or usage.output_tokens < 0
@@ -215,7 +239,7 @@ class Observation:
 
 class AccountingSource(Protocol):
     async def observe(
-        self, request_id: str, job_id: str | None, usage: Finished | None, created: float
+        self, request_id: str, job_id: str | None, usage: Usage | None, created: float
     ) -> Observation:
         """Read/reconcile accounting only; never run inference or invent a zero cost.
 

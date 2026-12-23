@@ -25,6 +25,7 @@ this renderer does not create them.
 | `responses` | `/v1/responses` | Input/output/cache usage from terminal response events; stateless profile only |
 | `messages` | `/v1/messages` | Combine message-start/message-delta usage by protocol semantics, without double counting |
 | `systemone` | `/v1/systemone` | Input/output usage from the unary response; zero output is valid; no streaming |
+| `speech` | `/v1/audio/speech` | None from the runner: the gateway counts the characters of `input`. The bundle has no runtime for it |
 
 These profiles define test targets, not claims that a declared runtime passes. Native
 requests retain backend validation semantics. Profiles do not promise every provider

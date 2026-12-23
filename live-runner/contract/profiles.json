@@ -22,5 +22,11 @@
     "profile": "typesafe.systemone.v1",
     "usage": "systemone.final.v1",
     "stream_usage": "unsupported"
+  },
+  "speech": {
+    "path": "/v1/audio/speech",
+    "profile": "openai.speech.v1",
+    "usage": "speech.characters.v1",
+    "stream_usage": "none"
   }
 }

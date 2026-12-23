@@ -160,3 +160,13 @@ type Event = BlockStart | Delta | BlockEnd | Finished
 class Completion:
     content: tuple[Output, ...]
     finish: Finished
+
+
+@dataclass(frozen=True)
+class Characters:
+    """What speech is measured by: the characters of the text it was made from."""
+
+    count: int
+
+
+Usage = Finished | Characters

@@ -41,7 +41,7 @@ from inference_gateway.core.accounting import (
     next_refresh,
     plain,
 )
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Characters, Finished
 
 SCHEMA = """
 CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT NOT NULL, disabled INTEGER NOT NULL DEFAULT 0);
@@ -109,9 +109,15 @@ CREATE TRIGGER immutable_audit_update BEFORE UPDATE ON audit BEGIN
 CREATE TRIGGER immutable_audit_delete BEFORE DELETE ON audit BEGIN
  SELECT RAISE(ABORT,'The change log is immutable'); END;
 """
+SPEECH = """
+ALTER TABLE prices ADD COLUMN per_million_characters TEXT;
+ALTER TABLE requests ADD COLUMN characters INTEGER;
+CREATE TRIGGER immutable_characters_price BEFORE UPDATE OF per_million_characters ON prices BEGIN
+ SELECT RAISE(ABORT,'Price versions are immutable'); END;
+"""
 # SCHEMA is number 5. Each later number is one step, and an earlier database takes those it lacks.
 FIRST_VERSION = 5
-STEPS = {6: BALANCES, 7: AUDIT}
+STEPS = {6: BALANCES, 7: AUDIT, 8: SPEECH}
 SCHEMA_VERSION = max(STEPS)
 BUSY_SECONDS = 5  # How long a write waits for another one.
 REPORT_FILTERS = frozenset({"key_id", "user_id", "model", "outcome"})
@@ -149,6 +155,7 @@ def _price(row: sqlite3.Row) -> Price:
         rate("cached_rate"),
         rate("per_minute"),
         Decimal(row["price_hold"] if "price_hold" in row.keys() else row["hold"]),  # noqa: SIM118
+        rate("per_million_characters"),
     )
 
 
@@ -556,7 +563,7 @@ class SQLiteLedger:
 
         db.execute(
             "INSERT INTO prices(version,model,currency,input_rate,output_rate,active,cached_rate,"
-            "unit,per_minute,hold) VALUES (?,?,?,?,?,1,?,?,?,?)",
+            "unit,per_minute,hold,per_million_characters) VALUES (?,?,?,?,?,1,?,?,?,?,?)",
             (
                 price.version,
                 price.model,
@@ -567,6 +574,7 @@ class SQLiteLedger:
                 price.unit,
                 text(price.per_minute),
                 str(price.hold),
+                text(price.per_million_characters),
             ),
         )
 
@@ -582,6 +590,7 @@ class SQLiteLedger:
         backend: str,
         protocol: str,
         unit: Unit = "token",
+        characters: int = 0,
     ) -> bool:
         """Admits a request, or raises. True: it holds part of a prepaid balance."""
         with self.connection() as db:
@@ -603,7 +612,7 @@ class SQLiteLedger:
                         f"This model is priced in {price['currency']}, "
                         f"and your balance is in {user['currency']}."
                     )
-                hold = _price(price).set_aside()
+                hold = _price(price).set_aside(characters=characters)
                 available = Decimal(user["balance"]) - self._held(db, principal.user_id)
                 # A price may hold nothing, but it still needs a balance to charge.
                 if available <= 0 or available < hold:
@@ -634,7 +643,7 @@ class SQLiteLedger:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT r.*,p.version,p.currency,p.input_rate,p.output_rate,p.cached_rate,"
-                "p.per_minute,p.hold AS price_hold FROM requests r "
+                "p.per_minute,p.per_million_characters,p.hold AS price_hold FROM requests r "
                 "JOIN prices p ON p.version=r.price_version "
                 "WHERE r.id=?",
                 (request_id,),
@@ -650,21 +659,7 @@ class SQLiteLedger:
                     raise ValueError("Conflicting usage; use an explicit adjustment")
                 return
             price = _price(row)
-            charge = price.charge(usage)
-            db.execute(
-                "INSERT INTO entries VALUES (?,?,?,?,?,?,?)",
-                (
-                    "charge_" + request_id,
-                    request_id,
-                    "charge",
-                    plain(charge),
-                    price.currency,
-                    "measured usage",
-                    time.time(),
-                ),
-            )
-            if row["prepaid"]:
-                self._move(db, row["user_id"], -charge)
+            self._charge(db, request_id, row, price, price.charge(usage), "measured usage")
             db.execute(
                 "UPDATE requests SET "
                 "input_tokens=?,output_tokens=?,cached_input_tokens=?,"
@@ -694,22 +689,8 @@ class SQLiteLedger:
                 if row["seconds"] != seconds:
                     raise ValueError("Conflicting duration; use an explicit adjustment")
                 return
-            price, now = _price(row), time.time()
-            charge = price.charge_time(seconds)
-            db.execute(
-                "INSERT INTO entries VALUES (?,?,?,?,?,?,?)",
-                (
-                    "charge_" + request_id,
-                    request_id,
-                    "charge",
-                    plain(charge),
-                    price.currency,
-                    "session time",
-                    now,
-                ),
-            )
-            if row["prepaid"]:
-                self._move(db, row["user_id"], -charge)
+            price = _price(row)
+            self._charge(db, request_id, row, price, price.charge_time(seconds), "session time")
             db.execute(
                 "UPDATE requests SET seconds=?,input_tokens=?,output_tokens=?,"
                 "cached_input_tokens=?,billing_status='charged',hold=NULL,updated=? WHERE id=?",
@@ -720,10 +701,59 @@ class SQLiteLedger:
                         if usage is None
                         else (usage.input_tokens, usage.output_tokens, usage.cached_input_tokens)
                     ),
-                    now,
+                    time.time(),
                     request_id,
                 ),
             )
+
+    def record_speech(self, request_id: str, used: Characters) -> None:
+        """Charges speech once, for the characters of its text."""
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT r.characters,r.user_id,r.prepaid,p.* FROM requests r "
+                "JOIN prices p ON p.version=r.price_version WHERE r.id=?",
+                (request_id,),
+            ).fetchone()
+            if not row:
+                raise Missing("Unknown request")
+            if row["characters"] is not None:
+                if row["characters"] != used.count:
+                    raise ValueError("Conflicting characters; use an explicit adjustment")
+                return
+            price = _price(row)
+            charge = price.charge_characters(used.count)
+            self._charge(db, request_id, row, price, charge, "characters spoken")
+            db.execute(
+                "UPDATE requests SET characters=?,billing_status='charged',hold=NULL,updated=? "
+                "WHERE id=?",
+                (used.count, time.time(), request_id),
+            )
+
+    def _charge(
+        self,
+        db: sqlite3.Connection,
+        request_id: str,
+        row: sqlite3.Row,
+        price: Price,
+        amount: Decimal,
+        reason: str,
+    ) -> None:
+        """A request's one charge, taken from the balance if the request is prepaid."""
+        db.execute(
+            "INSERT INTO entries VALUES (?,?,?,?,?,?,?)",
+            (
+                "charge_" + request_id,
+                request_id,
+                "charge",
+                plain(amount),
+                price.currency,
+                reason,
+                time.time(),
+            ),
+        )
+        if row["prepaid"]:
+            self._move(db, row["user_id"], -amount)
 
     def adjustment(self, request_id: str, amount: Decimal, reason: str, operation_id: str) -> None:
         if (
@@ -810,14 +840,14 @@ class SQLiteLedger:
         with self.connection() as db:
             now = time.time()
             row = db.execute(
-                "SELECT created,input_tokens FROM requests WHERE id=?", (request_id,)
+                "SELECT created,input_tokens,characters FROM requests WHERE id=?", (request_id,)
             ).fetchone()
             if not row:
                 raise Missing("Unknown request")
             # Nothing left to learn once the cost is final and the engine has the usage, or there
             # is no usage to give it.
             settled = value.status in SETTLED_STATUSES and (
-                value.usage_reported or row["input_tokens"] is None
+                value.usage_reported or (row["input_tokens"] is None and row["characters"] is None)
             )
             db.execute(
                 "UPDATE requests SET "
@@ -843,7 +873,7 @@ class SQLiteLedger:
             if value.status == "none":
                 db.execute(
                     "UPDATE requests SET billing_status='not_billable' WHERE id=? AND "
-                    "input_tokens IS NULL AND seconds IS NULL",
+                    "input_tokens IS NULL AND seconds IS NULL AND characters IS NULL",
                     (request_id,),
                 )
 

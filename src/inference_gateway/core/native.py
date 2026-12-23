@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Usage
 
 # What a streamed chat's answer holds: usage the client asked for, usage only the gateway asked for,
 # a total the client asked for among running totals only the gateway asked for, or none. Every other
@@ -21,8 +21,9 @@ class NativeRequest:
     query: bytes
     headers: tuple[tuple[str, str], ...]
     body: bytes
-    streaming: bool
+    streaming: bool  # Deliver the answer as it arrives.
     stream_usage: StreamUsage = "deliver"
+    characters: int | None = None  # For speech, which is charged by them.
 
 
 class NativeStream(Protocol):
@@ -59,7 +60,7 @@ class NativeBackend(Protocol):
         """Models with eligible supply right now for every one of these endpoints."""
         ...
 
-    async def report_usage(self, job_id: str, usage: Finished) -> None: ...
+    async def report_usage(self, job_id: str, usage: Usage) -> None: ...
 
     async def open(self, request: NativeRequest) -> NativeStream:
         """Admit before payment; forward original bytes without generation translation."""

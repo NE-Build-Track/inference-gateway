@@ -34,6 +34,12 @@ PROFILES = {
         "usage": "systemone.final.v1",
         "stream_usage": "unsupported",
     },
+    "speech": {
+        "path": "/v1/audio/speech",
+        "profile": "openai.speech.v1",
+        "usage": "speech.characters.v1",
+        "stream_usage": "none",
+    },
 }
 
 
@@ -97,7 +103,7 @@ class Deployment(ContractModel):
 
 class RuntimeIdentity(ContractModel):
     # Wider than Runtime: a runner can run what the bundle has no command line to render.
-    name: Literal["vllm", "ollama", "sglang", "llamacpp"]
+    name: Literal["vllm", "ollama", "sglang", "llamacpp", "proxy"]
     image: str = Field(pattern=DIGEST)
 
 
@@ -105,7 +111,7 @@ class EndpointProfile(ContractModel):
     path: str
     profile: str
     usage: str
-    stream_usage: Literal["include_usage_required", "terminal", "unsupported"]
+    stream_usage: Literal["include_usage_required", "terminal", "unsupported", "none"]
 
 
 class Limits(ContractModel):

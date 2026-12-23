@@ -19,7 +19,8 @@
           "enum": [
             "include_usage_required",
             "terminal",
-            "unsupported"
+            "unsupported",
+            "none"
           ],
           "title": "Stream Usage",
           "type": "string"
@@ -58,7 +59,8 @@
             "vllm",
             "ollama",
             "sglang",
-            "llamacpp"
+            "llamacpp",
+            "proxy"
           ],
           "title": "Name",
           "type": "string"

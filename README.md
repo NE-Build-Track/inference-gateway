@@ -25,6 +25,7 @@ each interface uses the configured backend and model route.
 | --- | --- | --- | --- | --- |
 | OpenAI (`openai` 3.52.0) | `http://host/v1` | `POST /v1/chat/completions`, `POST /v1/responses` | `Authorization: Bearer` | Paid, on vLLM |
 | OpenAI Realtime (`openai` 3.52.0, and its beta client) | `http://host/v1` | `GET /v1/realtime`, a WebSocket | `Authorization: Bearer` | Paid, on one runner |
+| OpenAI speech (`openai` 3.52.0) | `http://host/v1` | `POST /v1/audio/speech` | `Authorization: Bearer` | Paid, on one runner |
 | Anthropic (`anthropic` 0.125.0) | `http://host` | `POST /v1/messages` (translated routes require `anthropic-version: 2023-06-01`) | `x-api-key` | Paid, on vLLM |
 | TypeSafe System One (`typesafe-sdk` 0.7.5) | `http://host` | `POST /v1/systemone` | `Authorization: Bearer` | Paid, on SGLang |
 
@@ -46,6 +47,7 @@ backend rejects it.
 - Text, SSE streaming, tool calls and tool-result follow-ups through the OpenAI and Anthropic APIs.
 - Decision models through the System One API, with text and inline images.
 - [Live voice sessions](docs/product-specs/realtime.md) through OpenAI's Realtime API, charged by the minute.
+- [Text to speech](docs/product-specs/speech.md) through OpenAI's API, charged by the character.
 - [One catalog file](docs/product-specs/catalog.md) for models, runner apps and prices.
 - Multiple users and scoped API keys, with [prepaid balances](docs/design-docs/accounting.md#prepaid-balances).
 - [An admin API](docs/product-specs/admin-api.md) on a private port, and a local CLI, for users, keys, balances and prices.

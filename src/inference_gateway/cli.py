@@ -90,6 +90,10 @@ def _run(ledger: SQLiteLedger, args: argparse.Namespace) -> Any:
             ledger.set_price(
                 Price.by_minute(args.version, args.model, args.currency, Decimal(args.per_minute))
                 if args.per_minute is not None
+                else Price.by_character(
+                    args.version, args.model, args.currency, Decimal(args.per_million_characters)
+                )
+                if args.per_million_characters is not None
                 else Price(
                     args.version,
                     args.model,
@@ -151,6 +155,9 @@ def main() -> None:
     for field in ["input-per-million", "output-per-million"]:
         price.add_argument("--" + field)
     price.add_argument("--per-minute", help="For a realtime model, instead of the token rates")
+    price.add_argument(
+        "--per-million-characters", help="For a speech model, instead of the token rates"
+    )
     price.add_argument("--currency", default="usd")
     price.add_argument("--cached-input-per-million")
     price.add_argument("--hold", help="What a running request sets aside from a balance")
@@ -164,11 +171,15 @@ def main() -> None:
         parser.error("Set GATEWAY_ACCOUNTING_DB or --db")
     if args.area == "prices" and args.action == "set":
         tokens = (args.input_per_million, args.output_per_million)
-        if args.per_minute is None and None in tokens:
-            parser.error("Give --input-per-million and --output-per-million, or --per-minute")
+        replaced = [r for r in (args.per_minute, args.per_million_characters) if r is not None]
+        if not replaced and None in tokens:
+            parser.error(
+                "Give --input-per-million and --output-per-million, --per-minute, "
+                "or --per-million-characters"
+            )
         others = (*tokens, args.cached_input_per_million, args.hold)
-        if args.per_minute is not None and others != (None,) * 4:
-            parser.error("--per-minute replaces the token rates")
+        if len(replaced) > 1 or (replaced and others != (None,) * 4):
+            parser.error("--per-minute and --per-million-characters replace the token rates")
     try:
         ledger = SQLiteLedger(args.db)
         with _recorded(ledger, args):

@@ -12,7 +12,7 @@ from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
 from inference_gateway.core.accounting import AccountingSource, Ledger, believable
 from inference_gateway.core.backend import Backend, BackendError
-from inference_gateway.core.models import Event, Finished, Generate
+from inference_gateway.core.models import Characters, Event, Finished, Generate, Usage
 from inference_gateway.core.service import GenerationService
 
 
@@ -71,13 +71,13 @@ async def reconcile_once(
     writer: LedgerWriter | None = None,
 ) -> None:
     for row in ledger.due(backend):
-        usage = (
-            Finished(
+        usage: Usage | None = None
+        if row["input_tokens"] is not None:
+            usage = Finished(
                 "stop", row["input_tokens"], row["output_tokens"], row["cached_input_tokens"] or 0
             )
-            if row["input_tokens"] is not None
-            else None
-        )
+        elif row["characters"] is not None:
+            usage = Characters(row["characters"])
         try:
             value = await asyncio.wait_for(
                 source.observe(row["id"], row["job_id"], usage, row["created"]), 10

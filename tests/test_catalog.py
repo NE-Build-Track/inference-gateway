@@ -42,6 +42,8 @@ VOICE = {
     "price": {"version": "voice-1", "per_minute": "0.08"},
 }
 
+SPOKEN = {"version": "spoken-1", "per_million_characters": "0.80"}
+
 
 def write(tmp_path, *models, text=None):
     path = tmp_path / "catalog.json"
@@ -69,8 +71,8 @@ def test_a_catalog_holds_routes_and_prices(tmp_path):
 def test_the_deployments_example_loads():
     root = Path(__file__).parents[1] / "deploy/livepeer/gateway/config/catalog"
     catalog = load_catalog(str(root / "catalog.example.json"))
-    assert [r.mode for r in catalog.routes] == ["native", "realtime"]
-    assert [p.unit for p in catalog.prices] == ["token", "minute"]
+    assert [r.mode for r in catalog.routes] == ["native", "native", "realtime"]
+    assert [p.unit for p in catalog.prices] == ["token", "character", "minute"]
 
 
 def test_the_environment_names_the_file_and_its_routes_are_used(tmp_path):
@@ -96,6 +98,11 @@ def changed(model, **values):
         ([changed(CHAT, price={"version": "v"})], "'qwen'.*input_per_million"),
         ([changed(VOICE, price={**CHAT["price"], "per_minute": "1"})], "'voice'.*replaces"),
         ([changed(CHAT, price={**CHAT["price"], "input_per_million": "-1"})], "input_per_million"),
+        ([changed(CHAT, price={**SPOKEN, "per_minute": "1"})], "not both"),
+        ([changed(CHAT, price={**SPOKEN, "input_per_million": "1"})], "characters replaces"),
+        ([changed(CHAT, price={**SPOKEN, "hold": "1"})], "speech its charge"),
+        ([changed(CHAT, mode="validated", price=SPOKEN)], "only a native model"),
+        ([changed(VOICE, price=SPOKEN)], "'voice'.*priced per_minute"),
         ([CHAT, changed(VOICE, price={"version": "qwen-1", "per_minute": "1"})], "used twice"),
         (
             [CHAT, changed(CHAT, app="b", price={**CHAT["price"], "version": "qwen-2"})],
@@ -191,12 +198,20 @@ def test_the_cli_sets_and_retires_prices(tmp_path):
     assert cli(tmp_path, *common, "--per-minute", "0.08").returncode == 0
     (price,) = json.loads(cli(tmp_path, "prices", "list").stdout)
     assert (price["unit"], price["per_minute"]) == ("minute", "0.08")
-    assert "or --per-minute" in cli(tmp_path, *common).stderr
+    assert "--per-minute, or --per-million-characters" in " ".join(
+        cli(tmp_path, *common).stderr.split()
+    )
     both = cli(tmp_path, *common, "--per-minute", "1", "--input-per-million", "1")
-    assert "replaces" in both.stderr
+    assert "replace the token rates" in both.stderr
+    twice = cli(tmp_path, *common, "--per-minute", "1", "--per-million-characters", "1")
+    assert "replace the token rates" in twice.stderr
+    speech = ("prices", "set", "--model", "tts", "--version", "s1")
+    assert cli(tmp_path, *speech, "--per-million-characters", "0.80").returncode == 0
+    spoken = json.loads(cli(tmp_path, "prices", "list").stdout)[0]
+    assert (spoken["unit"], spoken["per_million_characters"]) == ("character", "0.80")
+    assert cli(tmp_path, "prices", "retire", "s1").returncode == 0
     assert cli(tmp_path, "prices", "retire", "v1").returncode == 0
-    (price,) = json.loads(cli(tmp_path, "prices", "list").stdout)
-    assert price["active"] == 0
+    assert [p["active"] for p in json.loads(cli(tmp_path, "prices", "list").stdout)] == [0, 0]
 
 
 def test_a_minute_price_charges_time_and_never_tokens():

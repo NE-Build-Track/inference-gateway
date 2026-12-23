@@ -20,6 +20,7 @@ BODIES = {
     "responses": {"model": "m", "store": False, "input": "hi"},
     "messages": {"model": "m", "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]},
     "systemone": {"model": "m", "state": "s", "questions": {"q": {"type": "noul"}}},
+    "speech": {"model": "m", "input": "héllo", "voice": "af_heart"},
 }
 
 USAGES = {
@@ -28,8 +29,8 @@ USAGES = {
     "messages": {"input_tokens": 5, "output_tokens": 3},
     "systemone": {"input_tokens": 5, "output_tokens": 3},
 }
-# System One has its own contract and rejects streaming and images; see test_system_one.py.
-GENERATION = [endpoint for endpoint in PATHS if endpoint != "systemone"]
+# System One and speech have contracts of their own; see test_system_one.py and test_speech.py.
+GENERATION = [endpoint for endpoint in PATHS if endpoint not in {"systemone", "speech"}]
 
 
 def setup(endpoint, reply, tmp_path=None, capacity=1, **gateway):
@@ -74,7 +75,7 @@ def setup(endpoint, reply, tmp_path=None, capacity=1, **gateway):
     )
 
 
-@pytest.mark.parametrize("endpoint", list(PATHS))
+@pytest.mark.parametrize("endpoint", [*GENERATION, "systemone"])
 async def test_native_http_keeps_bytes_and_accounts(endpoint, tmp_path):
     raw_response = json.dumps(
         {"id": "native", "status": "completed", "usage": USAGES[endpoint], "future": "untouched"},

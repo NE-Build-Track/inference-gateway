@@ -28,23 +28,40 @@ class CatalogPrice(BaseModel):
     cached_input_per_million: Decimal | None = Field(default=None, ge=0)
     output_per_million: Decimal | None = Field(default=None, ge=0)
     per_minute: Decimal | None = Field(default=None, ge=0)
+    per_million_characters: Decimal | None = Field(default=None, ge=0)
     hold: Decimal | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def one_unit(self) -> "CatalogPrice":
         tokens = (self.input_per_million, self.output_per_million)
-        if self.per_minute is None:
+        others = {
+            name: rate
+            for name in ("per_minute", "per_million_characters")
+            if (rate := getattr(self, name)) is not None
+        }
+        if not others:
             if None in tokens:
-                raise ValueError("give input_per_million and output_per_million, or per_minute")
+                raise ValueError(
+                    "give input_per_million and output_per_million, per_minute, "
+                    "or per_million_characters"
+                )
+        elif len(others) > 1:
+            raise ValueError("give per_minute or per_million_characters, not both")
         elif (*tokens, self.cached_input_per_million) != (None, None, None):
-            raise ValueError("per_minute replaces the token rates")
+            raise ValueError(f"{next(iter(others))} replaces the token rates")
         elif self.hold is not None:
-            raise ValueError("hold is for token rates; a session holds its next minute")
+            raise ValueError(
+                "hold is for token rates; a session holds its next minute, and speech its charge"
+            )
         return self
 
     def of(self, model: str) -> Price:
         if self.per_minute is not None:
             return Price.by_minute(self.version, model, self.currency.lower(), self.per_minute)
+        if self.per_million_characters is not None:
+            return Price.by_character(
+                self.version, model, self.currency.lower(), self.per_million_characters
+            )
         assert self.input_per_million is not None and self.output_per_million is not None
         return Price(
             self.version,
@@ -93,8 +110,10 @@ def load_catalog(path: str) -> Catalog:
         if price is not None:
             if (price.unit == "minute") != (route.mode == "realtime"):
                 raise CatalogError(
-                    f"{where}: a realtime model is priced per_minute, and any other by tokens"
+                    f"{where}: a realtime model is priced per_minute, and no other model is"
                 )
+            if price.unit == "character" and route.mode != "native":
+                raise CatalogError(f"{where}: only a native model is priced per_million_characters")
             # Two apps may serve one model, at one price.
             if prices.setdefault(route.name, price) != price:
                 raise CatalogError(f"{where} has two prices")

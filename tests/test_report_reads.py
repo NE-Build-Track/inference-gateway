@@ -217,7 +217,17 @@ def test_a_ledger_another_release_made_is_refused_and_left_as_it_is(tmp_path, ve
 
 @pytest.mark.parametrize(
     "column",
-    ["model", "currency", "input_rate", "output_rate", "cached_rate", "unit", "per_minute", "hold"],
+    [
+        "model",
+        "currency",
+        "input_rate",
+        "output_rate",
+        "cached_rate",
+        "unit",
+        "per_minute",
+        "hold",
+        "per_million_characters",
+    ],
 )
 def test_no_part_of_a_price_version_can_be_changed(book, column):
     ledger, _ = book
