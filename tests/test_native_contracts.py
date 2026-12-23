@@ -1,3 +1,4 @@
+import asyncio
 import json
 from dataclasses import replace
 
@@ -347,8 +348,6 @@ async def test_close_before_body_and_missing_usage_keep_failure():
 
 
 async def test_client_cancellation_closes_and_records_disconnect():
-    import asyncio
-
     entered = asyncio.Event()
     stream = Stream([])
     outcomes = []
@@ -374,8 +373,6 @@ async def test_client_cancellation_closes_and_records_disconnect():
 
 
 async def test_deadline_covers_downstream_wait_and_closes():
-    import asyncio
-
     stream = Stream([])
     outcomes = []
     with pytest.raises(TimeoutError):
@@ -658,9 +655,47 @@ async def test_an_impossible_count_is_delivered_but_never_charged_or_reported(co
     assert ("impossible_token_count request_id=r" in caplog.text) != kept
 
 
-async def test_a_disconnect_records_the_last_chat_usage():
-    import asyncio
+@pytest.mark.parametrize(
+    "usage,charged",
+    [
+        ({"input_tokens": 5, "output_tokens": 0}, [(5, 0, 0)]),
+        ({"input_tokens": 5, "cache_read_input_tokens": 4, "output_tokens": 1}, [(9, 1, 4)]),
+        ({"input_tokens": 0, "output_tokens": 0}, []),  # Not counted yet.
+        ({"input_tokens": "5"}, []),
+    ],
+)
+@pytest.mark.parametrize("leaves", [True, False])
+async def test_leaving_a_message_early_costs_its_reported_input(usage, charged, leaves):
+    start = json.dumps({"type": "message_start", "message": {"usage": usage}}).encode()
+    measured, outcomes, reading = [], [], asyncio.Event()
 
+    async def serve():
+        async with forward(
+            Backend(Stream([b"data: " + start + b"\n\n"])),
+            envelope(b'{"model":"m","stream":true}', path="/v1/messages", request_id="r"),
+            bind_job=lambda *v: None,
+            record_usage=lambda _, u: measured.append(
+                (u.input_tokens, u.output_tokens, u.cached_input_tokens)
+            ),
+            record_outcome=lambda _, outcome: outcomes.append(outcome),
+        ) as delivery:
+            await anext(delivery.body)
+            if not leaves:
+                await anext(delivery.body)  # The runner's stream is cut instead.
+            reading.set()
+            await asyncio.Future()
+
+    task = asyncio.create_task(serve())
+    if leaves:
+        await reading.wait()
+        task.cancel()
+    with pytest.raises(asyncio.CancelledError if leaves else BackendError):
+        await task
+    assert measured == (charged if leaves else [])
+    assert outcomes == ["disconnected" if leaves else "failed"]
+
+
+async def test_a_disconnect_records_the_last_chat_usage():
     entered = asyncio.Event()
     measured, outcomes = [], []
 

@@ -15,6 +15,7 @@ paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DE
 | `GATEWAY_ACCOUNTING_DB` | Unset locally; `/data/gateway.db` in Compose | Registry authentication and durable accounting |
 | `GATEWAY_ALLOW_UNAUTHENTICATED` | `false` | `true` lets `GATEWAY_BACKEND=livepeer` start with neither setting above |
 | `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat; see [how the gateway changes SDK requests](product-specs/sdk-alterations.md). With `false` and billing on, a streamed chat that doesn't ask for usage gets a 400 |
+| `GATEWAY_ADD_RUNNING_USAGE` | `true` | With billing on, ask chat runners for running token totals, so a client that [leaves early](product-specs/sdk-alterations.md#a-client-that-leaves-early) is charged. Set `false` for a runner that refuses `continuous_usage_stats` |
 | `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` whatever the client asks; see the same page |
 | `GATEWAY_CATALOG_FILE` | Unset | The models to sell, with their runner apps and prices; see [the catalog](product-specs/catalog.md) |
 | `GATEWAY_REALTIME_SESSIONS_PER_USER` | `1` | [Realtime sessions](product-specs/realtime.md) one customer may hold at once |
@@ -121,12 +122,14 @@ Before upgrading:
   - A route that sets `disable_thinking`, `capabilities`, `upstream_api`, `reasoning_efforts` or
     `input_media` needs `"mode":"validated"` too, or the gateway doesn't start.
   - A reasoning model now reasons unless the client turns that off. Translated routes turned it off.
-  - The gateway [changes two fields](product-specs/sdk-alterations.md) of some requests. Tell your clients.
+  - The gateway [changes three fields](product-specs/sdk-alterations.md) of some requests. Tell your clients.
 - **Payment.** Set `GATEWAY_TENANT_ID` and `GATEWAY_ALLOTMENT_USD`: the gateway refuses to start without either.
   Remove the `LPB_SHARED_*` settings, `LPB_ALLOCATION_MODE` and `GATEWAY_APPLICATION_ID`. The gateway allots one engine actor at its first start;
   see [the payment stack](../deploy/livepeer/README.md).
 - **Balances.** New users are `prepaid`, so a script that creates users must also
   [add credit](design-docs/accounting.md#prepaid-balances), or pass `--unlimited`.
+- **Early disconnects.** A client that leaves a stream early now [pays for what it used](product-specs/sdk-alterations.md#a-client-that-leaves-early).
+  Tell your customers.
 - **Prices.** The catalog file now sets only a model's first price. Change later prices with `gateway prices set`:
   editing the file no longer does, and logs `catalog_price_ignored`.
 - **Reports.** Only the two that the OpenAI SDK calls stay on the public port. The Anthropic-shaped reports, and those at

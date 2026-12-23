@@ -22,6 +22,9 @@ USAGE_REQUIRED = (
     'set stream_options to {"include_usage": true}.'
 )
 
+# vLLM and SGLang then report the usage so far on every chunk, not only at the end.
+RUNNING_USAGE = "continuous_usage_stats"
+
 _DECODER = json.JSONDecoder()
 _SPACE = re.compile(r"[ \t\n\r]*")
 _EVENT_END = re.compile(rb"\r\n\r\n|\n\r\n|\n\n|\r\r")
@@ -35,6 +38,7 @@ class RefusedRequest(Exception):
 class Alterations:
     add_stream_usage: bool = True
     force_store_false: bool = True
+    add_running_usage: bool = True
 
 
 DEFAULTS = Alterations()
@@ -114,16 +118,25 @@ def with_stream_usage(
     asked = (options or {}).get("include_usage")
     if asked is not None and type(asked) is not bool:
         raise ValueError("include_usage must be a boolean")
-    if asked:
-        return text, "deliver"
-    if not flags.add_stream_usage:
+    if not asked and not flags.add_stream_usage:
         if metered:
             raise RefusedRequest(USAGE_REQUIRED)
         return text, "absent"
+    shown: StreamUsage = "deliver" if asked else "hide"
+    # A client that leaves early is charged for the last running total, so billing asks for them.
+    running = metered and flags.add_running_usage and not (options or {}).get(RUNNING_USAGE)
+    if asked and not running:
+        return text, shown
     if options is None:
-        return set_member(text, "stream_options", '{"include_usage":true}'), "hide"
+        text = set_member(text, "stream_options", "{}")
     _, start, end = _members(text)["stream_options"]
-    return text[:start] + set_member(text[start:end], "include_usage", "true") + text[end:], "hide"
+    wanted = text[start:end]
+    if not asked:
+        wanted = set_member(wanted, "include_usage", "true")
+    if running:
+        wanted = set_member(wanted, RUNNING_USAGE, "true")
+        shown = "final" if asked else "hide"
+    return text[:start] + wanted + text[end:], shown
 
 
 class StreamUsageFilter:
@@ -131,10 +144,16 @@ class StreamUsageFilter:
 
     The chunk that holds only usage goes, and so does a `usage` member on any other chunk. An event
     with neither passes byte for byte. Events are held until they are whole.
+
+    With `keep_total`, the client asked for the usage at the end and only the gateway asked for the
+    running totals: those go, and the total stays. A runner may put its only total on the chunk that
+    finishes the answer, so that chunk waits for the next one to show which it was.
     """
 
-    def __init__(self, limit: int = 8 * 1024 * 1024) -> None:
+    def __init__(self, limit: int = 8 * 1024 * 1024, *, keep_total: bool = False) -> None:
         self._limit = limit
+        self._keep_total = keep_total
+        self._held: tuple[bytes, bytes] | None = None  # The finishing chunk: as sent, and cut.
         self._buffer = bytearray()
 
     def feed(self, chunk: bytes) -> bytes:
@@ -153,25 +172,48 @@ class StreamUsageFilter:
 
     def finish(self) -> bytes:
         rest, self._buffer = bytes(self._buffer), bytearray()
-        return self._event(rest)
+        out = self._event(rest)
+        return out + self._release(total=True)
+
+    def _release(self, *, total: bool) -> bytes:
+        held, self._held = self._held, None
+        return b"" if held is None else held[0 if total else 1]
 
     def _event(self, event: bytes) -> bytes:
+        if not self._keep_total:
+            return self._cut(event)[0]
+        if not any(line.startswith(b"data:") for line in event.splitlines()):
+            return event  # A comment says nothing about the chunk held.
+        cut, value = self._cut(event)
+        if value is None or value["usage"] is None or not value.get("choices"):
+            # The total itself, or an event without one. Only the end proves the held one is it.
+            ended = value is None and event.partition(b"data:")[2].strip() == b"[DONE]"
+            return self._release(total=ended) + event
+        before = self._release(total=False)
+        if any(isinstance(c, dict) and c.get("finish_reason") for c in value["choices"]):
+            self._held = (event, cut)
+            return before
+        return before + cut
+
+    @staticmethod
+    def _cut(event: bytes) -> tuple[bytes, dict[str, Any] | None]:
+        """The event without usage, and its data when it had any."""
         if b"usage" not in event:
-            return event
+            return event, None
         lines = event.splitlines(keepends=True)
         data = [i for i, line in enumerate(lines) if line.startswith(b"data:")]
         try:
             text = "\n".join(lines[i][5:].strip(b"\r\n").decode() for i in data)
             value = json.loads(text)
         except ValueError:
-            return event  # `[DONE]`, or an event the usage observer refuses.
+            return event, None  # `[DONE]`, or an event the usage observer refuses.
         if not isinstance(value, dict) or "usage" not in value:
-            return event
+            return event, None
         if value["usage"] is not None and value.get("choices") == []:
-            return b""
+            return b"", value
         ending = lines[data[-1]][len(lines[data[-1]].rstrip(b"\r\n")) :]
         kept = [
             b"data:" + part.encode() + ending for part in drop_member(text, "usage").split("\n")
         ]
         lines[data[0]] = b"".join(kept)
-        return b"".join(line for i, line in enumerate(lines) if i not in data[1:])
+        return b"".join(line for i, line in enumerate(lines) if i not in data[1:]), value

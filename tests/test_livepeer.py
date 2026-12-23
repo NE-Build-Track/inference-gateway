@@ -296,6 +296,58 @@ async def test_usage_report_failure_preserves_completed_reply(caplog):
     assert "private secret" not in caplog.text
 
 
+def running(count, cached=0):
+    chunk = json.loads(frame({"content": "a"}).removeprefix(b"data: "))
+    details = {"cached_tokens": cached}
+    chunk["usage"] = {
+        "prompt_tokens": 7,
+        "completion_tokens": count,
+        "prompt_tokens_details": details,
+    }
+    return b"data: " + json.dumps(chunk).encode() + b"\n\n"
+
+
+@pytest.mark.parametrize(
+    "chunks,charged",
+    [
+        ([running(1), running(2, 4)], [("r", 7, 2, 4)]),
+        ([frame({"content": "a"}), frame({"content": "b"})], []),  # None reported.
+        ([running(1), running(2, 8)], []),  # More cached than sent.
+        ([running(1), running(10**8)], []),  # Impossible.
+    ],
+)
+async def test_leaving_a_translated_stream_costs_what_was_reported(chunks, charged):
+    recorded = []
+    engine = scripted([*chunks, *ending()])
+    backend = LivepeerBackend(
+        engine,
+        OPTIONS,
+        lambda ref, u: recorded.append(
+            (ref, u.input_tokens, u.output_tokens, u.cached_input_tokens)
+        ),
+    )
+    events = backend.stream(replace(REQUEST, request_id="r"))
+    for _ in range(3):  # The block's start and both pieces of text.
+        await anext(events)
+    await events.aclose()
+    assert recorded == charged
+    (sent,) = [r for _, r in engine.jobs.requests]
+    assert sent.payload["stream_options"] == {
+        "include_usage": True,
+        "continuous_usage_stats": True,
+    }
+
+
+async def test_a_finished_translated_stream_is_recorded_once_and_the_flag_is_obeyed():
+    recorded = []
+    engine = scripted([running(1), *ending()])
+    options = OPTIONS.model_copy(update={"running_usage": False})
+    backend = LivepeerBackend(engine, options, lambda ref, usage: recorded.append(usage))
+    await GenerationService(backend).complete(REQUEST)
+    assert len(recorded) == 1
+    assert engine.jobs.requests[0][1].payload["stream_options"] == {"include_usage": True}
+
+
 async def test_close_calls_engine_disconnect_before_iterator_close(monkeypatch):
     streams = []
     original = FakeJobStream.disconnected

@@ -2,7 +2,7 @@
 
 On validated routes, the gateway translates the OpenAI and Anthropic conversation protocols into
 a small generation contract. On native routes, the default, it forwards the original request, apart from
-[two documented changes](docs/product-specs/sdk-alterations.md), and observes usage. System One decisions always use native routes. The gateway owns no conversation history;
+[three documented changes](docs/product-specs/sdk-alterations.md), and observes usage. System One decisions always use native routes. The gateway owns no conversation history;
 clients submit history on every request.
 
 ```text

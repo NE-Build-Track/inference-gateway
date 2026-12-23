@@ -128,8 +128,8 @@ A refused request reaches no runner and leaves no request record. The
 [compatibility contract](../product-specs/compatibility.md#when-a-prepaid-balance-is-too-low) lists the errors.
 
 The balance is stored beside its records. It always equals the user's credits less the entries of their prepaid
-requests. A client that [disconnects early](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged)
-still isn't charged.
+requests. A client that [disconnects early](../product-specs/sdk-alterations.md#a-client-that-leaves-early)
+is charged for the tokens the runner had reported by then.
 
 ## Durable lifecycle and recovery
 

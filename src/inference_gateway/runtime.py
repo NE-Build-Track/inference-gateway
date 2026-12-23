@@ -107,6 +107,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         alterations=Alterations(
             add_stream_usage=_flag(values, "GATEWAY_ADD_STREAM_USAGE", default=True),
             force_store_false=_flag(values, "GATEWAY_FORCE_STORE_FALSE", default=True),
+            add_running_usage=_flag(values, "GATEWAY_ADD_RUNNING_USAGE", default=True),
         ),
     )
 
@@ -132,6 +133,7 @@ def load_livepeer_settings(
             "routes": routes,
             "timeout_seconds": config.timeout_seconds,
             "realtime_max_sessions": config.realtime_max_sessions,
+            "running_usage": config.alterations.add_running_usage,
             "approved_orchestrators": tuple(
                 x.strip()
                 for x in values.get("GATEWAY_APPROVED_ORCHESTRATORS", "").split(",")

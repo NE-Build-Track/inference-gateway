@@ -173,6 +173,8 @@ class LivepeerSettings(BaseModel):
     max_event_bytes: int = Field(default=1048576, gt=0)
     max_output_bytes: int = Field(default=8388608, gt=0)
     realtime_max_sessions: int = Field(default=16, ge=1)
+    # Ask chat runners for running totals, so a client that leaves early is charged.
+    running_usage: bool = True
 
     @model_validator(mode="after")
     def unique_routes(self) -> "LivepeerSettings":

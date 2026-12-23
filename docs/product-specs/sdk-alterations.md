@@ -4,7 +4,7 @@ On a pass-through route, the default, the gateway forwards an OpenAI or Anthropi
 runner as it was sent. The runner, not the gateway, must support that SDK's format.
 
 This page lists every exception. Each is a deliberate choice: the gateway behaves differently from
-the provider's own service here. Two have a flag for an operator who wants the original behavior.
+the provider's own service here. Three have a flag for an operator who wants the original behavior.
 
 ## What changes
 
@@ -12,6 +12,7 @@ the provider's own service here. Two have a flag for an operator who wants the o
 | --- | --- | --- | --- |
 | A streamed chat completion, `include_usage` missing, `null` or `false` | `stream_options.include_usage: true` | The stream without token usage | `GATEWAY_ADD_STREAM_USAGE` |
 | A streamed chat completion with `include_usage: true` | Unchanged | Unchanged, with token usage | |
+| Any streamed chat completion, with billing on | `stream_options.continuous_usage_stats: true` as well | The same stream, [without the running totals](#a-client-that-leaves-early) | `GATEWAY_ADD_RUNNING_USAGE` |
 | A Responses request, `store` missing, `null` or `true` | `store: false` | Unchanged; the answer may say `store: false` | `GATEWAY_FORCE_STORE_FALSE` |
 | A chat completion with `store: true` | `store: false` | Unchanged | `GATEWAY_FORCE_STORE_FALSE` |
 | Anthropic Messages | Unchanged | Unchanged | |
@@ -59,24 +60,38 @@ pass-through route refuses, such as ambiguous JSON.
 
 ## The flags
 
-Both default to `true`, which is the behavior above. Set one to `false` to turn it off. They apply to
+All default to `true`, which is the behavior above. Set one to `false` to turn it off. They apply to
 the whole gateway and need a restart.
 
 | Setting | With `false` |
 | --- | --- |
 | `GATEWAY_ADD_STREAM_USAGE` | The gateway doesn't ask for usage. With customer billing on (`GATEWAY_ACCOUNTING_DB`), a streamed chat completion that doesn't ask for usage is refused with HTTP 400, because it couldn't be charged. With billing off, it passes unchanged, and no token counts are recorded |
+| `GATEWAY_ADD_RUNNING_USAGE` | The gateway doesn't ask for running totals. A client that leaves a streamed chat early usually pays nothing |
 | `GATEWAY_FORCE_STORE_FALSE` | The client's `store` reaches the runner as sent, so a runner may store the conversation. The requests above are still refused, because the next request may go to another runner |
 
-## Known gap: a client that disconnects early isn't charged
+## A client that leaves early
 
-A runner normally reports a stream's token usage at its end. If the client disconnects before then, the
-gateway has no token count and charges the customer nothing. The network still charges the operator for
-the job. This applies to all three APIs.
+The network charges the operator for a stream even when the client disconnects before its end, so the customer is
+charged for what the runner had reported by then:
 
-There is no setting for it. Compare `disconnected` requests with their wholesale cost in the
-[accounting reports](../design-docs/accounting.md) to see whether it matters for your traffic. Some
-runners can report running totals on every chunk (vLLM's `continuous_usage_stats`); the gateway records
-the last total it sees, but doesn't ask for them.
+| API | Charged after an early disconnect |
+| --- | --- |
+| Chat completions | The input, and the output tokens in the last running total the gateway read |
+| Anthropic Messages, passed through | The input reported at the start, if the runner reports it there. Output is reported only at the end |
+| Responses, passed through | Nothing: the runner reports usage only at the end |
+| Any API on a translated route whose runner speaks chat completions | As for chat completions |
+
+With billing on, the gateway asks for running totals (`continuous_usage_stats`, which vLLM and SGLang read) on every
+streamed chat and hides them. A client that asked for usage still gets the total at the end, and one that asks for
+running totals itself gets them all.
+
+- A runner that ignores the field reports usage at the end, and an early disconnect there costs nothing.
+- A runner that **refuses** it fails every streamed chat. Set `GATEWAY_ADD_RUNNING_USAGE=false`.
+- The gateway can read a little ahead of the client, and charges for what it read:
+  [usually up to about 20 tokens](../../live-runner/tests/early-disconnects-2026-12-23.md), more on a busy machine.
+- A running total may leave out cached input. The customer then pays the full input rate for it.
+- On a translated route the runner always streams, so leaving a request that doesn't stream is charged too. On a
+  pass-through route it isn't.
 
 ## Translated routes
 

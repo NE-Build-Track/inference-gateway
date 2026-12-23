@@ -121,7 +121,12 @@ would break the next restart. An unpriced model isn't listed, and requests for i
 | `POST /v1/responses/input_tokens`, `POST /v1/messages/count_tokens` | Request, or free |
 | `GET /v1/models/{model}` | Free; the gateway answers it |
 
-Order: the price units, then decisions, embeddings, transcription, speech and image generation, then the rest.
+The owner agreed on 23 December 2026 to build this in two parts, because only audio has runners on the network today:
+
+- **B1:** prices by audio minute and by character, then transcription, translation, speech and the model lookup.
+- **B2, as runners appear:** images first ([issue 40](https://github.com/NE-Build-Track/inference-gateway/issues/40)), then
+  embeddings, decisions and the rest.
+
 Each endpoint needs a runner that serves it, an entry in the runner metadata, and a section in the
 [compatibility contract](../../product-specs/compatibility.md). Audio and images also need multipart requests and
 a review of the 8 MiB body limit. Decisions accept only inline images, as System One does.
@@ -177,11 +182,10 @@ Builder Core read routes answered 200 with an admin key and 401 without one, and
 real ports and ran no paid job. The test suite now proves the rest with a fake runner: Builder Core's app under
 `/builder` on a real port, both servers stopping cleanly, and its first admin key created while the gateway runs.
 
-## Known limit
+## Early disconnects
 
-A customer who leaves a stream before the runner reports usage
-[isn't charged](../../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged), although
-the network was paid. Prepaid balances don't fix this. The owner agreed on 22 December 2026 to handle it after release A.
+A customer who leaves a stream early [is charged](../../product-specs/sdk-alterations.md#a-client-that-leaves-early) for what
+the runner had reported. The owner agreed on 23 December 2026 to do this before release B.
 
 ## Settled on 22 December 2026
 

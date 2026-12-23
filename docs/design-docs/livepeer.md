@@ -67,6 +67,7 @@ process per database and keep the database volume across restarts.
 | `GATEWAY_MODEL_ROUTES` | Unset | JSON route array overriding the single-model settings |
 | `GATEWAY_CATALOG_FILE` | Unset | [One file](../product-specs/catalog.md) with models, apps and prices; replaces the four settings above, and can't be combined with `GATEWAY_MODEL_ROUTES` |
 | `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat, and [hide it from a client that didn't](../product-specs/sdk-alterations.md) |
+| `GATEWAY_ADD_RUNNING_USAGE` | `true` | With billing on, ask chat runners for running token totals, so a client that [leaves early](../product-specs/sdk-alterations.md#a-client-that-leaves-early) is charged. Set `false` for a runner that refuses `continuous_usage_stats` |
 | `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` [whatever the client asks](../product-specs/sdk-alterations.md) |
 | `GATEWAY_APPROVED_ORCHESTRATORS` | Empty | Comma-separated HTTP(S) origins; empty trusts the configured discovery source |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Total generation limit; live backend maximum 3600 seconds |

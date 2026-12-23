@@ -21,6 +21,7 @@ from livepeer_builder import (
 )
 from starlette.types import ASGIApp
 
+from inference_gateway.adapters.alterations import RUNNING_USAGE
 from inference_gateway.backends.discovery import (
     declared_endpoints,
     from_approved,
@@ -133,6 +134,12 @@ class LivepeerBackend:
                 )
             except UnsupportedFeature:
                 continue
+            if (
+                self._settings.running_usage
+                and self._usage_recorder
+                and candidate.upstream_api != "responses"
+            ):
+                encoded["stream_options"] = {"include_usage": True, RUNNING_USAGE: True}
             compatible.append((candidate, encoded))
         if not compatible:
             raise UnsupportedFeature("No eligible route supports the requested features")
@@ -168,6 +175,7 @@ class LivepeerBackend:
             )
             iterator = stream.__aiter__()
             try:
+                decoder: ResponsesDecoder | CompletionDecoder | None = None
                 if self._job_recorder:
                     self._job_recorder(operation_ref, str(stream.job.id))
                 # Core passes the runner's header through as sent; a media type has no case.
@@ -250,6 +258,11 @@ class LivepeerBackend:
                 sse.finish()
                 raise BackendError("Runner stream ended before a valid terminal marker")
             except (asyncio.CancelledError, GeneratorExit):
+                # A client that left pays for what the runner had reported by then.
+                if self._usage_recorder and isinstance(decoder, CompletionDecoder):
+                    used = None if decoder.done else decoder.so_far()
+                    if used is not None and believable(used):
+                        self._usage_recorder(operation_ref, used)
                 # Notify before iterator close, which would abandon immediately.
                 with anyio.CancelScope(shield=True):
                     await stream.disconnected()

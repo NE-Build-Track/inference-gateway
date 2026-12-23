@@ -30,7 +30,8 @@ forwards original JSON bytes through Builder Core, apart from the
 extension events survive unchanged. Only routing/accounting/state fields are inspected:
 
 - `model` must identify a configured native route; `stream` must be a boolean.
-- By default, chat streaming asks the runner for usage, and hides it from a client that didn't ask.
+- By default, chat streaming asks the runner for usage, and hides it from a client that didn't ask. With billing on it
+  also asks for running totals, and hides those.
 - By default, Responses go out with `store: false`, and so does a chat completion that asks to be stored. Background requests, previous-response IDs and
   conversation state are refused. [How the gateway changes SDK requests](sdk-alterations.md) covers
   both, with their reasons and flags.

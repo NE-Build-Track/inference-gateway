@@ -268,9 +268,10 @@ Change the SDK's behavior in two places, on purpose, each with a flag that defau
   Refuse what depends on storage rather than answer without it.
 
 Edit the one field in the client's JSON text instead of writing the JSON again, so numbers, escapes and
-unknown fields can't change. Leave early disconnects uncharged and
-[documented](../product-specs/sdk-alterations.md#known-gap-a-client-that-disconnects-early-isnt-charged):
-the runner reports usage at the end. Revisit if reports show it costs enough to matter.
+unknown fields can't change. Early disconnects were first left
+uncharged. On 23 December 2026 the owner decided to [charge them](../product-specs/sdk-alterations.md#a-client-that-leaves-early):
+the gateway asks chat runners for running totals and charges the last one it read. It never estimates tokens, so what a
+runner doesn't report stays free. Its flag is for the whole gateway; make it a route setting if one runner refuses the field.
 
 ## Two ports, prepaid balances, and prices in the database
 

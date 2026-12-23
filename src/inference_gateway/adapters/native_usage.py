@@ -137,6 +137,17 @@ class UsageObserver:
             raise BackendError("Duplicate or contradictory native usage")
         self.measured = value
 
+    def so_far(self) -> Finished | None:
+        """What a client that left early used: the last total, or a message's reported input."""
+        if self.measured is not None or self.endpoint != "messages" or self.initial is None:
+            return self.measured
+        try:
+            started = {**self.initial, "output_tokens": self.initial.get("output_tokens") or 0}
+            value = usage("messages", {"usage": started})
+        except (BackendError, TypeError, KeyError, AttributeError):
+            return None
+        return value if value.input_tokens else None  # Zero means not counted yet.
+
     def finish(
         self, *, require_success: bool = True, require_usage: bool = True
     ) -> Finished | None:
