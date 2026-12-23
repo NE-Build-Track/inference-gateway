@@ -891,7 +891,7 @@ requires-dist = [
     { name = "anyio", specifier = ">=4,<5" },
     { name = "asyncpg", marker = "extra == 'postgres'", specifier = ">=0.29,<1" },
     { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "livepeer-builder", extras = ["server"], git = "https://github.com/pymthouse/livepeer-builder-core?rev=134f2c8abff93290fc09a43d1e4036608481ddc2" },
+    { name = "livepeer-builder", extras = ["server"], git = "https://github.com/pymthouse/livepeer-builder-core?rev=e039aba7cbbdb1ba7f9c1b14a7f6f623285564da" },
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "uvicorn", specifier = ">=0.30,<1" },
     { name = "websockets", specifier = ">=14,<17" },
@@ -1120,8 +1120,8 @@ wheels = [
 
 [[package]]
 name = "livepeer-builder"
-version = "0.0.1.dev1438+g134f2c8ab"
-source = { git = "https://github.com/pymthouse/livepeer-builder-core?rev=134f2c8abff93290fc09a43d1e4036608481ddc2#134f2c8abff93290fc09a43d1e4036608481ddc2" }
+version = "0.0.1.dev1835+ge039aba7c"
+source = { git = "https://github.com/pymthouse/livepeer-builder-core?rev=e039aba7cbbdb1ba7f9c1b14a7f6f623285564da#e039aba7cbbdb1ba7f9c1b14a7f6f623285564da" }
 dependencies = [
     { name = "aiohttp" },
     { name = "aiosqlite" },

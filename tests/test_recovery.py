@@ -18,6 +18,7 @@ from livepeer_builder import (
     ProviderUnavailable,
     RunnerCallError,
 )
+from livepeer_builder.contracts import PaymentReport
 from livepeer_builder.testing import (
     Fails,
     FakeEngine,
@@ -278,7 +279,11 @@ REAL = [
         "final",
         [
             RunnerCallError(
-                "refused", SECRET, payment_sent=True, manifest_ids=("m-1",), status_code=503
+                "refused",
+                SECRET,
+                payment_sent=True,
+                payments=(PaymentReport(manifest_id="m-1"),),
+                status_code=503,
             ),
             RunnerCallError("refused", SECRET, payment_sent=False, status_code=503),
         ],
