@@ -2,7 +2,7 @@
 
 Status, 23 December 2026: the repin is done and has moved on, to Builder Core `v0.4.3` from PyPI (22 December), Node
 `7fafb26` and Batteries `3ce0471`. The gateway's
-`v0.4.0` image was pushed to Docker Hub that day, and Compose now pulls the others from their own publishers. What remains is the
+`v0.4.0` and `v0.5.0` images were pushed to Docker Hub that day, and Compose now pulls the others from their own publishers. What remains is the
 runner bundle's own node image.
 `v0.4.0` is incompatible with v0.3.0's images ([upgrading](../../OPERATIONS.md#upgrading-from-v030-to-v040)). The unticked items below are the open work; the rest is
 the record of October's repin, with that month's versions.
@@ -59,6 +59,15 @@ infrastructure only; nothing is pushed to upstream Livepeer repositories.
       from capacity. A paid check passed at 8 concurrent streams; see the
       [capacity benchmark](../../../live-runner/tests/vllm-capacity-2026-10-29.md).
 - [ ] Observe finality for the October winning tickets held by the private paid node.
+
+## `v0.5.0` image
+
+| Image | Source | Platforms | Digest |
+| --- | --- | --- | --- |
+| `tztcloud/inference-gateway:v0.5.0` | `be1c190` | amd64 | `sha256:52def496ef2dbd55f1d253593a0c2fa8bfe009045b56a76c041ef301f1ec4e43` |
+
+Its source files match its commit. Downloaded without signing in, it passed `scripts/smoke-image.py`. Before it was published, Anthropic SDKs 0.125.0
+and 2.23.0 both worked against it. The other images are the same as for `v0.4.0`.
 
 ## `v0.4.0` images
 
