@@ -4,7 +4,7 @@ One JSON file lists every model the gateway sells: the runner app that serves it
 Set `GATEWAY_CATALOG_FILE` to its path. The gateway reads it **once, at startup**, so a change needs a restart.
 
 [catalog.example.json](../../deploy/livepeer/gateway/config/catalog/catalog.example.json) has a chat model and a
-realtime model. Its prices are examples.
+realtime model, at the [example prices](#example-prices) below.
 
 ## A model
 
@@ -38,6 +38,23 @@ log line `catalog_price_ignored` names the model. The database keeps every versi
 started with.
 
 To stop selling a model, use `gateway prices retire VERSION`. A restart doesn't bring its price back.
+
+## Example prices
+
+Close to what other providers charged on 22 December 2026, in US dollars. Check them again before you sell.
+
+| Model | Input | Cached input | Output | Market |
+| --- | --- | --- | --- | --- |
+| Qwen3.8 27B | 0.20 | 0.05 | 1.90 | [24 offers](https://openrouter.ai/qwen/qwen3.8-27b): 0.035 to 0.99 in, 1.05 to 3.20 out |
+| Gemma 4 26B | 0.10 | 0.05 | 0.30 | [18 offers](https://openrouter.ai/google/gemma-4-26b-a4b-it/pricing): 0.03 to 0.15 in, 0.12 to 0.60 out |
+| Clef-flash | 0.038 | | 0 | [Cloudflare's own rate](https://developers.cloudflare.com/workers-ai/models/clef-flash/) |
+
+The rates are for a million tokens. A voice agent is $0.06 a minute, when [Deepgram](https://deepgram.com/pricing) asks
+$0.075 with the model included, and [OpenAI's GPT-Live](https://developers.openai.com/api/docs/pricing) $0.05 without it.
+
+**Compare them with what your runners charge you.** A runner may ask a flat price for each request, and the gateway has
+no minimum charge, so short requests can lose money at these rates. At $0.00012 a request, Gemma breaks even at about
+600 tokens in and 200 out. The [admin API's reports](admin-api.md) show the margin.
 
 ## Rules
 

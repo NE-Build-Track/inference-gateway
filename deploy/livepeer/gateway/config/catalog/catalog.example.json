@@ -4,11 +4,11 @@
       "name": "qwen3.8-27b",
       "app": "blueclaw/chat/qwen3.8-27b",
       "price": {
-        "version": "qwen-example-1",
+        "version": "qwen-example-2",
         "currency": "usd",
-        "input_per_million": "0.50",
-        "cached_input_per_million": "0.10",
-        "output_per_million": "3.00"
+        "input_per_million": "0.20",
+        "cached_input_per_million": "0.05",
+        "output_per_million": "1.90"
       }
     },
     {
@@ -24,7 +24,7 @@
         "max_session_seconds": 3600,
         "keepalive_path": "/healthz"
       },
-      "price": {"version": "voice-example-1", "currency": "usd", "per_minute": "0.08"}
+      "price": {"version": "voice-example-2", "currency": "usd", "per_minute": "0.06"}
     }
   ]
 }
