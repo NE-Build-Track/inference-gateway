@@ -96,9 +96,9 @@ price and LPB payment configuration still applies. `name` must equal the runner 
 `model_name`. `disable_thinking`, `capabilities`, `upstream_api`, `reasoning_efforts` and `input_media`
 shape a translated request, so a native route that sets one stops the gateway from starting.
 
-Set `GATEWAY_APPROVED_ORCHESTRATORS` to the origins you trust. It is the only admission control: any
-runner of the app on those orchestrators serves the route once its metadata declares the endpoint,
-and an empty list admits every orchestrator discovery returns. Nothing checks the declaration, so
+`GATEWAY_APPROVED_ORCHESTRATORS` is the only admission control, and is empty by default: every orchestrator
+discovery returns is admitted, and any runner of the app serves the route once its metadata declares the
+endpoint. Set it to limit serving to the origins you trust. Nothing checks the declaration, so
 test an orchestrator's runners with the SDKs your clients use before you list it. Changing the list
 needs a restart.
 

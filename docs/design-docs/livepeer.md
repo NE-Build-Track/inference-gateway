@@ -69,7 +69,7 @@ process per database and keep the database volume across restarts.
 | `GATEWAY_ADD_STREAM_USAGE` | `true` | Ask for token usage on every streamed chat, and [hide it from a client that didn't](../product-specs/sdk-alterations.md) |
 | `GATEWAY_ADD_RUNNING_USAGE` | `true` | With billing on, ask chat runners for running token totals, so a client that [leaves early](../product-specs/sdk-alterations.md#a-client-that-leaves-early) is charged. Set `false` for a runner that refuses `continuous_usage_stats` |
 | `GATEWAY_FORCE_STORE_FALSE` | `true` | Send `store: false` [whatever the client asks](../product-specs/sdk-alterations.md) |
-| `GATEWAY_APPROVED_ORCHESTRATORS` | Empty | Comma-separated HTTP(S) origins; empty trusts the configured discovery source |
+| `GATEWAY_APPROVED_ORCHESTRATORS` | Empty | Comma-separated HTTP(S) origins; empty trusts every orchestrator discovery lists, which can include [everyone registered on chain](../../deploy/livepeer/README.md#which-orchestrators-may-serve) |
 | `GATEWAY_TIMEOUT_SECONDS` | `300` | Total generation limit; live backend maximum 3600 seconds |
 | `GATEWAY_FIRST_BYTE_TIMEOUT_SECONDS` | `60` | Engine opening/first-byte budget, capped by total |
 | `GATEWAY_IDLE_TIMEOUT_SECONDS` | `60` | Maximum upstream idle interval |

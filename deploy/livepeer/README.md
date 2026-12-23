@@ -5,7 +5,7 @@ application checkout. Build contexts use this repository or pinned upstream comm
 
 | Project | Components | Persistent state |
 | --- | --- | --- |
-| `gateway/compose.yaml` | Gateway, discovery, optional Clearinghouse and payment signer | User/retail DB, engine DB, payment DB and signer state |
+| `gateway/compose.yaml` | Gateway, discovery, optional on-chain discovery, Clearinghouse and payment signer | User/retail DB, engine DB, payment DB and signer state |
 | `orchestrator/compose.yaml` | `livepeer/node` orchestrator and local vLLM | Model cache and orchestrator payment state |
 
 ## Gateway configuration and build
@@ -30,8 +30,8 @@ To use published images instead of building, check out the files at that release
 then `docker compose -f deploy/livepeer/gateway/compose.yaml pull` and start services with
 `up --no-build`. Image names match the registry repositories: `inference-gateway`,
 `inference-node` (signer and orchestrator, livepeer/node `7fafb26`),
-`inference-discovery` (`7fafb26`'s `livepeer-discovery`) and `inference-clearinghouse` (Batteries `3ce0471`). A single release
-tag covers all four; `--build` would overwrite that tag with a local build.
+`inference-discovery` (`7fafb26`'s `livepeer-discovery`), `inference-onchain-discovery` (`75a71b5`) and
+`inference-clearinghouse` (Batteries `3ce0471`). A single release tag covers all five; `--build` would overwrite that tag with a local build.
 
 Edit `.env` with your routing and payment settings. `GATEWAY_ACCOUNTING_DB=/data/gateway.db`
 enables registry authentication. Leave `GATEWAY_API_KEY` unset in this mode. The gateway runs
@@ -66,10 +66,13 @@ payment services, omit the profile and set their reachable `LPB_SIGNER_URL` and
 `.env.example` shows: the `LPB_BATTERIES_*` values must be empty, and `first-run.sh` doesn't apply,
 because the clearinghouse's operator gives you the grant. No external Docker network is required by the manifests.
 
-The `discovery` service is livepeer/node's `livepeer-discovery` in static mode, as Builder Core
+## Finding orchestrators
+
+The `discovery` service is livepeer/node's `livepeer-discovery`, as Builder Core
 expects (its D63); the signer only signs payments. The committed
 `gateway/config/discovery.toml` lists example public orchestrator origins in `Nodes`. Replace
-those and `GATEWAY_APPROVED_ORCHESTRATORS` together for your deployment. Discovery queries each
+those for your deployment. To add the ones registered on chain, see
+[below](#orchestrators-registered-on-chain). Discovery queries each
 listed origin's `/discovery` every 30 seconds and drops runners without an `observed_at` stamp,
 so orchestrators on node v1.0.2 or earlier do not appear. A private address, such as a local
 orchestrator, also needs a `Grants` entry. Builder Core keeps a runner's `orchestrator_url`
@@ -93,6 +96,36 @@ uv run python scripts/prepare-runner-trust.py
 The generated `gateway/config/runner-trust` directory is mounted alongside system roots.
 Create an empty directory there if using system trust only. Expanded Compose output contains
 secret values; validate with `docker compose -f deploy/livepeer/gateway/compose.yaml config --quiet`.
+
+### Orchestrators registered on chain
+
+[`livepeer-onchain-discovery`](https://github.com/NE-Build-Track/livepeer-onchain-discovery) reads the active orchestrators
+from Arbitrum One and asks each for its runners. It is off by default. When it's on, `discovery` merges its answer with
+your own `Nodes`, and the gateway still reads one address.
+
+1. In `.env`, set `LIVEPEER_ONCHAIN_DISCOVERY_RPC_URL` and `COMPOSE_PROFILES=onchain`. If you use the payment stack, write
+   `COMPOSE_PROFILES=onchain,payment-stack`.
+2. In `gateway/config/discovery.toml`, uncomment `"http://onchain-discovery:8939"` in `Nodes`, and `Grants`. If your Docker gives
+   containers other addresses, such as `10.x`, grant that range instead.
+3. Start both:
+
+```sh
+docker compose -f deploy/livepeer/gateway/compose.yaml up -d --force-recreate discovery onchain-discovery
+```
+
+The first read of the chain takes about a minute. If the service or the RPC address stops working, your own `Nodes` keep
+serving, and `discovery` logs `discovery refresh failed`.
+
+### Which orchestrators may serve
+
+`GATEWAY_APPROVED_ORCHESTRATORS` is empty by default: any orchestrator that discovery lists may serve a model, if its runner
+has the model's app and metadata. With on-chain discovery, that is **anyone who registers**. They can read the prompts
+they serve, and they set their own price, up to the signer's limits in `config/signer.toml`.
+
+To limit it, set the origins that may serve. There is no list of banned ones, so to ban one, list the others.
+
+A registered orchestrator can also make another's runner look busy, until
+[this is fixed](https://github.com/NE-Build-Track/livepeer-onchain-discovery/issues/9).
 
 ## Users, keys and retail prices
 

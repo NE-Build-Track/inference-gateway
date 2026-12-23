@@ -65,6 +65,23 @@ services:
     cap_drop: [ALL]
     restart: unless-stopped
 
+  # Optional: finds the orchestrators registered on chain, for `discovery` to merge with its own list.
+  # Uncomment its two lines in config/discovery.toml too. It is built from the
+  # commit that uses the same livepeer/node. It doesn't share discovery's network namespace: that is lost
+  # when discovery restarts alone. Its scratch image has no healthcheck client.
+  onchain-discovery:
+    profiles: [onchain]
+    image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-onchain-discovery:${IMAGE_TAG:-75a71b5}
+    build:
+      context: https://github.com/NE-Build-Track/livepeer-onchain-discovery.git#75a71b51cace81d614cca15c9d2b199b4065245c
+    command: [--listen, "0.0.0.0:8939", --refresh-interval, 30s]
+    environment:
+      LIVEPEER_ONCHAIN_DISCOVERY_RPC_URL: ${LIVEPEER_ONCHAIN_DISCOVERY_RPC_URL:-}
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
   gateway:
     image: ${IMAGE_REGISTRY:+${IMAGE_REGISTRY}/}inference-gateway:${IMAGE_TAG:-local}
     build:

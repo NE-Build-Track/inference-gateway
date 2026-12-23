@@ -146,6 +146,9 @@ Before upgrading:
 - **Discovery.** Compose runs livepeer/node's `livepeer-discovery`, a fourth image. Copy your own list from
   `config/orchestrators.txt`, which is no longer read, to `Nodes` in `config/discovery.toml`. A private address also
   needs a `Grants` entry.
+- **Approved orchestrators.** `.env.example` no longer sets `GATEWAY_APPROVED_ORCHESTRATORS`, so every orchestrator in your
+  `Nodes` may serve. Keep your own value to stay as you are. Compose can also find orchestrators
+  [on chain](../deploy/livepeer/README.md#orchestrators-registered-on-chain).
 - **Payment stack.** Compose builds Batteries `3ce0471` and the signer and discovery from livepeer/node
   `7fafb26` (v1.0.13), Builder Core `v0.4.3`'s dev-stack pins, and the local orchestrator the same node; they were
   `d47d1ff`, `a4b68ed` and `f45d83f`.

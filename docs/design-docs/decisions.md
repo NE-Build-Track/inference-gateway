@@ -293,6 +293,16 @@ There is no minimum charge: show the margin, and leave the rates to the operator
 Take card payments outside the gateway. The server behind the payment page adds credit through the admin API, so the
 gateway holds no payment provider's secrets.
 
+## On-chain discovery beside the static list
+
+Decided 23 December 2026 by the owner. Let an operator find orchestrators on chain as well as list their own. Run
+`livepeer-onchain-discovery` as one more source of node's discovery, which already merges sources, so the gateway needs no
+code and still reads one address. Keep it optional, because it needs an RPC address. Keep the static list, which serves when
+the chain can't be read.
+
+Leave `GATEWAY_APPROVED_ORCHESTRATORS` empty: being registered on chain is enough for now. Revisit when an orchestrator has to
+be banned; the setting only names who may serve, so banning one may deserve a list of its own.
+
 ## Every database starts empty
 
 On 22 December 2026 Builder Core made its schema one first migration, `0100`, for an empty database (its

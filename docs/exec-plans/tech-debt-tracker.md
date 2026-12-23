@@ -35,6 +35,7 @@ Repository maintainers own these entries. None is represented as implemented beh
 | Livepeer remaining capabilities | Four text capabilities have live acceptance; guarded sampling/effort/budget/media-input forwarding now has offline SDK coverage. Live probes still leave these unverified or rejected; citations, hosted execution and media output need runner integration; see [capability gaps](livepeer-capability-gaps.md) |
 | Extended protocol breadth | Current structured output uses an explicit schema subset; hosted tools cover one web search; media uses documented extensions/fixtures. Expand only with acceptance cases in [the contract](../product-specs/extended-generation.md) |
 | Live route availability and model variability | Two configured US-central origins failed TLS verification; excluded locally pending investigation. One parallel-call acceptance assertion failed before a successful follow-up; retain evidence and avoid deterministic tool-selection claims |
+| An orchestrator can hide another's runner | With on-chain discovery, a registered orchestrator can report another's runner as full, and the newer report wins. It can't receive that runner's requests. Reported as [livepeer-onchain-discovery#9](https://github.com/NE-Build-Track/livepeer-onchain-discovery/issues/9) |
 
 Models/Responses: Gemma [passed live](../../live-runner/tests/sdk-live-2026-12-17.md) on both route modes on 17 December.
 Stored Responses, Anthropic model-list pagination and automatic cross-app retry are not

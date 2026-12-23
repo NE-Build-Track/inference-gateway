@@ -27,6 +27,9 @@ request/concurrency limits. The [admin API](docs/product-specs/admin-api.md) has
 expose it to the internet, because an admin key can add credit and create keys. The key-management CLI trusts filesystem access to the accounting
 database; treat it as administrative access. Secrets and state backups require access controls.
 
+Runners belong to independent operators, who can read the prompts they serve. By default any orchestrator that discovery
+lists may serve; `GATEWAY_APPROVED_ORCHESTRATORS` [limits that](deploy/livepeer/README.md#which-orchestrators-may-serve).
+
 Keep gateway retail records and backend payment records separate. Unknown wholesale costs
 are not zero, and an interrupted inference request may already have incurred payment.
 Model outputs and tool-call arguments are untrusted inputs to client applications; this
