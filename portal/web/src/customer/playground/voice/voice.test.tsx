@@ -195,6 +195,25 @@ test('without leave to use the microphone, no call is made', async () => {
   expect(lines.count()).toBe(0)
 })
 
+test('where sound never starts, no call is made and nobody is asked for the microphone', async () => {
+  // As in Firefox on a computer without a sound device.
+  vi.spyOn(AudioContext.prototype, 'resume').mockReturnValue(new Promise(() => {}))
+  vi.spyOn(AudioContext.prototype, 'state', 'get').mockReturnValue('suspended')
+  const { asked } = microphone()
+  const { page } = await open('realtime')
+  const box = page.getByLabelText('Use the microphone')
+  await page.getByRole('button', { name: 'Start the call' }).click()
+  await expect
+    .poll(() => page.getByRole('alert').element().textContent, { timeout: 5000 })
+    .toMatch(/^Your browser found nothing to play sound with/)
+  expect(asked).not.toHaveBeenCalled()
+  expect(lines.count()).toBe(0)
+  // A call in writing works all the same.
+  await box.click()
+  await page.getByRole('button', { name: 'Start the call' }).click()
+  await expect.poll(lines.count).toBe(1)
+})
+
 test('a microphone whose sound cannot be read is let go', async () => {
   const { heard } = microphone()
   vi.spyOn(AudioWorklet.prototype, 'addModule').mockRejectedValue(new Error('No such module'))

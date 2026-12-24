@@ -101,7 +101,7 @@ A customer picks an endpoint and a model, fills in a form, and reads the answer 
 - A person talks, types, or does both, and can interrupt an answer. The browser asks for the microphone before the call starts.
 - Hanging up ends the call, and so does leaving the page. So do two minutes in which nobody says anything.
 - **Let your proxy pass WebSockets** to the customer portal, and leave them open as long as [the longest session](../docs/product-specs/realtime.md#configure-a-realtime-model).
-- A microphone needs an `https://` address, or `localhost`.
+- A microphone needs an `https://` address, or `localhost`. Firefox also needs something to play sound with. Without it, the page says so before the call starts.
 
 **Search engines may index one page, `/models`.** The server writes today's prices into it, so it needs no script. Every other page, and the whole
 staff portal, says `noindex`. To keep `/models` out as well, have your proxy add the header `X-Robots-Tag: noindex`.
@@ -137,7 +137,8 @@ You need Python 3.12 with uv, Node 26 and pnpm 12. You don't need a Resend accou
 Both use ports 18102 to 18105. To run a second copy, set `LOCAL_PORT` to another first port.
 
 The browsers come from `pnpm exec playwright install --with-deps` in `web/`. If your computer can't run Safari's engine, add
-`--project=chromium --project=firefox` to `pnpm journeys`; CI runs all three.
+`--project=chromium --project=firefox` to `pnpm journeys`; CI runs all three. On a computer without a sound device, Firefox needs a
+virtual one for the spoken call, such as `pulseaudio --start`.
 
 ### How the pages are arranged
 

@@ -77,6 +77,8 @@ jobs:
           key: browsers-${{ runner.os }}-${{ hashFiles('portal/web/pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps
         working-directory: portal/web
+      # A virtual sound device. Without any, Firefox hears nothing from a microphone.
+      - run: sudo apt-get install --yes --no-install-recommends pulseaudio && pulseaudio --start
       - run: make check-portal-journeys
   portal-image:
     runs-on: ubuntu-latest

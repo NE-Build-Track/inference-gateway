@@ -5,6 +5,22 @@ import { packer, RATE, unpacked } from './voice.model.ts'
 const REFUSED =
   "The microphone can't be used. Allow it in your browser, or start the call without it"
 
+const NO_SOUND =
+  'Your browser found nothing to play sound with, so it hears nothing either. ' +
+  'Connect headphones or speakers, or start the call without the microphone'
+const START_SECONDS = 3
+
+/** Some browsers never start their sound without a device to play it, and don't say so. */
+async function starts(context: AudioContext): Promise<boolean> {
+  let late: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<void>((resolve) => {
+    late = setTimeout(resolve, START_SECONDS * 1000)
+  })
+  await Promise.race([context.resume(), waited])
+  clearTimeout(late)
+  return context.state === 'running'
+}
+
 export type Microphone = { mute: (muted: boolean) => void; stop: () => void }
 
 /** Hands on what the microphone hears. The browser asks the person first. */
@@ -12,6 +28,7 @@ export async function listen(
   context: AudioContext,
   send: (sound: string) => void,
 ): Promise<Microphone> {
+  if (!(await starts(context))) throw new ApiError(0, NO_SOUND)
   let stream: MediaStream
   try {
     const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
