@@ -226,7 +226,8 @@ speech, transcription, translation, voice and the model lookup, for one customer
 Decisions weren't covered, as no Clef runner was available.
 
 The three image and seven [text endpoints](product-specs/text-endpoints.md) of release B2 pass on [mock runners](../live-runner/mock/README.md), directly and through livepeer/node v1.0.13 running
-offchain: `make test-mock` ran 10 of 10 checks on 23 December. No paid request has used any of them.
+offchain: `make test-mock` ran 10 of 10 checks on 23 December. With images, speech, transcription and a live voice call of the
+playground added, it ran 15 of 15 on 24 December. No paid request has used any of the ten.
 
 On 20 December the local orchestrator project started on node v1.0.13 (`7fafb26`) for the first time,
 offchain, with a CPU stand-in for vLLM at its fixed address. Before, the node refused the rendered

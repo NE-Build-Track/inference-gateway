@@ -235,6 +235,46 @@ async def recordings_are_written_down_and_charged_by_the_second(net: Network) ->
     assert await settled(net, 7) == [2 * MINUTE_PRICE / 60] * 6 + [0]
 
 
+async def a_voice_call_is_held_and_its_time_is_charged(net: Network) -> None:
+    async with net.client() as sdk, sdk.realtime.connect(model="mock-voice") as call:
+
+        async def turn() -> tuple[str, str, bytes]:
+            """What it heard and what it said until it ends its answer."""
+            heard, said, sound = "", "", b""
+            while (event := await asyncio.wait_for(call.recv(), 10)).type != "response.done":
+                assert event.type != "error", event
+                if event.type == "conversation.item.input_audio_transcription.completed":
+                    heard = event.transcript
+                elif event.type == "response.output_audio_transcript.delta":
+                    said += event.delta
+                elif event.type == "response.output_audio.delta":
+                    sound += base64.b64decode(event.delta)
+            assert event.response.status == "completed" and event.response.usage
+            return heard, said, sound
+
+        await call.session.update(session={"type": "realtime", "instructions": "Be brief."})
+        item: Any = {"type": "message", "role": "user"}
+        typed = {**item, "content": [{"type": "input_text", "text": "Good morning"}]}
+        await call.conversation.item.create(item=typed)
+        await call.response.create()
+        _, said, sound = await turn()
+        assert said == "This is a mock voice. I heard: Good morning. I was told: Be brief."
+        assert len(sound) == len(said.split()) * RATE // 5 * 2
+
+        # Six words spoken, then silence, in pieces as a microphone gives them.
+        spoken = spoken_aloud("one two three four five six") + bytes(RATE)
+        for at in range(0, len(spoken), RATE // 5):
+            piece = base64.b64encode(spoken[at : at + RATE // 5]).decode()
+            await call.input_audio_buffer.append(audio=piece)
+        heard, said, _ = await turn()
+        assert heard == "1.2 seconds of sound" and heard in said
+        assert "mock-voice" in {m.id async for m in sdk.models.list()}
+    (paid,) = await settled(net, 1)
+    (row,) = net.rows
+    assert paid == row["seconds"] * MINUTE_PRICE / 60 and 1 <= row["seconds"] <= 10
+    assert (row["outcome"], net.calls) == ("succeeded", ["/v1/realtime"])
+
+
 async def text_is_moderated_by_the_character(net: Network) -> None:
     async with net.client() as sdk:
         one = await sdk.moderations.create(model="mock-moderation", input="kill")
@@ -398,6 +438,7 @@ CHECKS = [
     text_is_moderated_by_the_character,
     text_is_spoken_and_charged_by_the_character,
     recordings_are_written_down_and_charged_by_the_second,
+    a_voice_call_is_held_and_its_time_is_charged,
     older_completions_work,
     conversations_are_compacted_and_counted,
     images_are_made_and_charged_by_the_image,

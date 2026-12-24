@@ -76,13 +76,13 @@ customer seems to come from your proxy, and together they use up that limit. Com
 
 ### The playground
 
-A customer picks an endpoint and a model, fills in a form, and reads the answer as text or a table, looks at pictures, or plays the sound. No page shows JSON.
+A customer picks an endpoint and a model, fills in a form, and reads the answer as text or a table, looks at pictures, plays the sound, or talks with the model. No page shows JSON.
 
 | SDK | Endpoints |
 | --- | --- |
 | OpenAI | Chat, Responses, Completions, Embeddings, Moderation, Decisions, Compaction, Token count, Models |
 | OpenAI images | Image generation, Image edits, Image variations |
-| OpenAI audio | Speech, Transcription, Translation |
+| OpenAI audio | Speech, Transcription, Translation, Realtime |
 | Anthropic | Messages, Token count, Models |
 | TypeSafe | System One, Models |
 
@@ -96,7 +96,12 @@ A customer picks an endpoint and a model, fills in a form, and reads the answer 
 - **A sound is played once all of it has arrived.** A program can play it sooner. Raw samples, `pcm`, aren't offered, because browsers can't play them.
 - **The forms have the common settings.** Tools, structured answers and pictures in a message still need a program.
 
-Live voice [comes next](../docs/exec-plans/active/playground.md#steps).
+**Realtime is a phone call with a model.** It is paid by the minute while it is open, also while nobody speaks, and the page shows the time and the cost so far.
+
+- A person talks, types, or does both, and can interrupt an answer. The browser asks for the microphone before the call starts.
+- Hanging up ends the call, and so does leaving the page. So do two minutes in which nobody says anything.
+- **Let your proxy pass WebSockets** to the customer portal, and leave them open as long as [the longest session](../docs/product-specs/realtime.md#configure-a-realtime-model).
+- A microphone needs an `https://` address, or `localhost`.
 
 **Search engines may index one page, `/models`.** The server writes today's prices into it, so it needs no script. Every other page, and the whole
 staff portal, says `noindex`. To keep `/models` out as well, have your proxy add the header `X-Robots-Tag: noindex`.
@@ -111,8 +116,9 @@ staff portal, says `noindex`. To keep `/models` out as well, have your proxy add
   name a customer: the portal adds the one who is signed in. For staff, it adds their address, which the gateway's
   [change log](../docs/product-specs/admin-api.md) keeps.
 - **Models.** Under `/api/playground/v1`, a signed-in customer's browser can call the models with an SDK. The portal swaps the key for its own and
-  [names the customer](../docs/product-specs/admin-api.md#call-a-model-for-a-customer), who pays. It passes on only the calls listed in [`playground.py`](server/src/inference_portal/playground.py).
-- **Other websites** can't send a form to it: a change must come from the portal's own pages.
+  [names the customer](../docs/product-specs/admin-api.md#call-a-model-for-a-customer), who pays. It passes on only the calls listed in [`playground.py`](server/src/inference_portal/playground.py),
+  and live calls through [`voice.py`](server/src/inference_portal/voice.py).
+- **Other websites** can't send a form to it or start a call: a change must come from the portal's own pages.
 
 The database holds hashes, so a copy of it signs nobody in. Nothing in the logs names a person: `email_failed` means that Resend refused an
 email, and `gateway_unreachable` that the gateway didn't answer or refused the portal's key.
@@ -141,7 +147,7 @@ The browsers come from `pnpm exec playwright install --with-deps` in `web/`. If 
 | `*Page.tsx` | Calls the hooks, and shows loading, a problem or the view |
 | `*.queries.ts` | What to load or change, and what to refresh afterwards |
 | `*.model.ts` | Plain functions that change data into what a view shows |
-| `src/api/request.ts` | The only call to the network |
+| `src/api/request.ts` | The only call to the network, apart from the socket that the SDK opens for a live call |
 | `src/api/sdks.ts` | The three SDKs, which the playground loads when they are first used |
 
 The client in `src/api/generated` is made by `pnpm generate` from the files in `web/api`. After changing the gateway's private API or

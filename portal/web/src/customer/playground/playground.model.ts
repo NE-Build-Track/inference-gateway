@@ -144,6 +144,14 @@ const AUDIO = [
     'translations',
     'Get what a recording says in English, whatever language it is in.',
   ),
+  tool(
+    'openai',
+    'realtime',
+    'Realtime',
+    'realtime.connect',
+    'realtime',
+    'Talk with a model out loud. You can interrupt it, as in a phone call.',
+  ),
 ]
 
 const ANTHROPIC = [
@@ -211,7 +219,8 @@ export function offersOf(served: readonly ServedModel[], prices: readonly PriceF
     const price = prices.find((one) => one.model === model)
     if (!price) return []
     const input = price.unit === 'token' ? (price.input_per_million ?? null) : null
-    return [{ model, endpoints, price: priceOf(price), input, currency: price.currency }]
+    const minute = price.per_minute ?? null
+    return [{ model, endpoints, price: priceOf(price), input, minute, currency: price.currency }]
   })
 }
 

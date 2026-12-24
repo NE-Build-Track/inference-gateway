@@ -46,7 +46,7 @@ STAFF = (
 CUSTOMERS = (
     "ann",
     "bob",
-    *(f"{n}-{b}" for n in "abcdefghijklmn" for b in BROWSERS),
+    *(f"{n}-{b}" for n in "abcdefghijklmno" for b in BROWSERS),
 )
 
 

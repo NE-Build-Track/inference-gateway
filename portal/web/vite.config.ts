@@ -22,6 +22,6 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     fs: { allow: ['../..', '../../../brand'] },
-    proxy: { '/api': process.env.PORTAL ?? 'http://localhost:8002' },
+    proxy: { '/api': { target: process.env.PORTAL ?? 'http://localhost:8002', ws: true } },
   },
 }))

@@ -48,6 +48,14 @@ export async function printed(code: Programs, key: string, folder: string): Prom
   return Promise.all(runs(code, key, folder).map((program) => program()))
 }
 
+/** What each prints, one after the other. A customer may hold one call at a time. */
+export async function printedInTurn(...given: Parameters<typeof printed>): Promise<string[]> {
+  await mkdir(given[2], { recursive: true })
+  const said: string[] = []
+  for (const program of runs(...given)) said.push(await program())
+  return said
+}
+
 /** The file that each program makes. They run in turn, because both give it the same name. */
 export async function made(
   code: Programs,

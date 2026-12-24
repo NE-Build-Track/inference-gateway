@@ -479,6 +479,28 @@
     gap: var(--space);
   }
 
+  .live {
+    display: grid;
+    gap: var(--space);
+    padding: var(--space);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+
+    & > header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    & .receipt {
+      font-size: 1rem;
+    }
+    & strong {
+      color: var(--text);
+    }
+  }
+
   .pictures {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));

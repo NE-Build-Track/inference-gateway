@@ -49,6 +49,8 @@ CREDIT = Decimal(100)
 IMAGE_PRICE = Decimal("0.03")
 MINUTE_PRICE = Decimal("0.60")  # A cent for each second.
 MILLIONTH = Decimal("0.000001")  # What an input token or a character costs. An output token is two.
+# The one that holds a session. A node tells it apart by its mode, and nobody reads its metadata.
+VOICE, VOICE_APP = "mock-voice", "mock/voice"
 PRICES = [
     *(Price.by_image(f"{m}-1", m, "usd", IMAGE_PRICE) for m in ("mock-image", "mock-flux")),
     *(
@@ -59,7 +61,7 @@ PRICES = [
         Price.by_character(f"{m}-1", m, "usd", Decimal(1))
         for m in ("mock-moderation", "mock-speech")
     ),
-    Price.by_minute("mock-whisper-1", "mock-whisper", "usd", MINUTE_PRICE),
+    *(Price.by_minute(f"{m}-1", m, "usd", MINUTE_PRICE) for m in ("mock-whisper", VOICE)),
 ]
 
 
@@ -181,6 +183,8 @@ def inventory() -> Starlette:
             }
             for model, (app, endpoints) in MODELS.items()
         ]
+        voice = {"app": VOICE_APP, "mode": "persistent", "metadata": ""}
+        runners.append({**runners[0], **voice, "url": f"{runner}/apps/{VOICE}/session"})
         return JSONResponse([{"address": runner, "runners": runners}])
 
     return Starlette(routes=[Route("/discovery", discovery)])
@@ -251,14 +255,16 @@ async def real_node(runner: str, directory: Path) -> AsyncIterator[str]:
     for part, lines in settings.items():
         (directory / part).mkdir()
         (directory / part / f"{part}.toml").write_text("\n".join(lines) + "\n")
+    listed = [(m, app, "single-shot", metadata(m, names)) for m, (app, names) in MODELS.items()]
+    listed.append((VOICE, VOICE_APP, "persistent", ""))
     (directory / "node/runners.toml").write_text(
         "\n".join(
             f"[[Runners]]\nID = {json.dumps(model)}\nRunnerURL = {json.dumps(runner)}\n"
-            f"App = {json.dumps(app)}\nMetadata = {json.dumps(metadata(model, endpoints))}\n"
-            'Mode = "single-shot"\nStatus = "ready"\nCapacity = 8\n'
+            f"App = {json.dumps(app)}\nMetadata = {json.dumps(about)}\n"
+            f'Mode = "{mode}"\nStatus = "ready"\nCapacity = 8\n'
             f'HealthURL = "{runner}/health"\nHealthCode = 200\n'
             '[Runners.PriceInfo]\nPrice = 0.0\nCurrency = "usd"\nUnit = "hour"\n'
-            for model, (app, endpoints) in MODELS.items()
+            for model, app, mode, about in listed
         )
     )
     async with (
@@ -275,7 +281,7 @@ async def real_node(runner: str, directory: Path) -> AsyncIterator[str]:
                     for entry in entries
                     for r in entry.get("runners") or []
                 )
-                if ready == len(MODELS):
+                if ready == len(listed):
                     yield url
                     return
             except (httpx2.HTTPError, ValueError):
@@ -320,7 +326,10 @@ async def supplied(
             listing.state.runner = runner_url
             discovery = await stack.enter_async_context(served(listing)) + "/discovery"
         options = LivepeerSettings(
-            routes=tuple(ModelRoute(name=m, app=app) for m, (app, _) in MODELS.items()),
+            routes=(
+                *(ModelRoute(name=m, app=app) for m, (app, _) in MODELS.items()),
+                ModelRoute(name=VOICE, app=VOICE_APP, mode="realtime"),
+            ),
             allotment_usd=Decimal(5),
         )
 

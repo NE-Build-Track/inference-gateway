@@ -26,7 +26,7 @@ test('lists every endpoint by SDK, and says which has no model', async () => {
       'Models',
     ]),
     ['OpenAI images', 'Image generation', 'Image edits', 'Image variations'],
-    ['OpenAI audio', 'Speech', 'Transcription', 'Translation'],
+    ['OpenAI audio', 'Speech', 'Transcription', 'Translation', 'Realtime'],
     ['Anthropic', 'Messages', 'Token count', 'Models'],
     ['TypeSafe', 'System One', 'Models'],
   ])

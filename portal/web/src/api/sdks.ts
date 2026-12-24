@@ -43,6 +43,16 @@ export const typesafe = once(async () => {
   })
 })
 
+/** A conversation out loud. The SDK opens a socket for it, and a socket has an address of its own kind. */
+export async function realtime(model: string) {
+  const [{ OpenAI }, { OpenAIRealtimeWebSocket }] = await Promise.all([
+    import('openai'),
+    import('openai/realtime/websocket'),
+  ])
+  const baseURL = `${ROOT.replace(/^http/, 'ws')}/v1`
+  return new OpenAIRealtimeWebSocket({ model }, new OpenAI({ ...SAFE, baseURL, maxRetries: 0 }))
+}
+
 type Told = { error?: unknown; message?: unknown } | null | undefined
 
 /** The reason in an answer's body. OpenAI's SDK gives the inner part, and the others the whole. */

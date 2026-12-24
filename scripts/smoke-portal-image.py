@@ -3,6 +3,7 @@
 Usage: smoke-portal-image.py [IMAGE], defaulting to inference-portal:local.
 """
 
+import http.client
 import subprocess
 import sys
 import time
@@ -29,6 +30,26 @@ ANSWERS = {
     "staff": {"/": 200, "/healthz": 200, "/sitemap.xml": 404},
     "customer": {"/": 200, "/healthz": 200, "/sitemap.xml": 200, "/models": 503},
 }
+
+
+# A socket that another website opens. A server without the library for it says 404.
+SOCKET = {
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==",
+    "Origin": "https://elsewhere.example",
+}
+
+
+def opened(host: str) -> int:
+    """The status of that socket. `urllib` can't ask for one, as it closes every connection."""
+    connection = http.client.HTTPConnection(host, timeout=5)
+    try:
+        connection.request("GET", "/api/playground/v1/realtime", headers=SOCKET)
+        return connection.getresponse().status
+    finally:
+        connection.close()
 
 
 def get(address: str) -> tuple[int, str]:
@@ -60,6 +81,8 @@ def check(image: str, kind: str) -> str:
                 time.sleep(0.1)
         found = {path: get(base + path)[0] for path in ANSWERS[kind]}
         assert found == ANSWERS[kind], f"{kind}: {found}"
+        refused = opened(port)
+        assert refused == 403, f"{kind}: a socket from another website got {refused}"
         return get(base + "/")[1]
     finally:
         subprocess.run(["docker", "rm", "--force", "--volumes", name], capture_output=True)
