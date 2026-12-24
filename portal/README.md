@@ -66,7 +66,7 @@ customer seems to come from your proxy, and together they use up that limit. Com
 
 | Page | What it does |
 | --- | --- |
-| Home | Shows the balance, what running requests hold, and the credits. Gives code to copy for each SDK, with the right address and a model for sale |
+| Home | Shows the balance, what running requests hold, and the credits. Gives code to copy for each SDK, with the right address and a model that works there now |
 | Playground | Tries each endpoint with its own SDK, and shows the answer and what it cost |
 | Keys | Creates, replaces and revokes the customer's own keys |
 | Usage | Shows requests, charges and tokens for today, 7 days or 31 days, by model or day, and lists each request |

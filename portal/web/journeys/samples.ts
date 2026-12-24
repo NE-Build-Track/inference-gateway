@@ -31,6 +31,18 @@ export async function samples(page: Page): Promise<Programs> {
   return { python, javascript }
 }
 
+/** What the home page's examples print, in its order, once a key is put in. The last is a command. */
+export async function printedAtHome(codes: string[], key: string): Promise<string[]> {
+  const typed = codes.map((code) => code.replace('your key', key))
+  const python = ['run', '--no-sync', '--project', SERVER, 'python', '-c']
+  const said = typed.map((code) =>
+    code.startsWith('curl')
+      ? run('bash', ['-c', code], { env: PLAIN })
+      : run('uv', [...python, code], { env: PLAIN }),
+  )
+  return (await Promise.all(said)).map(({ stdout }) => stdout)
+}
+
 /** Each program as a customer would run it in a folder, once a key is put in. It gives what it prints. */
 function runs(code: Programs, key: string, cwd: string): (() => Promise<string>)[] {
   const python = code.python.replace('your key', key)

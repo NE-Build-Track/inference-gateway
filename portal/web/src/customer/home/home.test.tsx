@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest'
 import { render } from 'vitest-browser-react'
-import type { Balance, PriceForSale } from '../../api/generated/customer.ts'
+import type { Balance, ServedModel } from '../../api/generated/customer.ts'
 import { ann, answers, refusal } from '../../test/answers.ts'
 import { CustomerApp } from '../CustomerApp.tsx'
 
@@ -12,7 +12,8 @@ const balance: Balance = {
   available: '4.250000001',
 }
 const credit = (amount: string, created: number) => ({ amount, currency: 'usd', created })
-const price = (model: string, unit: PriceForSale['unit']) => ({ model, unit, currency: 'usd' })
+const served = (...data: ServedModel[]) => ({ body: { data } })
+const DECIDES = { model: 'clef', endpoints: ['systemone'] }
 
 function open(given: Parameters<typeof answers>[0] = {}) {
   return answers({
@@ -22,7 +23,12 @@ function open(given: Parameters<typeof answers>[0] = {}) {
       body: { data: [credit('5', 1_798_000_000), credit('-0.5', 1_798_100_000)] },
     },
     'GET /api/connection': { body: { api_url: 'https://api.example.com' } },
-    'GET /api/prices': { body: { data: [price('painter', 'image'), price('chat', 'token')] } },
+    'GET /api/playground/models': served(
+      DECIDES,
+      { model: 'asleep', endpoints: [] },
+      { model: 'gemma', endpoints: ['chat_completions', 'responses'] },
+      { model: 'qwen', endpoints: ['chat_completions', 'messages'] },
+    ),
     ...given,
   })
 }
@@ -69,7 +75,6 @@ test('shows how to connect, one way at a time', async () => {
   open()
   const page = await render(<CustomerApp />)
   await expect.element(page.getByText(/base_url="https:\/\/api.example.com\/v1"/)).toBeVisible()
-  await expect.element(page.getByText(/model="chat"/).first()).toBeVisible()
   await page.getByText('Anthropic SDK').click()
   await expect
     .element(page.getByText(/client = Anthropic\(\s+base_url="https:\/\/api.example.com",/))
@@ -80,10 +85,28 @@ test('shows how to connect, one way at a time', async () => {
     .toHaveAttribute('href', '/keys')
 })
 
-test('without a model for sale, the code says where one goes', async () => {
-  open({ 'GET /api/prices': { body: { data: [price('painter', 'image')] } } })
+/** The model that each piece of code names, in the order of the page. */
+const named = (page: { container: Element }) =>
+  text([...page.container.querySelectorAll('pre')]).map(
+    (code) => code?.match(/"?model"?[=:] ?"([^"]+)"/)?.[1],
+  )
+
+test('each piece of code names a model that serves its endpoint', async () => {
+  open()
   const page = await render(<CustomerApp />)
-  await expect.element(page.getByText(/model="the-model-you-want"/).first()).toBeVisible()
+  await expect.element(page.getByText(/from openai/)).toBeVisible()
+  expect(named(page)).toEqual(['gemma', 'qwen', 'clef', 'gemma'])
+})
+
+test.each([
+  ['no model serves its endpoint now', served({ model: 'painter', endpoints: ['images'] })],
+  ['the models cannot be read', refusal(503, 'No supply')],
+])('the code says where a model goes when %s', async (_, models) => {
+  open({ 'GET /api/playground/models': models })
+  const page = await render(<CustomerApp />)
+  await expect.element(page.getByText(/from openai/)).toBeVisible()
+  const any = 'the-model-you-want'
+  expect(named(page)).toEqual([any, any, 'the-decision-model-you-want', any])
 })
 
 test('a balance that cannot be read does not hide how to connect', async () => {

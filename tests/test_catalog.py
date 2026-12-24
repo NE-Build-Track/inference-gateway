@@ -187,6 +187,16 @@ async def test_a_model_without_a_price_of_its_own_kind_is_reported_not_fatal(tmp
     assert "model_not_for_sale" not in caplog.text
 
 
+async def test_a_transcription_model_sold_by_the_minute_is_for_sale(tmp_path, caplog):
+    whisper = {"name": "whisper", "app": "audio/whisper"}
+    ledger = await start(tmp_path, whisper)
+    assert '"event": "model_not_for_sale", "model": "whisper"' in caplog.text
+    ledger.set_price(Price.by_minute("whisper-1", "whisper", "usd", Decimal("0.0018")))
+    caplog.clear()
+    await start(tmp_path, whisper)
+    assert "model_not_for_sale" not in caplog.text
+
+
 def cli(tmp_path, *arguments, **env):
     return subprocess.run(
         [sys.executable, "-m", "inference_gateway.cli", "--db", str(tmp_path / "cli.db")]
