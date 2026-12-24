@@ -224,7 +224,7 @@ test('money given back is taken off the charge, once', async () => {
   await expect
     .element(dialog.getByRole('alert'))
     .toHaveTextContent(
-      'An earlier try went through after all. Close this, and look at the list before you try again',
+      'An earlier try may have gone through after all. Close this, and check before you try again',
     )
   await give.click()
   await expect.element(dialog).not.toBeInTheDocument()

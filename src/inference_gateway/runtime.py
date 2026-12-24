@@ -37,6 +37,7 @@ from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.backends.native_livepeer import LivepeerNativeBackend
 from inference_gateway.backends.native_selection import NativeEligibility, NativeSelection
 from inference_gateway.backends.realtime_livepeer import LivepeerRealtimeBackend
+from inference_gateway.backends.supply import LivepeerSupply
 from inference_gateway.catalog import Catalog, load_catalog
 from inference_gateway.config import (
     GRACE_SECONDS,
@@ -141,7 +142,7 @@ def load_livepeer_settings(
             ),
         }
         # Left empty in a copied .env until the grant exists: unset, and refused at engine start.
-        for field in ["tenant_id", "allotment_usd"]:
+        for field in ["tenant_id", "allotment_usd", "allowance_warning_usd"]:
             if given := values.get("GATEWAY_" + field.upper(), "").strip():
                 options[field] = given
         for field in [
@@ -160,7 +161,8 @@ def load_livepeer_settings(
         return settings
     except (ValueError, TypeError):
         raise ValueError(
-            "Invalid gateway Livepeer configuration; check model routes, limits and allotment. "
+            "Invalid gateway Livepeer configuration; check model routes, limits, allotment and "
+            "allowance warning. "
             "disable_thinking, capabilities, upstream_api, reasoning_efforts and input_media need "
             'a route with "mode":"validated"'
         ) from None
@@ -330,7 +332,10 @@ async def livepeer_backend(
         )
         await engine.start()
         # `build_engine` makes a whole engine; the backend needs only an actor's part of it.
-        backend.operator_api = partial(builder_api, cast(EngineApi, engine))
+        whole = cast(EngineApi, engine)
+        backend.operator_api = partial(builder_api, whole)
+        approved = frozenset(origin(url) for url in settings.approved_orchestrators)
+        backend.supply = LivepeerSupply(whole, settings, approved, ALLOTTER_ID)
         yield backend
     finally:
         with anyio.CancelScope(shield=True):

@@ -79,8 +79,8 @@ and allots it at startup; see the [plan](active/engine-recovery-repin.md). Open 
 
 - The first start that allots and paid jobs on both route modes
   [passed against Batteries](../../live-runner/tests/sdk-live-2026-12-17.md) on 17 December.
-- A spent allowance answers 503 until an operator [adds to it](../product-specs/admin-api.md#add-to-the-gateways-allowance)
-  through the private port. Nothing warns before it runs out. After a
+- A spent allowance answers 503 until an operator [adds to it](../product-specs/admin-api.md#the-gateways-allowance).
+  The log and the staff portal warn before that, but nobody gets an email. After a
   lost engine database, an unchanged allotment should find the same allocation again
   [at Batteries](../OPERATIONS.md#the-engine-database-with-batteries): try that on a real Batteries, since
   only a fake provider has shown it. With a payment clearinghouse the gateway doesn't start until an

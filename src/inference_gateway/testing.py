@@ -7,8 +7,10 @@ import json
 import wave
 from collections.abc import AsyncGenerator, Mapping
 from dataclasses import replace
+from decimal import Decimal
 from typing import Any, Literal
 
+from inference_gateway.core.accounting import Conflict
 from inference_gateway.core.backend import BackendUnavailable
 from inference_gateway.core.models import (
     JSON,
@@ -31,6 +33,7 @@ from inference_gateway.core.models import (
 )
 from inference_gateway.core.realtime import Dialect, Frame, RealtimeRequest
 from inference_gateway.core.structured import schema_example, validate_value
+from inference_gateway.core.supply import Allowance, Found, FoundRunner, ModelSupply
 
 # One transparent pixel, not generated image content.
 PIXEL = (
@@ -416,3 +419,28 @@ class FakeRealtimeSession:
         usage = {"input_tokens": len(said), "output_tokens": 5, "total_tokens": len(said) + 5}
         done = {"id": answer, "object": "realtime.response", "status": "completed", "output": []}
         self._emit("response.done", response={**done, "usage": usage})
+
+
+class FakeSupply:
+    """An allowance in memory, and one runner. It pays for nothing."""
+
+    def __init__(self, granted: str = "100", spent: str = "12.5", warn_below: str = "20") -> None:
+        self.first, self.spent = Decimal(granted), Decimal(spent)
+        self.warn_below, self.status = Decimal(warn_below), "active"
+        self.added: dict[str, Decimal] = {}
+
+    async def allowance(self) -> Allowance:
+        granted = self.first + sum(self.added.values())
+        left = granted - self.spent
+        return Allowance(self.status, "usd", granted, self.spent, left, self.warn_below)
+
+    async def add(self, amount: Decimal, operation_id: str) -> None:
+        if self.added.setdefault(operation_id, amount) != amount:
+            raise Conflict("This operation ID was used for another amount")
+
+    def found(self) -> Found:
+        offers = ("chat_completions", "messages", "responses")
+        runner = FoundRunner(
+            "https://runner.example", offers, 4, 3, Decimal("0.0000139"), "seconds"
+        )
+        return Found(True, 1_790_000_000, (ModelSupply("fake-model", "fake", "native", (runner,)),))

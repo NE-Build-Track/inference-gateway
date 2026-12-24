@@ -162,6 +162,10 @@ class LivepeerSettings(BaseModel):
     actor_id: str = Field(default="shared-application", min_length=1)
     # What the live composition root allots to that actor from the grant when it has no allocation.
     allotment_usd: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=6)
+    # Warn once no more than this is left of the allowance. None is a fifth of the allotment.
+    allowance_warning_usd: Decimal | None = Field(
+        default=None, ge=0, max_digits=18, decimal_places=6
+    )
     routes: tuple[ModelRoute, ...] = (
         ModelRoute(name="qwen3.8-27b", app="blueclaw/chat/qwen3.8-27b"),
     )
@@ -175,6 +179,12 @@ class LivepeerSettings(BaseModel):
     realtime_max_sessions: int = Field(default=16, ge=1)
     # Ask chat runners for running totals, so a client that leaves early is charged.
     running_usage: bool = True
+
+    @property
+    def warn_below(self) -> Decimal:
+        if self.allowance_warning_usd is not None:
+            return self.allowance_warning_usd
+        return (self.allotment_usd or Decimal(0)) / 5
 
     @model_validator(mode="after")
     def unique_routes(self) -> "LivepeerSettings":

@@ -41,6 +41,9 @@ too. Money is always a decimal string, and times are Unix seconds. The customer 
 | `POST /admin/requests/{id}/reconcile` | Look up the network cost again |
 | `GET /admin/totals` | [Requests, sales, network cost and margin](#totals), for any number of requests |
 | `GET /admin/usage`, `/admin/costs`, `/admin/wholesale` | [Reports](../design-docs/accounting.md#reporting-api) |
+| `GET /admin/allowance` | [What the gateway may still spend](#the-gateways-allowance) on the network |
+| `POST /admin/allowance/additions` | Add to it with `amount` and `operation_id` |
+| `GET /admin/runners` | [The runners found](#the-runners-found) for each model |
 | `GET /admin/audit` | [The change log](#the-change-log) |
 
 The two Anthropic-shaped reports are here too, at `/v1/organizations/usage_report/messages` and
@@ -53,7 +56,7 @@ The two Anthropic-shaped reports are here too, at `/v1/organizations/usage_repor
 - **A price takes the same fields as in [the catalog](catalog.md)**, plus `model`. A version is one price for good, so
   a used version is a 409.
 - **Errors** are `{"error": {"type", "message"}}`: 400 for a bad request, 404 for something that doesn't exist, 409
-  for an ID already used. A message never repeats the value that was sent.
+  for an ID already used, 503 when the payment provider doesn't answer. A message never repeats the value that was sent.
 
 ### Find users
 
@@ -79,6 +82,39 @@ number of requests, and takes up to 366 days. It answers with a `total` and its 
 `charges`, `costs` and `margins` are exact, with one amount for each currency. An amount that isn't known yet can't be added, so
 `charge_unknown`, `cost_unknown` and `margin_unknown` count the requests that are left out. A margin covers only the requests whose charge and
 cost are both known, in one currency.
+
+### The gateway's allowance
+
+Every customer's request is paid from one allowance, which the gateway takes from its grant. Once it is spent, customers get 503.
+
+`GET /admin/allowance` answers with `granted`, `spent` and `available`, and the provider's `status`: `active`, or for example
+`exhausted`. An amount that the provider leaves out is null. **`low` is true** once `available` is no more than `warn_below`, or
+the status isn't `active`. Set `warn_below` with `GATEWAY_ALLOWANCE_WARNING_USD`; without it, it is a fifth of
+`GATEWAY_ALLOTMENT_USD`. The gateway also looks once a minute, and [logs a shortage](../OPERATIONS.md#the-gateways-allowance).
+
+Add to the allowance from what is left of the grant. This needs no key of Builder Core's:
+
+```sh
+curl http://127.0.0.1:8001/admin/allowance/additions -H "Authorization: Bearer $ADMIN_KEY" \
+  -H "Content-Type: application/json" -d '{"amount": "20", "operation_id": "march-1"}'
+```
+
+| Answer | What it means | What to do |
+| --- | --- | --- |
+| 200 | The amount is added, and is in the change log | Nothing |
+| 400 | The amount isn't valid, or the provider refused it, most often because the grant has too little left | Add to the grant first |
+| 409 | This `operation_id` was used for another amount | Look at the allowance before you try again |
+| 503 | Nobody can say yet, or the change log couldn't be written | Wait two minutes, then send the same call with the same `operation_id` |
+
+**The same `operation_id` never adds twice**, so use a new one only for a new amount of money. There is no way here to take money
+back. Leave `GATEWAY_ALLOTMENT_USD` as it is: it is only the first amount.
+
+### The runners found
+
+`GET /admin/runners` lists every model that the gateway routes, with the runners that discovery found for its app: the
+`orchestrator`, the `endpoints` it serves for this model, its `capacity` and how much is `free`, and its price in USD for one
+`unit`. A runner without `endpoints` runs the app but doesn't offer the model, so it gets no requests. A model without
+runners can't be used now. While `fresh` is false, the list is too old, and the gateway refuses requests until discovery answers again.
 
 ### A user's email address
 
@@ -136,7 +172,7 @@ curl http://127.0.0.1:8001/builder/v1/keys -H "Authorization: Bearer $FIRST_KEY"
   -d '{"kind": "tenant_admin", "tenant_id": "TENANT_ID", "actor_id": "shared-application", "label": "admin-ui", "operation_ref": "admin-ui-1"}'
 ```
 
-The answer's `token` is the key for the admin UI. It also reads the allowance that is left, at `/builder/v1/allowance`.
+The answer's `token` is the key for the admin UI.
 For a key that can't change anything, use the kind `auditor`.
 
 **Tenants, grants and the wallet need more.** Builder Core serves those routes only when `LPB_BATTERIES_GRANTS_TOKEN` is
@@ -154,23 +190,11 @@ These stay closed, and answer 404 or 405:
 | `GET /v1/jobs/{job_id}/result` | It returns what a model answered |
 | Health, schema and documentation pages | They answer without a key |
 
-### Add to the gateway's allowance
-
-When the gateway's own allocation runs low, customers get 503. Add to it from what is left of the grant, with the key made
-above:
-
-```sh
-curl http://127.0.0.1:8001/builder/v1/clearinghouse/actors/shared-application/allocation/top-up \
-  -H "Authorization: Bearer $BUILDER_KEY" -H "Content-Type: application/json" \
-  -d '{"amount": {"amount": "5", "currency": "USD"}, "operation_ref": "top-up-1"}'
-```
-
-Repeating an `operation_ref` adds the money once. Leave `GATEWAY_ALLOTMENT_USD` as it is: it is only the first amount.
-
 Take care with the allocation of the gateway's own actor, which `GATEWAY_ACTOR_ID` names (`shared-application` by
 default). Every customer's request is paid from it, so disabling or revoking it stops them all.
 
-These calls aren't in the gateway's change log. Builder Core writes its own log lines for them.
+Calls under `/builder` aren't in the gateway's change log. Builder Core writes its own log lines for them. So
+[add to the allowance](#the-gateways-allowance) through `/admin`, not here.
 
 ## The change log
 
@@ -178,6 +202,9 @@ Every change made through this API or the `gateway` command is recorded in the s
 record has the time, the `actor`, the `action`, its `target`, and a few details such as an amount. The actor is the ID
 of the key that was used, or `cli`. Secrets, users' names and addresses, and reasons are left out, though a record does say that an
 address changed. A repeated operation that changed nothing isn't recorded. Records can't be edited or deleted.
+
+An addition to the allowance happens at the payment provider, so it can't share a transaction. It is recorded right after, and
+the call succeeds only once both are done.
 
 **When several people share one key**, as behind a staff website, send the person's email address with each change, in the
 `X-Staff-Email` header. It is saved as `staff`. The gateway can't check it: it trusts whoever holds the admin key.

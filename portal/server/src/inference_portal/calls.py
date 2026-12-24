@@ -50,6 +50,9 @@ CALLS: dict[Kind, tuple[Call, ...]] = {
         _staff("GET", "/costs"),
         _staff("GET", "/wholesale"),
         _staff("GET", "/audit"),
+        _staff("GET", "/allowance"),
+        _staff("POST", "/allowance/additions"),
+        _staff("GET", "/runners"),
     ),
     "customer": (
         _customer("GET", "/balance"),

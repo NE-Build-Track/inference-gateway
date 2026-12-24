@@ -24,6 +24,14 @@ def contract(runner: Runner) -> RunnerMetadata | None:
         return None
 
 
+def native_endpoints(runner: Runner, model: str) -> frozenset[str]:
+    """The endpoints a runner declares for the model."""
+    declared = contract(runner)
+    if declared is None or declared.model_name != model:
+        return frozenset()
+    return frozenset(declared.endpoints)
+
+
 class NativeEligibility:
     def __init__(self, approved_orchestrators: tuple[str, ...]) -> None:
         self._origins = frozenset(origin(url) for url in approved_orchestrators)
@@ -32,10 +40,7 @@ class NativeEligibility:
         """The endpoints an approved orchestrator's runner declares for the model, busy or not."""
         if runner.app != app or not from_approved(runner, self._origins):
             return frozenset()
-        declared = contract(runner)
-        if declared is None or declared.model_name != model:
-            return frozenset()
-        return frozenset(declared.endpoints)
+        return native_endpoints(runner, model)
 
     def admits(self, runner: Runner, app: str, model: str, endpoint: str) -> bool:
         """Free capacity must be reported: a native body is paid for before the runner reads it."""

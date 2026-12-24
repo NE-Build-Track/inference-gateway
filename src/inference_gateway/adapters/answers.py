@@ -322,6 +322,50 @@ class NetworkCostResult(Grouped):
     gateway_unresolved_requests: int
 
 
+# --- The network's side ---
+
+
+class AllowanceRecord(BaseModel):
+    """What the gateway may spend on the network. An amount is null when the provider doesn't say.
+
+    `low` is true once `available` is no more than `warn_below`, or `status` isn't `active`.
+    """
+
+    status: str
+    currency: str
+    granted: str | None
+    spent: str | None
+    available: str | None
+    warn_below: str
+    low: bool
+
+
+class RunnerRecord(BaseModel):
+    """`endpoints` is empty for a runner that doesn't offer the model, which gets no requests."""
+
+    orchestrator: str
+    endpoints: list[str]
+    capacity: int | None
+    free: int | None
+    price_usd: str | None
+    unit: str | None
+
+
+class ModelSupplyRecord(BaseModel):
+    model: str
+    app: str
+    mode: Literal["validated", "native", "realtime"]
+    runners: list[RunnerRecord]
+
+
+class SupplyRecord(Listed[ModelSupplyRecord]):
+    """Every model the gateway routes, with the runners found for it. While `fresh` is false, the
+    list is too old to use, and requests are refused."""
+
+    fresh: bool
+    observed: float | None
+
+
 # --- Reports in the shape of Anthropic's ---
 
 

@@ -164,8 +164,8 @@ for authorization, reporting endpoints, exact monetary semantics and failure rec
 
 The same work can be done over HTTP, by an admin UI for example. Set `GATEWAY_ADMIN_PORT=8001` in `.env` and start the
 gateway again. Compose publishes that port on the host's loopback address only; keep it off the internet. See
-[the admin API](../../docs/product-specs/admin-api.md) for the first key, the endpoints, and Builder Core's own API, which
-adds to the gateway's allowance when it runs low.
+[the admin API](../../docs/product-specs/admin-api.md) for the first key and the endpoints. One of them
+[adds to the gateway's allowance](../../docs/product-specs/admin-api.md#the-gateways-allowance) when it runs low.
 
 ## The web portals
 

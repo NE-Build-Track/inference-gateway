@@ -44,7 +44,7 @@ part of the command's reference, so a restart is answered from the engine's own 
 reaching Batteries, and a changed amount finds the actor already allotted. Neither moves money
 again. A failed allotment stops the engine and the gateway doesn't start; the error names the
 settings to check and no value. The `gateway` command can't top up or revoke the allocation;
-[Builder Core's API](../product-specs/admin-api.md#add-to-the-gateways-allowance) on the private port can.
+[the admin API](../product-specs/admin-api.md#the-gateways-allowance) adds to it, and warns before it runs out.
 
 `LPB_MAX_PAID_ATTEMPTS` (default 2, Compose sets it explicitly) bounds the paid attempts a job may
 fail over from; `1` turns paid failover off and keeps unpaid failover.

@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException
 
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.core.accounting import Conflict, Missing, Principal
+from inference_gateway.core.supply import SupplyUnavailable, Unconfirmed
 
 Id = Annotated[str, Path(max_length=200)]
 Text = Annotated[str, Field(min_length=1, max_length=500)]
@@ -51,6 +52,7 @@ def _error(status: int, message: str) -> JSONResponse:
         403: "permission_error",
         404: "not_found_error",
         500: "api_error",
+        503: "api_error",
     }
     return JSONResponse(
         {"error": {"type": kinds.get(status, "invalid_request_error"), "message": message}},
@@ -84,6 +86,11 @@ def explain_mistakes(app: FastAPI) -> None:
             json.dumps({"event": "answer_not_built", "answer": exc.title, "fields": places})
         )
         return _error(500, "The answer could not be built")
+
+    @app.exception_handler(SupplyUnavailable)
+    @app.exception_handler(Unconfirmed)
+    async def not_now(_: Request, exc: SupplyUnavailable | Unconfirmed) -> JSONResponse:
+        return _error(503, str(exc))  # Fixed text, as below.
 
     @app.exception_handler(ValueError)
     async def rejected(_: Request, exc: ValueError) -> JSONResponse:

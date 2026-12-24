@@ -22,12 +22,7 @@ from livepeer_builder import (
 from starlette.types import ASGIApp
 
 from inference_gateway.adapters.alterations import RUNNING_USAGE
-from inference_gateway.backends.discovery import (
-    declared_endpoints,
-    from_approved,
-    model_name,
-    origin,
-)
+from inference_gateway.backends.discovery import origin
 from inference_gateway.backends.livepeer_accounting import LivepeerAccounting
 from inference_gateway.backends.livepeer_request import runner_payload
 from inference_gateway.backends.native_responses import ResponsesDecoder
@@ -35,6 +30,7 @@ from inference_gateway.backends.native_responses import payload as responses_pay
 from inference_gateway.backends.openai_events import CompletionDecoder
 from inference_gateway.backends.recovery import job_error
 from inference_gateway.backends.sse import SSEDecoder
+from inference_gateway.backends.supply import serves
 from inference_gateway.config import LivepeerSettings, ModelRoute
 from inference_gateway.core.accounting import believable
 from inference_gateway.core.backend import (
@@ -47,6 +43,7 @@ from inference_gateway.core.backend import (
 from inference_gateway.core.models import Event, Finished, Generate
 from inference_gateway.core.native import NativeBackend
 from inference_gateway.core.realtime import RealtimeBackend
+from inference_gateway.core.supply import Supply
 
 
 class LivepeerBackend:
@@ -64,6 +61,7 @@ class LivepeerBackend:
         self.realtime_backend = realtime_backend
         # Builds Builder Core's own API over this engine, for the private port.
         self.operator_api: Callable[[], ASGIApp] | None = None
+        self.supply: Supply | None = None
         self._usage_recorder = usage_recorder
         self._job_recorder = job_recorder
         streaming = engine.jobs.streaming
@@ -107,11 +105,7 @@ class LivepeerBackend:
         approved = frozenset(origin(url) for url in self._settings.approved_orchestrators)
         available = []
         for runner in self._engine.discovery.candidates(route.app):
-            if model_name(runner) != route.name or not from_approved(runner, approved):
-                continue
-            # A decision runner refuses chat even if its route forgot `mode: native`.
-            declared = declared_endpoints(runner)
-            if declared is not None and route.upstream_api not in declared:
+            if not serves(route, runner, approved):
                 continue
             if runner.capacity_available is None or runner.capacity_available > 0:
                 available.append(runner.capacity_available or 1)

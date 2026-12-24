@@ -112,7 +112,7 @@ nothing twice, and paid jobs on both route modes passed against Batteries. `scri
 ## Unresolved
 
 - Top-up and revocation of the gateway actor's allocation have no gateway command. Since 22 December the private port
-  [serves both](../../product-specs/admin-api.md#add-to-the-gateways-allowance).
+  [serves both](../../product-specs/admin-api.md#the-gateways-allowance).
 - After a lost engine database or probe state directory, repeating the same allotment should find the
   same allocation again at Batteries. Only a fake provider has shown it; see
   [operations](../../OPERATIONS.md#the-engine-database-with-batteries).

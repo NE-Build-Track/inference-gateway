@@ -55,6 +55,11 @@ test.each<[Partial<ChangeRecord>, string[], string | null]>([
     null,
   ],
   [
+    { action: 'allowance.add', target: null },
+    ['zoe@example.com', 'Added to the allowance', '', 'amount: 20'],
+    null,
+  ],
+  [
     { action: 'moon.land', target: null, detail: {} },
     ['zoe@example.com', 'moon.land', '', ''],
     null,

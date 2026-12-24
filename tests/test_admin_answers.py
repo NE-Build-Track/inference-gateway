@@ -18,6 +18,7 @@ from inference_gateway.adapters.reports import DESCRIBED
 from inference_gateway.app import create_app
 from inference_gateway.core.accounting import Observation, Price
 from inference_gateway.core.models import Finished
+from inference_gateway.testing import FakeSupply
 
 SAMPLES = {
     "order": "desc",
@@ -92,8 +93,9 @@ async def test_every_described_answer_is_what_is_sent(office):
         "adjust_request": credit,
         "find_customer": {"email": "ann@example.com"},
         "create_customer_key": {},
+        "add_to_allowance": {"amount": "1", "operation_id": "op-1"},
     }
-    app = create_admin_app(ledger)
+    app = create_admin_app(ledger, supply=FakeSupply())
     async with office.client(app=app) as c:
         for method, path, operation in described(app):
             name, query = operation["operationId"], {}

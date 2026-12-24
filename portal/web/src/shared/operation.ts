@@ -9,6 +9,6 @@ export function useOperationId(): string {
 /** The one refusal that says something about an earlier try, and not about this one. */
 export function moneyProblem(error: { status?: number; message: string } | null): string | null {
   return error?.status === 409
-    ? 'An earlier try went through after all. Close this, and look at the list before you try again'
+    ? 'An earlier try may have gone through after all. Close this, and check before you try again'
     : (error?.message ?? null)
 }

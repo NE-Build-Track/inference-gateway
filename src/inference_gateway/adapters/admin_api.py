@@ -7,6 +7,7 @@ the transaction that makes it.
 """
 
 import json
+import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
@@ -22,6 +23,7 @@ from pydantic import Field
 from starlette.types import ASGIApp
 
 from inference_gateway.adapters.answers import (
+    AllowanceRecord,
     Balance,
     ChangeRecord,
     CreditRecord,
@@ -34,6 +36,7 @@ from inference_gateway.adapters.answers import (
     Refused,
     RequestRecord,
     Scope,
+    SupplyRecord,
     Totals,
     User,
     UserPage,
@@ -55,7 +58,8 @@ from inference_gateway.adapters.private_api import (
 from inference_gateway.adapters.reports import PRIVATE_REPORTS, attach_reports
 from inference_gateway.adapters.totals import By, totals
 from inference_gateway.catalog import CatalogPrice
-from inference_gateway.core.accounting import Billing, Principal, email_address
+from inference_gateway.core.accounting import Billing, Principal, email_address, plain
+from inference_gateway.core.supply import Supply, SupplyUnavailable, Unconfirmed
 
 Money = Annotated[Decimal, Field(allow_inf_nan=False)]
 
@@ -82,6 +86,11 @@ class Credit(Body):
     operation_id: Name
 
 
+class Addition(Body):
+    amount: Annotated[Decimal, Field(gt=0, le=10**9, decimal_places=6, allow_inf_nan=False)]
+    operation_id: Name
+
+
 class NewKey(Body):
     name: Name = "default"
     scopes: list[Scope] = Field(default=["inference"], min_length=1)
@@ -104,7 +113,9 @@ class Operator:
         return self.principal.key_id
 
 
-def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> FastAPI:
+def create_admin_app(
+    ledger: SQLiteLedger, builder: ASGIApp | None = None, supply: Supply | None = None
+) -> FastAPI:
     """`builder` is the engine's own API. It checks its own keys, not the gateway's."""
 
     def operator(
@@ -282,6 +293,70 @@ def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> Fa
     def reconcile_request(who: Caller, request_id: Id) -> Done:
         change(who, "request.reconcile", ledger.retry_reconciliation, request_id)
         return Done()
+
+    # --- The network's side ---
+
+    def network() -> Supply:
+        if supply is None:
+            raise SupplyUnavailable("This gateway's backend has no allowance and no runners")
+        return supply
+
+    @app.get("/admin/allowance")
+    async def read_allowance(_: Caller) -> AllowanceRecord:
+        found = await network().allowance()
+        amounts = {"granted": found.granted, "spent": found.spent, "available": found.available}
+        return AllowanceRecord(
+            status=found.status,
+            currency=found.currency,
+            warn_below=plain(found.warn_below),
+            low=found.low,
+            **{name: None if value is None else plain(value) for name, value in amounts.items()},
+        )
+
+    @app.post("/admin/allowance/additions")
+    async def add_to_allowance(who: Caller, body: Addition) -> Done:
+        """Adds what is left of the grant to the allowance. A success is in the change log too.
+        After any other answer, repeat the call with the same operation ID: it adds once."""
+        await network().add(body.amount, body.operation_id)
+
+        def log() -> None:
+            detail = {"amount": plain(body.amount), "operation_id": body.operation_id}
+            with recorded(who, "allowance.add", None, detail):
+                ledger.note("allowance.add", body.operation_id)
+
+        try:
+            await anyio.to_thread.run_sync(log)
+        except sqlite3.OperationalError:
+            raise Unconfirmed(
+                "The amount was added, but the change log can't be written right now. "
+                "Send it again unchanged: the amount is added once"
+            ) from None
+        return Done()
+
+    @app.get("/admin/runners")
+    async def list_runners(_: Caller) -> SupplyRecord:
+        found = network().found()
+        return SupplyRecord.model_validate(
+            {
+                "fresh": found.fresh,
+                "observed": found.observed,
+                "data": [
+                    {
+                        **asdict(model),
+                        "runners": [
+                            {
+                                **asdict(runner),
+                                "price_usd": None
+                                if runner.price_usd is None
+                                else plain(runner.price_usd),
+                            }
+                            for runner in model.runners
+                        ],
+                    }
+                    for model in found.models
+                ],
+            }
+        )
 
     @app.get("/admin/audit")
     def list_changes(

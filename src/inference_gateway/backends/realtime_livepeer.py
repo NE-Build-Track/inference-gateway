@@ -18,8 +18,9 @@ from livepeer_builder import (
 )
 from livepeer_builder.api import SessionSocket
 
-from inference_gateway.backends.discovery import from_approved, origin
+from inference_gateway.backends.discovery import origin
 from inference_gateway.backends.recovery import job_error
+from inference_gateway.backends.supply import serves
 from inference_gateway.config import GRACE_SECONDS, LivepeerSettings, ModelRoute, RealtimeOptions
 from inference_gateway.core.backend import BackendConflict, BackendError, BackendUnavailable
 from inference_gateway.core.realtime import Dialect, Frame, RealtimeRequest
@@ -61,9 +62,8 @@ class LivepeerRealtimeBackend:
             health.ready
             and health.discovery_fresh
             and any(
-                runner.mode == "persistent"
+                serves(route, runner, self.approved)
                 and (runner.capacity_available is None or runner.capacity_available > 0)
-                and from_approved(runner, self.approved)
                 for runner in self.engine.discovery.candidates(route.app)
             )
         )
