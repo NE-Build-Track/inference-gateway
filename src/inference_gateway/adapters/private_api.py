@@ -15,6 +15,7 @@ from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.core.accounting import Conflict, Missing, Principal
 from inference_gateway.core.supply import SupplyUnavailable, Unconfirmed
 
+NO_SUPPLY = "This gateway's backend has no allowance and no runners"
 Id = Annotated[str, Path(max_length=200)]
 Text = Annotated[str, Field(min_length=1, max_length=500)]
 Name = Annotated[str, Field(min_length=1, max_length=200)]

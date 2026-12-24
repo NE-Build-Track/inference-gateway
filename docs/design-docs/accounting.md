@@ -17,7 +17,7 @@ are shown only when issued or rotated. They are not saved in the database or log
 | --- | --- |
 | `inference` | Call the OpenAI, Anthropic and System One endpoints, hold realtime sessions and list models |
 | `reports` | Read the owner's usage and retail charges across their keys |
-| `portal` | Only [the customer portal's endpoints](../product-specs/admin-api.md#for-the-customer-portal), on the private port |
+| `portal` | [The customer portal's endpoints](../product-specs/admin-api.md#for-the-customer-portal) on the private port. On the public port, [a model for a customer it names](../product-specs/admin-api.md#call-a-model-for-a-customer), who pays |
 | `admin` | Everything above across users, and the whole [admin API](../product-specs/admin-api.md) |
 
 A reporting key is user-scoped, not limited to its own key ID. Filters never broaden its

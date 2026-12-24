@@ -19,7 +19,10 @@ SETTINGS = {
 }
 KINDS = {
     "staff": {"PORTAL_STAFF_EMAILS": "zoe@example.com"},
-    "customer": {"PORTAL_API_URL": "https://api.example.com"},
+    "customer": {
+        "PORTAL_API_URL": "https://api.example.com",
+        "PORTAL_GATEWAY_API_URL": "http://127.0.0.1:9",
+    },
 }
 # What each answers for these pages. Without a gateway there are no prices to show.
 ANSWERS = {

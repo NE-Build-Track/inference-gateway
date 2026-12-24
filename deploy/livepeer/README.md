@@ -192,6 +192,7 @@ files: v0.5.0 lacks the calls they make.
 
 **Customers** need an HTTPS address. Have your proxy pass it to `127.0.0.1:8003`, and add each visitor's address to `X-Forwarded-For`. It also needs
 an HTTPS address for the API, passed to `127.0.0.1:8000`.
+In both, let a request be 8 MB, and pass each answer on as it arrives (`proxy_buffering off` in nginx), or words that a model streams come all at once.
 
 **Staff** pages must stay private. From another computer, use `ssh -L 8002:localhost:8002 YOUR_SERVER` and open `http://localhost:8002`. For a private
 HTTPS address instead, set `PORTAL_STAFF_URL`.

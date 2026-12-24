@@ -1,4 +1,4 @@
-"""Every call a browser can make to the gateway. Anything else stops at the portal.
+"""Every call a browser can make to the gateway's private port. Anything else stops at the portal.
 
 The browser sees a call under `/api`. A customer's calls name no customer: the portal puts in the
 one who is signed in, so there is nothing in a request to change into somebody else's.
@@ -65,6 +65,7 @@ CALLS: dict[Kind, tuple[Call, ...]] = {
         _customer("POST", "/keys"),
         _customer("POST", "/keys/{key_id}/rotate"),
         _customer("POST", "/keys/{key_id}/revoke"),
+        Call("GET", "/api/playground/models", "/portal/models"),
         PRICES,
     ),
 }

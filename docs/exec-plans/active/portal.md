@@ -23,7 +23,7 @@ gives both of them web pages. Paying by card comes later, in [its own plan](card
 ```text
 INTERNET
   customers' SDKs ──https──> your proxy ──> gateway :8000          public API, unchanged
-  customers' browsers ─────> your proxy ──> portal-customer :8003 ──> gateway :8001
+  customers' browsers ─────> your proxy ──> portal-customer :8003 ──> gateway :8001, and :8000 for the playground
 
 PRIVATE (VPN or SSH tunnel)
   staff browser ───────────> portal-staff :8002 ──> gateway :8001  admin API and /builder
@@ -216,7 +216,7 @@ admin port stays private, and only `portal-customer` holds that key.
 - A used, old, replaced or wrongly guessed code fails, and so does a code from another browser.
 - One customer can't reach another's balance, usage or keys, even by changing an address in the browser.
 - No page, email or log holds the gateway's, Builder Core's or Resend's key. A customer's new API key shows once, and is never emailed.
-- The `portal` permission can't add credit, set a price, list users, read network costs or make an `admin` key.
+- The `portal` permission calls a model only for a customer it names, who pays. It can't add credit, set a price, list users, read network costs or make an `admin` key.
 - Sending a form twice adds a credit once. A form from another website is refused.
 - Every staff change is in the change log with that person's address.
 - The gateway keeps serving while the portal or Resend is down.

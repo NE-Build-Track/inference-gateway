@@ -31,6 +31,7 @@ class Settings:
     site: Path | None = None
     name: str = "Relaywell"
     api_url: str | None = None
+    gateway_api_url: str | None = None
     customer_url: str | None = None
 
     @property
@@ -88,6 +89,7 @@ def load(env: Mapping[str, str]) -> Settings:
             raise SettingsError(
                 "PORTAL_STAFF_EMAILS must be email addresses with commas between them"
             ) from None
+    models = None if kind == "staff" else needed("PORTAL_GATEWAY_API_URL")
     site, brand = env.get("PORTAL_SITE_DIR"), env.get("PORTAL_BRAND_FILE")
     return Settings(
         kind=cast(Kind, kind),
@@ -102,5 +104,6 @@ def load(env: Mapping[str, str]) -> Settings:
         site=Path(site) / kind if site else None,
         name=json.loads(Path(brand).read_text("utf-8"))["name"] if brand else Settings.name,
         api_url=api_url,
+        gateway_api_url=None if models is None else _origin("PORTAL_GATEWAY_API_URL", models),
         customer_url=_public("PORTAL_CUSTOMER_URL", customers) if customers else None,
     )

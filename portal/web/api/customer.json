@@ -720,6 +720,35 @@
     ]
    }
   },
+  "/api/playground/models": {
+   "get": {
+    "summary": "Served Models",
+    "description": "What each model for sale can be used for, to offer a customer only what can work.",
+    "operationId": "served_models",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Listed_ServedModel_"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/prices": {
    "get": {
     "summary": "Prices For Sale",
@@ -1484,6 +1513,22 @@
     ],
     "title": "Listed[PriceForSale]"
    },
+   "Listed_ServedModel_": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/ServedModel"
+      },
+      "type": "array",
+      "title": "Data"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "title": "Listed[ServedModel]"
+   },
    "Mistake": {
     "properties": {
      "type": {
@@ -1767,6 +1812,28 @@
     ],
     "title": "Refused",
     "description": "Any answer that isn't a success. The message never repeats a value that was sent."
+   },
+   "ServedModel": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "endpoints": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Endpoints"
+     }
+    },
+    "type": "object",
+    "required": [
+     "model",
+     "endpoints"
+    ],
+    "title": "ServedModel",
+    "description": "A model for sale, and what it can be used for now: names such as `chat_completions`. None\nwhile no runner that serves it is found."
    },
    "UsageResult": {
     "properties": {

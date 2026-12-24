@@ -5,7 +5,7 @@ import logging
 import mimetypes
 import secrets
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
@@ -30,6 +30,7 @@ from inference_portal.addresses import email_address, network
 from inference_portal.calls import CALLS, PRICES, Call
 from inference_portal.gateway import Gateway, UnknownId, Unreachable
 from inference_portal.mail import Mailer, MailError
+from inference_portal.playground import attach_playground
 from inference_portal.settings import Settings
 from inference_portal.store import CODE_SECONDS, Session, Store, TooMany
 
@@ -89,12 +90,22 @@ def refusal(status: int, message: str) -> JSONResponse:
     )
 
 
-async def small_body(request: Request) -> bytes:
-    body = b""
-    async for part in request.stream():
-        body += part
-        if len(body) > MOST_BODY:
-            raise HTTPException(413, "That is too much to send")
+def body_of(most: int) -> Callable[[Request], Awaitable[bytes]]:
+    async def body(request: Request) -> bytes:
+        """What is over the limit is read and dropped, up to a point: a browser that is still
+        sending wouldn't see the answer. After that point, the connection ends."""
+        read, size = bytearray(), 0
+        too_much = "That is too much to send"
+        async for part in request.stream():
+            size += len(part)
+            if size <= most:
+                read += part
+            elif size > 4 * most:
+                raise HTTPException(413, too_much, {"Connection": "close"})
+        if size > most:
+            raise HTTPException(413, too_much)
+        return bytes(read)
+
     return body
 
 
@@ -146,6 +157,8 @@ def create_app(settings: Settings) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         gateway.close()
+        if playground is not None:
+            await playground.aclose()
 
     app = FastAPI(
         title=f"The {settings.kind} portal",
@@ -165,7 +178,9 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.exception_handler(HTTPException)
     async def refused(_: Request, exc: HTTPException) -> JSONResponse:
-        return refusal(exc.status_code, str(exc.detail))
+        answer = refusal(exc.status_code, str(exc.detail))
+        answer.headers.update(exc.headers or {})
+        return answer
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -275,6 +290,8 @@ def create_app(settings: Settings) -> FastAPI:
         def read_connection(_: Person) -> Connection:
             return Connection(api_url=api_url)
 
+    playground = None if staff else attach_playground(app, settings, signed_in, body_of)
+
     if staff:
 
         @app.post("/api/users/{user_id}/invitation")
@@ -323,7 +340,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     def private(call: Call) -> Callable[..., Response]:
         def endpoint(
-            request: Request, person: Person, body: Annotated[bytes, Depends(small_body)]
+            request: Request, person: Person, body: Annotated[bytes, Depends(body_of(MOST_BODY))]
         ) -> Response:
             return answer(call, request, body, person[0])
 

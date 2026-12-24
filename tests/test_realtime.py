@@ -79,6 +79,10 @@ def connect(host, key="local", model=MODEL, **options):
     )
 
 
+def named(user):
+    return {"X-Gateway-Customer": user}
+
+
 async def when(condition):
     async with asyncio.timeout(10):
         while not condition():  # noqa: ASYNC110 - it polls a thread's work, or the fake's lists
@@ -279,6 +283,21 @@ async def test_one_session_for_each_customer_and_a_total_for_all(tmp_path):
             pass
         rows = await settled(book, 3)
     assert len(rows) == 3 and backend.open_sessions == 0
+
+
+async def test_the_portal_opens_a_session_for_each_customer(tmp_path):
+    book, backend = Book(tmp_path), FakeRealtimeBackend()
+    users = [book.ledger.authenticate(key).user_id for key in (book.alice, book.bob)]
+    alice, bob = ({"key": book.key("Portal", ("portal",)), "headers": h} for h in map(named, users))
+    async with serve(gateway(backend, book)) as (host, _):
+        async with connect(host, **alice):
+            assert (await refusal(host, **alice))[0] == 429  # Counted as hers, not as the key's.
+            async with connect(host, **bob):
+                pass
+        await settled(book, 2)
+        assert (await refusal(host, key=book.alice, headers=named(users[0])))[0] == 403
+        assert (await refusal(host, key=alice["key"]))[0] == 403
+    assert {row["user_id"] for row in book.rows} == set(users)
 
 
 async def test_a_shared_key_has_only_the_total():

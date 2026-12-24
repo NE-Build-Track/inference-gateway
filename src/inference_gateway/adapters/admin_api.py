@@ -44,6 +44,7 @@ from inference_gateway.adapters.answers import (
 from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.portal_api import attach_portal
 from inference_gateway.adapters.private_api import (
+    NO_SUPPLY,
     Body,
     Email,
     End,
@@ -298,7 +299,7 @@ def create_admin_app(
 
     def network() -> Supply:
         if supply is None:
-            raise SupplyUnavailable("This gateway's backend has no allowance and no runners")
+            raise SupplyUnavailable(NO_SUPPLY)
         return supply
 
     @app.get("/admin/allowance")
@@ -368,7 +369,7 @@ def create_admin_app(
         return Listed(data=[ChangeRecord(**row) for row in ledger.changes(limit, before)])
 
     attach_reports(app, ledger, PRIVATE_REPORTS)
-    attach_portal(app, ledger)
+    attach_portal(app, ledger, supply)
     if builder is not None:
         app.mount("/builder", builder)
     return app

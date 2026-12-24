@@ -16,6 +16,8 @@ from inference_gateway.app import create_app
 from inference_gateway.cli import main
 from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Conflict, Price, email_address
+from inference_gateway.core.supply import Found, FoundRunner, ModelSupply
+from inference_gateway.testing import FakeSupply
 
 PARTS = ("", "/balance", "/credits", "/keys", "/requests", "/usage", "/costs", "/totals")
 
@@ -38,7 +40,7 @@ def office(tmp_path):
 async def test_the_portal_key_opens_only_the_portals_routes(office):
     private = create_admin_app(office.ledger)
     found = routes(private)
-    assert len([p for _, p in found if p.startswith("/portal/")]) == 13
+    assert len([p for _, p in found if p.startswith("/portal/")]) == 14
     async with office.client(office.portal, private) as c:
         for method, path in found:
             if not path.startswith("/portal/"):
@@ -203,6 +205,116 @@ async def test_an_answer_that_cannot_be_built_does_not_say_what_was_in_it(office
     async with office.client(office.portal) as c:
         answer = await c.get(office.path)
     assert answer.status_code == 500 and "private note" not in answer.text
+
+
+def runner(*endpoints):
+    return FoundRunner("https://runner.example", endpoints, 1, 0, None, None)
+
+
+async def test_a_model_is_listed_with_what_it_can_be_used_for_now(office):
+    ledger, supply = office.ledger, FakeSupply()
+    ledger.set_price(Price.by_character("c1", "say", "usd", Decimal(15)))
+    ledger.set_price(Price.by_minute("m1", "voice", "usd", Decimal("0.08")))
+    ledger.set_price(Price("t1", "alone", "usd", Decimal(1), Decimal(1)))
+    ledger.set_price(Price("t2", "gone", "usd", Decimal(1), Decimal(1)))
+    ledger.retire_price("t2")
+    models = (
+        # One runner is busy, and another route sells the same model.
+        ModelSupply("fake-model", "a", "native", (runner("responses"), runner("messages"))),
+        ModelSupply("fake-model", "b", "native", (runner("chat_completions", "responses"),)),
+        # It has a price for characters, and none for tokens or minutes.
+        ModelSupply("say", "c", "native", (runner("chat_completions", "speech", "realtime"),)),
+        ModelSupply("voice", "d", "realtime", (runner("realtime", "transcriptions"),)),
+        ModelSupply("gone", "e", "native", (runner("messages"),)),
+        ModelSupply("not-for-sale", "f", "native", (runner("messages"),)),
+    )
+    supply.found = lambda: Found(True, 1.0, models)
+    async with office.client(office.portal, create_admin_app(ledger, None, supply)) as c:
+        listed = (await c.get("/portal/models")).json()["data"]
+    assert {row["model"]: row["endpoints"] for row in listed} == {
+        "fake-model": ["chat_completions", "messages", "responses"],
+        "say": ["speech"],
+        "voice": ["realtime", "transcriptions"],
+        "alone": [],
+    }
+    async with office.client(office.portal) as c:  # A gateway without a network behind it.
+        assert (await c.get("/portal/models")).status_code == 503
+
+
+def for_customer(user):
+    return {"X-Gateway-Customer": user}
+
+
+CALLS = [
+    ("/v1/chat/completions", CHAT),
+    ("/v1/responses", {"model": "fake-model", "input": "hi"}),
+    ("/v1/messages", {**CHAT, "max_tokens": 9}),
+]
+
+
+@pytest.mark.parametrize(
+    "path,body,header",
+    [*((*call, "authorization") for call in CALLS), (*CALLS[2], "x-api-key")],
+)
+async def test_the_portal_calls_a_model_for_a_customer_who_pays(office, path, body, header):
+    office.ledger.credit(office.customer, Decimal(1), "opening", "op-1")
+    public = create_app(settings=Settings(accounting_db=office.ledger.path))
+    headers = {"anthropic-version": "2023-06-01", **for_customer(office.customer)}
+    if header == "x-api-key":
+        headers |= {"authorization": "", header: office.portal}
+    async with office.client(office.portal, public) as c, public.router.lifespan_context(public):
+        answer = await c.post(path, json=body, headers=headers)
+        assert answer.status_code == 200
+    operator = office.ledger.authenticate(office.admin)
+    (row,) = office.ledger.rows(operator, 0, time.time() + 1)
+    assert (row["user_id"], row["key_id"]) == (office.customer, office.portal_id)
+    assert row["id"] == answer.headers["x-request-id"]
+    charged = Decimal(row["retail_amount"])
+    assert charged > 0
+    assert Decimal(office.ledger.balance(office.customer)["balance"]) == 1 - charged
+
+
+async def test_only_the_portals_key_calls_for_a_customer(office):
+    ledger = office.ledger
+    for user, operation in ((office.customer, "op-1"), (office.other, "op-2")):
+        ledger.credit(user, Decimal(1), "opening", operation)
+    gone = ledger.create_user("Gone")
+    ledger.disable_user(gone)
+    public = create_app(settings=Settings(accounting_db=ledger.path))
+    refused = [
+        (office.theirs, office.customer, 403),  # Not even for themselves.
+        (office.theirs, office.other, 403),
+        (office.admin, office.customer, 403),
+        (office.portal, "nobody", 404),
+        (office.portal, "", 404),
+        (office.portal, gone, 404),
+        ("wrong", office.customer, 401),
+    ]
+    async with office.client(app=public) as c:
+        for key, user, status in refused:
+            headers = {"Authorization": f"Bearer {key}", **for_customer(user)}
+            for path, body in CALLS:
+                answer = await c.post(path, json=body, headers=headers)
+                assert answer.status_code == status, (path, status, user)
+            assert (await c.get("/v1/models", headers=headers)).status_code == status
+        # The portal's key has no money of its own to spend.
+        headers = {"Authorization": f"Bearer {office.portal}"}
+        assert (await c.post(CALLS[0][0], json=CHAT, headers=headers)).status_code == 403
+        listed = await c.get("/v1/models", headers=headers | for_customer(office.customer))
+        assert [m["id"] for m in listed.json()["data"]] == ["fake-model"]
+    assert ledger.rows(ledger.authenticate(office.admin), 0, time.time() + 1) == []
+    with_shared_key = create_app(settings=Settings(api_key="shared"))
+    async with office.client("shared", with_shared_key) as c:
+        answer = await c.post(CALLS[0][0], json=CHAT, headers=for_customer(office.customer))
+        assert answer.status_code == 403
+
+
+async def test_a_customer_without_money_is_refused_whoever_owns_the_portals_key(office):
+    public = create_app(settings=Settings(accounting_db=office.ledger.path))
+    async with office.client(office.portal, public) as c:
+        answer = await c.post(CALLS[0][0], json=CHAT, headers=for_customer(office.customer))
+    assert answer.status_code == 429
+    assert answer.json()["error"]["code"] == "credit_balance_exhausted"
 
 
 async def test_the_price_list_holds_only_what_is_for_sale(office):

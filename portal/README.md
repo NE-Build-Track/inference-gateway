@@ -22,6 +22,7 @@ Compose has its own names for a few of these, because one `.env` serves both por
 | `PORTAL_PUBLIC_URL` | The address people type, such as `https://portal.example.com`. Only this computer may use `http://` |
 | `PORTAL_GATEWAY_URL` | The gateway's [private port](../docs/product-specs/admin-api.md), such as `http://gateway:8001` |
 | `PORTAL_GATEWAY_KEY` | A gateway key: with the `admin` permission for staff, and `portal` for customers. Never the other way round |
+| `PORTAL_GATEWAY_API_URL` | Customers only: the gateway's public port as the portal reaches it, such as `http://gateway:8000`. [The playground](../docs/exec-plans/active/playground.md) sends requests there |
 | `PORTAL_API_URL` | Customers only: where their programs reach the gateway, such as `https://api.example.com`. The home page shows it in ready-made code |
 | `PORTAL_STAFF_EMAILS` | Staff only: who may sign in, with commas between the addresses |
 | `PORTAL_CUSTOMER_URL` | Staff only: the address of the customer portal, for the link in invitations. Without it, none can be sent |
@@ -84,6 +85,8 @@ staff portal, says `noindex`. To keep `/models` out as well, have your proxy add
 - **Calls.** A browser can make only the calls listed in [`calls.py`](server/src/inference_portal/calls.py). A customer's calls don't
   name a customer: the portal adds the one who is signed in. For staff, it adds their address, which the gateway's
   [change log](../docs/product-specs/admin-api.md) keeps.
+- **Models.** Under `/api/playground/v1`, a signed-in customer's browser can call the models with an SDK. The portal swaps the key for its own and
+  [names the customer](../docs/product-specs/admin-api.md#call-a-model-for-a-customer), who pays. It passes on only the calls listed in [`playground.py`](server/src/inference_portal/playground.py).
 - **Other websites** can't send a form to it: a change must come from the portal's own pages.
 
 The database holds hashes, so a copy of it signs nobody in. Nothing in the logs names a person: `email_failed` means that Resend refused an
