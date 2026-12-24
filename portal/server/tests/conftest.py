@@ -132,6 +132,7 @@ def portals(office, resend, tmp_path, site):
             "staff": frozenset({"zoe@example.com", "yan@example.com"}),
             "database": str(tmp_path / f"{kind}-{port}.db"),
             "site": site,
+            "api_url": "https://api.example.com" if kind == "customer" else None,
             **changes,
         }
         settings = Settings(**values)

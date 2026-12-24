@@ -3353,7 +3353,7 @@
      "margin_unknown"
     ],
     "title": "Total",
-    "description": "Amounts have one entry for each currency. An `unknown` counts the requests they leave out.\n\n`failed` includes the requests that a stopping gateway interrupted."
+    "description": "What staff see besides: the network cost, and what is left of the charges."
    },
    "TotalRow": {
     "properties": {

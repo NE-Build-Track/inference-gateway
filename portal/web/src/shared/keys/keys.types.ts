@@ -1,5 +1,16 @@
 import type { Moment } from '../time/time.types.ts'
 
+type Scope = 'inference' | 'reports' | 'admin' | 'portal'
+/** A key as the gateway gives it. */
+export type Key = {
+  id: string
+  name: string
+  scopes: readonly Scope[]
+  created: number
+  expires: number | null
+  revoked: boolean
+}
+
 export type KeyRow = {
   id: string
   name: string

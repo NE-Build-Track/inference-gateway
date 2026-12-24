@@ -54,6 +54,7 @@ CALLS: dict[Kind, tuple[Call, ...]] = {
         _customer("GET", "/balance"),
         _customer("GET", "/credits"),
         _customer("GET", "/requests"),
+        _customer("GET", "/totals"),
         _customer("GET", "/usage"),
         _customer("GET", "/costs"),
         _customer("GET", "/keys"),

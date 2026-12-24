@@ -1,7 +1,9 @@
-import type { Moment } from '../../shared/time/time.types.ts'
+import type { Moment } from '../time/time.types.ts'
 
-export type By = 'model' | 'user' | 'day'
-export type View = { days: '1' | '7' | '31'; by: By }
+/** What a total can be divided by. */
+export type Way = 'model' | 'user' | 'day'
+export type Days = '1' | '7' | '31'
+export type View<W extends Way = Way> = { days: Days; by: W }
 export type Option = { label: string; to: string; current: boolean }
 
 export type Figure = {
@@ -13,14 +15,12 @@ export type Figure = {
 export type PartRow = {
   key: string
   part: { model: string } | { user: string; to: string } | { day: Moment }
-  requests: string
-  failed: string
-  sales: string
-  cost: string
-  margin: string
+  /** One for each column after the first. */
+  cells: string[]
 }
-export type OverviewProps = {
-  by: By
+export type TotalsProps = {
+  caption: string
+  columns: string[]
   /** The ways to divide the figures. */
   ways: Option[]
   figures: Figure[]

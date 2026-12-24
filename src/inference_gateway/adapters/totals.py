@@ -28,7 +28,6 @@ CHARGED = (
 COST = "CASE WHEN r.wholesale_status='none' THEN '0' ELSE r.wholesale_amount END"
 COST_IN = "CASE WHEN r.wholesale_status='none' THEN p.currency ELSE r.wholesale_currency END"
 COMPARABLE = f"({COST} IS NOT NULL AND {COST_IN}=p.currency AND {CHARGED})"
-WINDOW = "r.created>=:start AND r.created<:end"
 
 
 class _Sum:
@@ -85,11 +84,17 @@ def _add(amounts: dict[str, Decimal], currency: str, amount: str) -> None:
     amounts[currency] = EXACT.add(amounts[currency], Decimal(amount))
 
 
-def totals(ledger: SQLiteLedger, start: float, end: float, by: By, limit: int) -> Totals:
-    """Everything between two times, and its parts: the newest day first, or the largest charge."""
+def totals(
+    ledger: SQLiteLedger, start: float, end: float, by: By, limit: int, user: str | None = None
+) -> Totals:
+    """Everything between two times, and its parts: the newest day first, or the largest charge.
+
+    With `user`, only what that user asked for.
+    """
     if not 0 <= start < end or end - start > LONGEST:
         raise ValueError("Use a positive window of at most 366 days")
-    group, window = GROUPS[by], {"start": start, "end": end}
+    group, given = GROUPS[by], {"start": start, "end": end, "user": user}
+    wanted = "r.created>=:start AND r.created<:end" + (" AND r.user_id=:user" if user else "")
     everything, parts = _Tally(), defaultdict[Any, _Tally](_Tally)
     with ledger.connection() as db:
         db.create_aggregate("exact", 1, _Sum)  # type: ignore[arg-type]
@@ -101,9 +106,9 @@ def totals(ledger: SQLiteLedger, start: float, end: float, by: By, limit: int) -
             + f",sum(NOT {CHARGED}) AS charge_unknown,sum({COST} IS NULL) AS cost_unknown,"
             f"sum(NOT {COMPARABLE}) AS margin_unknown,exact({COST}) AS cost,"
             f"exact(CASE WHEN {COMPARABLE} THEN {COST} END) AS comparable_cost "
-            f"FROM requests r JOIN prices p ON p.version=r.price_version WHERE {WINDOW} "
+            f"FROM requests r JOIN prices p ON p.version=r.price_version WHERE {wanted} "
             "GROUP BY part,p.currency,cost_in",
-            window,
+            given,
         ):
             for tally in (everything, parts[row["part"]]):
                 tally.add(row)
@@ -111,8 +116,8 @@ def totals(ledger: SQLiteLedger, start: float, end: float, by: By, limit: int) -
             f"SELECT {group} AS part,p.currency,exact(e.amount) AS charge,"
             f"exact(CASE WHEN {COMPARABLE} THEN e.amount END) AS comparable_charge "
             "FROM requests r JOIN prices p ON p.version=r.price_version "
-            f"JOIN entries e ON e.request_id=r.id WHERE {WINDOW} GROUP BY part,p.currency",
-            window,
+            f"JOIN entries e ON e.request_id=r.id WHERE {wanted} GROUP BY part,p.currency",
+            given,
         ):
             for tally in (everything, parts[row["part"]]):
                 tally.charge(row)

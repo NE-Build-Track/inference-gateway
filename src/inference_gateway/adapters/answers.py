@@ -206,7 +206,7 @@ class Amount(BaseModel):
     currency: str
 
 
-class Total(BaseModel):
+class CustomerTotal(BaseModel):
     """Amounts have one entry for each currency. An `unknown` counts the requests they leave out.
 
     `failed` includes the requests that a stopping gateway interrupted.
@@ -221,6 +221,11 @@ class Total(BaseModel):
     images: int
     charges: list[Amount]
     charge_unknown: int
+
+
+class Total(CustomerTotal):
+    """What staff see besides: the network cost, and what is left of the charges."""
+
     costs: list[Amount]
     cost_unknown: int
     margins: list[Amount]
@@ -238,6 +243,19 @@ class TotalRow(Total):
 class Totals(BaseModel):
     total: Total
     data: list[TotalRow]
+    has_more: bool
+
+
+class CustomerTotalRow(CustomerTotal):
+    """One day or one model. The other of the two is null."""
+
+    start_time: int | None
+    model: str | None
+
+
+class CustomerTotals(BaseModel):
+    total: CustomerTotal
+    data: list[CustomerTotalRow]
     has_more: bool
 
 

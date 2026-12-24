@@ -6,16 +6,29 @@ or shows what the network charged. A disabled user doesn't exist here.
 """
 
 import json
+import time
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
+import anyio
+import anyio.to_thread
 from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 
-from inference_gateway.adapters.answers import Balance, Done, IssuedKey, Listed
+from inference_gateway.adapters.answers import Balance, CustomerTotals, Done, IssuedKey, Listed
 from inference_gateway.adapters.ledger import SQLiteLedger, is_customer_key
-from inference_gateway.adapters.private_api import Body, Email, Id, Name, permitted
+from inference_gateway.adapters.private_api import (
+    Body,
+    Email,
+    End,
+    Id,
+    Most,
+    Name,
+    Start,
+    permitted,
+)
 from inference_gateway.adapters.reports import CUSTOMER_REPORTS, attach_reports
+from inference_gateway.adapters.totals import totals
 from inference_gateway.core.accounting import Billing, Principal, Unit
 
 # Enough for any customer, and a bound on what a stolen session can create.
@@ -73,6 +86,8 @@ class PriceForSale(BaseModel):
 
 def attach_portal(app: FastAPI, ledger: SQLiteLedger) -> None:
     Portal = Annotated[Principal, Depends(permitted(ledger, "portal"))]  # noqa: N806 - it names a type
+    # Not the staff's own, so that customers can't keep them waiting.
+    adding = anyio.CapacityLimiter(1)
 
     @app.post("/portal/users/find")
     def find_customer(_: Portal, body: Address) -> Customer:
@@ -92,6 +107,25 @@ def attach_portal(app: FastAPI, ledger: SQLiteLedger) -> None:
     def customer_credits(_: Portal, user_id: Id) -> Listed[CustomerCredit]:
         ledger.customer(user_id)
         return Listed(data=[CustomerCredit(**row) for row in ledger.credits(user_id)])
+
+    @app.get("/portal/users/{user_id}/totals")
+    async def customer_totals(
+        _: Portal,
+        user_id: Id,
+        start_time: Start,
+        end_time: End = None,
+        by: Literal["day", "model"] = "model",
+        limit: Most = 100,
+    ) -> CustomerTotals:
+        """What they used and were charged between two times, for any number of requests."""
+        end = time.time() + 1 if end_time is None else end_time
+
+        def add() -> CustomerTotals:
+            ledger.customer(user_id)
+            found = totals(ledger, start_time, end, by, limit, user_id)
+            return CustomerTotals.model_validate(found.model_dump())
+
+        return await anyio.to_thread.run_sync(add, limiter=adding)
 
     @app.get("/portal/users/{user_id}/keys")
     def customer_keys(_: Portal, user_id: Id) -> Listed[CustomerKey]:

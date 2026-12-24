@@ -1,17 +1,7 @@
 import { endOf, moment } from '../time/time.model.ts'
-import type { KeyRow, NewKeyValues } from './keys.types.ts'
+import type { Key, KeyRow, NewKeyValues } from './keys.types.ts'
 
-type Scope = 'inference' | 'reports' | 'admin' | 'portal'
-type Key = {
-  id: string
-  name: string
-  scopes: readonly Scope[]
-  created: number
-  expires: number | null
-  revoked: boolean
-}
-
-const ALLOWS: Record<Scope, string> = {
+const ALLOWS: Record<Key['scopes'][number], string> = {
   inference: 'Call models',
   reports: 'Read usage',
   admin: 'Manage everything',
@@ -40,5 +30,9 @@ export function keyRows(keys: readonly Key[], now: number): KeyRow[] {
 
 /** `allows` holds the permissions with commas between them. */
 export function newKey({ name, allows, until }: NewKeyValues) {
-  return { name, scopes: allows.split(',') as Scope[], expires: until ? endOf(until) : null }
+  return {
+    name,
+    scopes: allows.split(',') as ('inference' | 'reports')[],
+    expires: until ? endOf(until) : null,
+  }
 }

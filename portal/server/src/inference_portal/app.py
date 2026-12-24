@@ -61,6 +61,12 @@ class SignedIn(BaseModel):
     name: str | None
 
 
+class Connection(BaseModel):
+    """Where a customer's own programs reach the gateway."""
+
+    api_url: str
+
+
 def log(event: str, **more: str) -> None:
     """Never an address, a code, a token or a key."""
     logger.warning(json.dumps({"event": event, **more}))
@@ -249,6 +255,12 @@ def create_app(settings: Settings) -> FastAPI:
             session_cookie, secure=settings.secure, httponly=True, samesite="strict"
         )
         return Done()
+
+    if (api_url := settings.api_url) is not None:
+
+        @app.get("/api/connection")
+        def read_connection(_: Person) -> Connection:
+            return Connection(api_url=api_url)
 
     # --- Calls to the gateway ---
 

@@ -153,6 +153,24 @@ async def test_totals_are_what_the_requests_add_up_to(book, by):
     assert first == {"total": answer["total"], "data": answer["data"][:1], "has_more": True}
 
 
+async def test_a_customers_totals_hold_only_what_is_theirs(book):
+    ledger, users, key_id, secret = book
+    fill(ledger, users, key_id, 400)
+    window = {"start_time": START, "end_time": START + 3 * DAY}
+    async with client(ledger, secret) as admin:
+        listed = {**window, "limit": 1000, "user_ids": users[1]}
+        rows = (await admin.get("/admin/requests", params=listed)).json()["data"]
+        path = f"/portal/users/{users[1]}/totals"
+        answer = (await admin.get(path, params={**window, "by": "day"})).json()
+    expected = added_up(rows)
+    assert (
+        50 < len(rows) == answer["total"]["requests"] == sum(r["requests"] for r in answer["data"])
+    )
+    charged = {a["currency"]: Decimal(a["amount"]) for a in answer["total"]["charges"]}
+    assert charged == dict(expected["charges"])
+    assert answer["total"]["charge_unknown"] == expected["charge_unknown"] > 0
+
+
 async def test_more_requests_than_a_report_can_take(book):
     ledger, users, key_id, secret = book
     fill(ledger, users, key_id, 10_500)

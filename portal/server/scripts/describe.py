@@ -21,6 +21,7 @@ from inference_portal.app import create_app
 from inference_portal.calls import CALLS
 from inference_portal.settings import Kind, Settings
 
+type Described = tuple[dict[str, Any], dict[str, Any]]
 HERE = Path(__file__).resolve().parents[2] / "web" / "api"
 
 
@@ -42,8 +43,9 @@ def document(title: str, paths: dict[str, Any], schemas: dict[str, Any]) -> dict
     }
 
 
-def of_gateway(kind: Kind, gateway: dict[str, Any]) -> dict[str, Any]:
-    paths: dict[str, Any] = {}
+def of_gateway(kind: Kind, gateway: dict[str, Any], own: Described = ({}, {})) -> dict[str, Any]:
+    """What the gateway answers, and with it what only this portal answers itself."""
+    paths, schemas = dict(own[0]), own[1]
     for call in CALLS[kind]:
         operation = copy.deepcopy(gateway["paths"][call.gateway][call.method.lower()])
         # The portal adds these two itself, and takes neither from a browser.
@@ -55,25 +57,34 @@ def of_gateway(kind: Kind, gateway: dict[str, Any]) -> dict[str, Any]:
         if left:
             operation["parameters"] = left
         paths.setdefault(call.path, {})[call.method.lower()] = operation
-    return document(f"What the {kind} pages can call", paths, gateway["components"]["schemas"])
+    return document(
+        f"What the {kind} pages can call", paths, gateway["components"]["schemas"] | schemas
+    )
 
 
-def of_portal(folder: str) -> dict[str, Any]:
-    settings = Settings("staff", "http://localhost", "http://localhost", "", "", "")
+def of_portal(kind: Kind, folder: str) -> Described:
+    local = "http://localhost"
+    settings = Settings(
+        kind, local, local, "", "", "", api_url=local if kind == "customer" else None
+    )
     app = create_app(Settings(**{**vars(settings), "database": f"{folder}/portal.db"}))
     own = app.openapi()
-    listed = {call.path for call in CALLS["staff"]}
+    listed = {call.path for call in CALLS[kind]}
     paths = {p: v for p, v in own["paths"].items() if p.startswith("/api/") and p not in listed}
-    return document("Signing in", paths, own["components"]["schemas"])
+    return paths, own["components"]["schemas"]
 
 
 def descriptions() -> dict[str, str]:
     with tempfile.TemporaryDirectory() as folder:
         gateway = create_admin_app(SQLiteLedger(f"{folder}/gateway.db")).openapi()
+        signing, schemas = of_portal("staff", folder)
+        both, more = of_portal("customer", folder)
         made = {
-            "session": of_portal(folder),
+            "session": document("Signing in", signing, schemas),
             "staff": of_gateway("staff", gateway),
-            "customer": of_gateway("customer", gateway),
+            "customer": of_gateway(
+                "customer", gateway, ({p: v for p, v in both.items() if p not in signing}, more)
+            ),
         }
     return {name: json.dumps(value, indent=1) + "\n" for name, value in made.items()}
 

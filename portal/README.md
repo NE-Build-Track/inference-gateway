@@ -1,7 +1,7 @@
 # The portal
 
 Web pages for the people who run a gateway and for its customers. **It isn't finished:** the staff pages
-are complete, but customers can only sign in. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
+are complete, but nobody can be invited yet, and the public list of models is missing. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
 
 One program runs as either portal. The **staff** portal belongs on a private network. The **customer** portal is meant for the internet, behind
 your HTTPS proxy.
@@ -20,6 +20,7 @@ your HTTPS proxy.
 | `PORTAL_PUBLIC_URL` | The address people type, such as `https://portal.example.com`. Only this computer may use `http://` |
 | `PORTAL_GATEWAY_URL` | The gateway's [private port](../docs/product-specs/admin-api.md), such as `http://gateway:8001` |
 | `PORTAL_GATEWAY_KEY` | A gateway key: with the `admin` permission for staff, and `portal` for customers. Never the other way round |
+| `PORTAL_API_URL` | Customers only: where their programs reach the gateway, such as `https://api.example.com`. The home page shows it in ready-made code |
 | `PORTAL_STAFF_EMAILS` | Staff only: who may sign in, with commas between the addresses |
 | `RESEND_API_KEY` | Your [Resend](https://resend.com) key |
 | `RESEND_API_URL` | Your own base URL, if you don't use Resend's |
@@ -51,6 +52,16 @@ customer seems to come from your proxy, and together they use up that limit.
 - **A new key is shown once.** The page forgets it when the dialog closes.
 - **Keys made here call models, or read their owner's usage.** To make one with the `admin` or `portal` permission, use
   [the `gateway` command](../docs/product-specs/admin-api.md).
+
+## Customer pages
+
+| Page | What it does |
+| --- | --- |
+| Home | Shows the balance, what running requests hold, and the credits. Gives code to copy for each SDK, with the right address and a model for sale |
+| Keys | Creates, replaces and revokes the customer's own keys |
+| Usage | Shows requests, charges and tokens for today, 7 days or 31 days, by model or day, and lists each request |
+
+**Customers never see** network costs, margins, other customers, or the reasons that staff gave for a credit or a correction.
 
 ## What it does
 

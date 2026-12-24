@@ -37,7 +37,7 @@ STAFF = (
 CUSTOMERS = (
     "ann",
     "bob",
-    *(f"{n}-{b}" for n in "abcdef" for b in BROWSERS),
+    *(f"{n}-{b}" for n in "abcdefg" for b in BROWSERS),
 )
 
 
@@ -88,6 +88,7 @@ def main() -> None:
                         staff=frozenset(f"{name}@example.com" for name in STAFF),
                         database=f"{folder}/{kind}.db",
                         site=HERE.parent / "web" / "dist" / kind,
+                        api_url=f"http://127.0.0.1:{GATEWAY}",
                     )
                 )
                 for kind, port in PORTS.items()

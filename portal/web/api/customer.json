@@ -5,6 +5,24 @@
   "version": "1"
  },
  "paths": {
+  "/api/connection": {
+   "get": {
+    "summary": "Read Connection",
+    "operationId": "read_connection",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Connection"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/balance": {
    "get": {
     "summary": "Customer Balance",
@@ -184,6 +202,88 @@
        "default": "asc"
       },
       "description": "`desc` gives the newest first"
+     }
+    ]
+   }
+  },
+  "/api/totals": {
+   "get": {
+    "summary": "Customer Totals",
+    "description": "What they used and were charged between two times, for any number of requests.",
+    "operationId": "customer_totals",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CustomerTotals"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "start_time",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "number",
+       "title": "Start Time"
+      }
+     },
+     {
+      "name": "end_time",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "End Time"
+      }
+     },
+     {
+      "name": "by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "day",
+        "model"
+       ],
+       "type": "string",
+       "default": "model",
+       "title": "By"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000,
+       "minimum": 1,
+       "default": 100,
+       "title": "Limit"
+      }
      }
     ]
    }
@@ -651,6 +751,24 @@
  },
  "components": {
   "schemas": {
+   "Amount": {
+    "properties": {
+     "amount": {
+      "type": "string",
+      "title": "Amount"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     }
+    },
+    "type": "object",
+    "required": [
+     "amount",
+     "currency"
+    ],
+    "title": "Amount"
+   },
    "Balance": {
     "properties": {
      "billing": {
@@ -762,6 +880,20 @@
      "gateway_unresolved_requests"
     ],
     "title": "Bucket[UsageResult]"
+   },
+   "Connection": {
+    "properties": {
+     "api_url": {
+      "type": "string",
+      "title": "Api Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "api_url"
+    ],
+    "title": "Connection",
+    "description": "Where a customer's own programs reach the gateway."
    },
    "CostResult": {
     "properties": {
@@ -1109,6 +1241,169 @@
     ],
     "title": "CustomerRequest",
     "description": "All that a customer is shown of a request. `retail_amount` is null until it is known."
+   },
+   "CustomerTotal": {
+    "properties": {
+     "requests": {
+      "type": "integer",
+      "title": "Requests"
+     },
+     "failed": {
+      "type": "integer",
+      "title": "Failed"
+     },
+     "input_tokens": {
+      "type": "integer",
+      "title": "Input Tokens"
+     },
+     "output_tokens": {
+      "type": "integer",
+      "title": "Output Tokens"
+     },
+     "seconds": {
+      "type": "integer",
+      "title": "Seconds"
+     },
+     "characters": {
+      "type": "integer",
+      "title": "Characters"
+     },
+     "images": {
+      "type": "integer",
+      "title": "Images"
+     },
+     "charges": {
+      "items": {
+       "$ref": "#/components/schemas/Amount"
+      },
+      "type": "array",
+      "title": "Charges"
+     },
+     "charge_unknown": {
+      "type": "integer",
+      "title": "Charge Unknown"
+     }
+    },
+    "type": "object",
+    "required": [
+     "requests",
+     "failed",
+     "input_tokens",
+     "output_tokens",
+     "seconds",
+     "characters",
+     "images",
+     "charges",
+     "charge_unknown"
+    ],
+    "title": "CustomerTotal",
+    "description": "Amounts have one entry for each currency. An `unknown` counts the requests they leave out.\n\n`failed` includes the requests that a stopping gateway interrupted."
+   },
+   "CustomerTotalRow": {
+    "properties": {
+     "requests": {
+      "type": "integer",
+      "title": "Requests"
+     },
+     "failed": {
+      "type": "integer",
+      "title": "Failed"
+     },
+     "input_tokens": {
+      "type": "integer",
+      "title": "Input Tokens"
+     },
+     "output_tokens": {
+      "type": "integer",
+      "title": "Output Tokens"
+     },
+     "seconds": {
+      "type": "integer",
+      "title": "Seconds"
+     },
+     "characters": {
+      "type": "integer",
+      "title": "Characters"
+     },
+     "images": {
+      "type": "integer",
+      "title": "Images"
+     },
+     "charges": {
+      "items": {
+       "$ref": "#/components/schemas/Amount"
+      },
+      "type": "array",
+      "title": "Charges"
+     },
+     "charge_unknown": {
+      "type": "integer",
+      "title": "Charge Unknown"
+     },
+     "start_time": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Time"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     }
+    },
+    "type": "object",
+    "required": [
+     "requests",
+     "failed",
+     "input_tokens",
+     "output_tokens",
+     "seconds",
+     "characters",
+     "images",
+     "charges",
+     "charge_unknown",
+     "start_time",
+     "model"
+    ],
+    "title": "CustomerTotalRow",
+    "description": "One day or one model. The other of the two is null."
+   },
+   "CustomerTotals": {
+    "properties": {
+     "total": {
+      "$ref": "#/components/schemas/CustomerTotal"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/CustomerTotalRow"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "data",
+     "has_more"
+    ],
+    "title": "CustomerTotals"
    },
    "Done": {
     "properties": {
