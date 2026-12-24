@@ -1,7 +1,7 @@
 # The portal
 
-Web pages for the people who run a gateway and for its customers. **It isn't finished:** the staff pages
-and the customer pages are complete, but customers can't be invited yet. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
+Web pages for the people who run a gateway and for its customers. **It isn't finished:** the pages
+are complete, but there is no container image or Compose service yet. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
 
 One program runs as either portal. The **staff** portal belongs on a private network. The **customer** portal is meant for the internet, behind
 your HTTPS proxy.
@@ -22,6 +22,7 @@ your HTTPS proxy.
 | `PORTAL_GATEWAY_KEY` | A gateway key: with the `admin` permission for staff, and `portal` for customers. Never the other way round |
 | `PORTAL_API_URL` | Customers only: where their programs reach the gateway, such as `https://api.example.com`. The home page shows it in ready-made code |
 | `PORTAL_STAFF_EMAILS` | Staff only: who may sign in, with commas between the addresses |
+| `PORTAL_CUSTOMER_URL` | Staff only: the address of the customer portal, for the link in invitations. Without it, none can be sent |
 | `RESEND_API_KEY` | Your [Resend](https://resend.com) key |
 | `RESEND_API_URL` | Your own base URL, if you don't use Resend's |
 | `PORTAL_EMAIL_FROM` | A sender your Resend account may use, such as `Relaywell <codes@example.com>` |
@@ -38,8 +39,8 @@ customer seems to come from your proxy, and together they use up that limit.
 | Page | What it does |
 | --- | --- |
 | Overview | Shows requests, sales, network cost and margin for today, 7 days or 31 days, by model, user or day |
-| Users | Finds users by name, address or ID, or by a low balance, and adds one |
-| One user | Shows the balance and credits; adds credit or takes it back; creates, replaces and revokes keys; changes or disables the user |
+| Users | Finds users by name, address or ID, or by a low balance. Adds one, with a first credit and an invitation if you like |
+| One user | Shows the balance and credits; adds credit or takes it back; creates, replaces and revokes keys; changes, invites or disables the user |
 | Requests | Lists requests, the newest first, by time, model, outcome or user |
 | One request | Shows what was used, the charge and the network cost; corrects the charge; looks the cost up again |
 | Prices | Shows what is for sale, sets a price, and takes a model off sale |
@@ -49,6 +50,9 @@ customer seems to come from your proxy, and together they use up that limit.
   the money twice.
 - **The overview says what it leaves out.** A network cost that isn't known yet can't be added, so the page counts the requests that are missing. Days start at midnight where
   the reader is.
+- **An invitation is an email with a link, and the link holds no secret.** Only someone who reads mail at that address can sign in. You can send it again; to withdraw
+  it, disable the user. The change log shows that the user was added, but not that an email was sent; the portal's own log has that, with the user's ID.
+- **A new user is added in steps:** the user, then the credit, then the invitation. If one fails, the page says so and does none of the later ones. Finish on the user's page.
 - **A new key is shown once.** The page forgets it when the dialog closes.
 - **Keys made here call models, or read their owner's usage.** To make one with the `admin` or `portal` permission, use
   [the `gateway` command](../docs/product-specs/admin-api.md).

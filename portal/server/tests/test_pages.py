@@ -155,7 +155,9 @@ def test_the_settings_are_read(tmp_path):
     assert "secret" not in repr(settings)
     usual = load(ENV | {"PORTAL_PUBLIC_URL": "https://Portal.example.com:443"})
     assert usual.public_url == "https://portal.example.com" and usual.resend_url is None
-    assert usual.api_url is None
+    assert usual.api_url is None and usual.customer_url is None
+    inviting = load(ENV | {"PORTAL_CUSTOMER_URL": "https://portal.example.com/"})
+    assert inviting.customer_url == "https://portal.example.com"
     theirs = ENV | {"PORTAL_KIND": "customer", "PORTAL_STAFF_EMAILS": ""}
     customer = load(theirs | {"PORTAL_API_URL": "https://api.example.com/"})
     assert (customer.staff, customer.api_url) == (frozenset(), "https://api.example.com")
@@ -177,6 +179,7 @@ def test_the_settings_are_read(tmp_path):
         ("PORTAL_PUBLIC_URL", "https://portal.example.com:port"),
         ("PORTAL_GATEWAY_URL", "http://user:hunter2@gateway:8001"),
         ("PORTAL_GATEWAY_KEY", " "),
+        ("PORTAL_CUSTOMER_URL", "http://portal.example.com"),
         ("PORTAL_STAFF_EMAILS", ""),
         ("PORTAL_STAFF_EMAILS", "zoe"),
         ("RESEND_API_KEY", ""),

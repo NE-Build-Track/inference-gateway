@@ -11,6 +11,7 @@ import json
 import re
 import sys
 import tempfile
+from collections.abc import Set
 from pathlib import Path
 from typing import Any
 
@@ -74,17 +75,21 @@ def of_portal(kind: Kind, folder: str) -> Described:
     return paths, own["components"]["schemas"]
 
 
+def without(paths: dict[str, Any], left: Set[str]) -> dict[str, Any]:
+    return {path: value for path, value in paths.items() if path not in left}
+
+
 def descriptions() -> dict[str, str]:
     with tempfile.TemporaryDirectory() as folder:
         gateway = create_admin_app(SQLiteLedger(f"{folder}/gateway.db")).openapi()
-        signing, schemas = of_portal("staff", folder)
-        both, more = of_portal("customer", folder)
+        staff, schemas = of_portal("staff", folder)
+        customer, more = of_portal("customer", folder)
+        both = staff.keys() & customer.keys()
+        signing = {p: v for p, v in staff.items() if p in both}
         made = {
             "session": document("Signing in", signing, schemas),
-            "staff": of_gateway("staff", gateway),
-            "customer": of_gateway(
-                "customer", gateway, ({p: v for p, v in both.items() if p not in signing}, more)
-            ),
+            "staff": of_gateway("staff", gateway, (without(staff, both), schemas)),
+            "customer": of_gateway("customer", gateway, (without(customer, both), more)),
         }
     return {name: json.dumps(value, indent=1) + "\n" for name, value in made.items()}
 

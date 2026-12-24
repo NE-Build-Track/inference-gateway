@@ -123,33 +123,152 @@ test('an amount that is not one is never sent', async () => {
   expect(asked.filter((a) => a.call.includes('below'))).toEqual([])
 })
 
-test('adds a user, and goes to their page', async () => {
+const added = {
+  [LIST]: { body: page1 },
+  'POST /api/users': { status: 201, body: ann },
+  'GET /api/users/user_1': { body: ann },
+  'GET /api/users/user_1/credits': { body: { data: [] } },
+  'GET /api/users/user_1/keys': { body: { data: [] } },
+}
+const user = { name: 'Ann', email: null, billing: 'prepaid', currency: 'USD' }
+const first = { amount: '20', reason: 'First credit', operation_id: '0-0-0-0-1' }
+
+/** Fills the form, and gives the dialog that asks before anything is done. */
+async function toBeAdded(page: Awaited<ReturnType<typeof render>>, fields: Record<string, string>) {
+  await page.getByRole('button', { name: 'Add a user' }).click()
+  const form = page.getByRole('dialog', { name: 'Add a user' })
+  await expect.element(form.getByLabelText('Name')).toHaveFocus()
+  for (const [label, value] of Object.entries(fields)) await form.getByLabelText(label).fill(value)
+  await form.getByRole('button', { name: 'Continue' }).click()
+  return page.getByRole('dialog', { name: 'Add Ann?' })
+}
+
+const factsIn = (dialog: { getByRole: (role: 'definition') => { elements: () => Element[] } }) =>
+  dialog
+    .getByRole('definition')
+    .elements()
+    .map((fact) => fact.textContent)
+
+test('adds a user without an address, and goes to their page', async () => {
   const { sent } = open('/users', {
-    [LIST]: { body: page1 },
-    'POST /api/users': [refusal(409, 'Another user has this email address'), { body: ann }],
-    'GET /api/users/user_1': { body: ann },
-    'GET /api/users/user_1/credits': { body: { data: [] } },
-    'GET /api/users/user_1/keys': { body: { data: [] } },
+    ...added,
+    'POST /api/users': [refusal(409, 'The gateway says no'), { status: 201, body: ann }],
   })
   const page = await render(<StaffApp />)
-  await page.getByRole('button', { name: 'Add a user' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add a user' })
-  await expect.element(dialog.getByLabelText('Name')).toHaveFocus()
-  await dialog.getByLabelText('Name').fill('Ann')
-  await dialog.getByLabelText('Unlimited').click()
-  await dialog.getByRole('button', { name: 'Add' }).click()
-  await expect
-    .element(dialog.getByRole('alert'))
-    .toHaveTextContent('Another user has this email address')
-  await expect.element(dialog.getByLabelText('Name')).toHaveValue('Ann')
-  await dialog.getByRole('button', { name: 'Add' }).click()
+  const asking = await toBeAdded(page, { Name: 'Ann' })
+  await expect.element(asking).toBeVisible()
+  expect(factsIn(asking)).toEqual(["None, so they can't sign in", 'Prepaid', 'None', 'None'])
+  expect(sent()).toEqual([])
+  await asking.getByRole('button', { name: 'Add' }).click()
+  await expect.element(asking.getByRole('alert')).toHaveTextContent('The gateway says no')
+  // Going back keeps what was typed, and forgets the problem.
+  await asking.getByRole('button', { name: 'Back' }).click()
+  const form = page.getByRole('dialog', { name: 'Add a user' })
+  await expect.element(form.getByLabelText('Name')).toHaveValue('Ann')
+  await form.getByLabelText('Unlimited').click()
+  await form.getByRole('button', { name: 'Continue' }).click()
+  await expect.element(asking).toBeVisible()
+  await expect.element(asking.getByText('The gateway says no')).not.toBeInTheDocument()
+  await asking.getByRole('button', { name: 'Add' }).click()
   await expect.element(page.getByRole('heading', { name: 'Ann' })).toBeVisible()
   await expect.element(page.getByText('There are no keys yet.')).toBeVisible()
-  const user = { name: 'Ann', email: null, billing: 'unlimited', currency: 'USD' }
   expect(sent()).toEqual([
     { call: 'POST /api/users', body: user },
-    { call: 'POST /api/users', body: user },
+    { call: 'POST /api/users', body: { ...user, billing: 'unlimited' } },
   ])
+})
+
+const FIELDS = {
+  Name: 'Ann',
+  'Email address (optional)': ann.email ?? '',
+  'First credit (optional)': '20',
+}
+
+test('a new user gets their credit first, and then the invitation', async () => {
+  const { sent } = open('/users', {
+    ...added,
+    'POST /api/users/user_1/credits': { status: 201, body: ann },
+    'POST /api/users/user_1/invitation': {},
+  })
+  const page = await render(<StaffApp />)
+  const asking = await toBeAdded(page, FIELDS)
+  await expect.element(asking).toBeVisible()
+  expect(factsIn(asking)).toEqual([
+    'ann@example.com',
+    'Prepaid',
+    '$20.00',
+    'Goes to ann@example.com',
+  ])
+  await asking.getByRole('button', { name: 'Add' }).click()
+  await expect.element(page.getByRole('heading', { name: 'Ann' })).toBeVisible()
+  expect(sent()).toEqual([
+    { call: 'POST /api/users', body: { ...user, email: 'ann@example.com' } },
+    { call: 'POST /api/users/user_1/credits', body: first },
+    { call: 'POST /api/users/user_1/invitation', body: undefined },
+  ])
+})
+
+test('if the credit fails, the user is there, and nobody is invited to an empty account', async () => {
+  const { sent } = open('/users', {
+    ...added,
+    'POST /api/users/user_1/credits': refusal(502, "The gateway isn't answering"),
+  })
+  const page = await render(<StaffApp />)
+  const asking = await toBeAdded(page, FIELDS)
+  await asking.getByRole('button', { name: 'Add' }).click()
+  const half = page.getByRole('dialog', { name: 'Ann was added, but not all is done' })
+  await expect.element(half.getByRole('alert')).toHaveTextContent("The gateway isn't answering")
+  await half.getByRole('button', { name: 'Go on' }).click()
+  await expect.element(page.getByRole('heading', { name: 'Ann' })).toBeVisible()
+  expect(sent().map((one) => one.call)).toEqual([
+    'POST /api/users',
+    'POST /api/users/user_1/credits',
+  ])
+})
+
+test('an invitation is only sent if it is wanted', async () => {
+  const { sent } = open('/users', added)
+  const page = await render(<StaffApp />)
+  await page.getByRole('button', { name: 'Add a user' }).click()
+  await page.getByLabelText('Send an invitation').click()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  const asking = await toBeAdded(page, {
+    Name: 'Ann',
+    'Email address (optional)': 'ann@example.com',
+  })
+  await asking.getByRole('button', { name: 'Back' }).click()
+  await page.getByLabelText('Send an invitation').click()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await asking.getByRole('button', { name: 'Add' }).click()
+  await expect.element(page.getByText('There are no keys yet.')).toBeVisible()
+  expect(sent().map((one) => one.call)).toEqual(['POST /api/users'])
+})
+
+test('an invitation can be sent again, and says when it was', async () => {
+  const { sent } = openAnn({
+    'POST /api/users/user_1/invitation': [refusal(502, "The email couldn't be sent"), {}],
+  })
+  const page = await render(<StaffApp />)
+  await page.getByRole('button', { name: 'Send an invitation' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Invite Ann?' })
+  await expect.element(dialog.getByText(/An email goes to ann@example.com/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Send' }).click()
+  await expect.element(dialog.getByRole('alert')).toHaveTextContent("The email couldn't be sent")
+  await dialog.getByRole('button', { name: 'Send' }).click()
+  await expect.element(dialog).not.toBeInTheDocument()
+  await expect
+    .element(page.getByRole('status'))
+    .toHaveTextContent('The invitation was sent to ann@example.com')
+  expect(sent()).toHaveLength(2)
+})
+
+test.each([{ email: null }, { disabled: true }])('nobody can invite a user with %o', async (is) => {
+  openAnn({ 'GET /api/users/user_1': { body: { ...ann, ...is } } })
+  const page = await render(<StaffApp />)
+  await expect.element(page.getByRole('heading', { name: 'Ann' })).toBeVisible()
+  await expect
+    .element(page.getByRole('button', { name: 'Send an invitation' }))
+    .not.toBeInTheDocument()
 })
 
 test('Escape closes a dialog, and the focus goes back to its button', async () => {

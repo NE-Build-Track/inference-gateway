@@ -1,13 +1,16 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import {
+  addCredit,
   changeUser,
   createUser,
+  inviteUser,
   listUsers,
   readUser,
   type UserChange,
 } from '../../api/generated/staff.ts'
+import { useOperationId } from '../../shared/operation.ts'
 import { useRefresh } from '../../shared/refresh.ts'
-import { listing, newUser } from './users.model.ts'
+import { invites, listing, newUser } from './users.model.ts'
 import type { NewUser, Search } from './users.types.ts'
 
 /** Everything about users starts with this, so one change brings all of it up to date. */
@@ -40,11 +43,29 @@ export function useNames(ids: string[]) {
   })
 }
 
+/** Adds the user, then the credit, and then sends the invitation. */
 export function useAddUser() {
+  const operation = useOperationId()
+  const finish = async (id: string, draft: NewUser) => {
+    if (draft.credit) {
+      const reason = 'First credit'
+      await addCredit(id, { amount: draft.credit, reason, operation_id: operation })
+    }
+    if (invites(draft)) await inviteUser(id)
+    return null
+  }
   return useMutation({
-    mutationFn: (user: NewUser) => createUser(newUser(user)),
+    mutationFn: async (draft: NewUser) => {
+      const { id } = await createUser(newUser(draft))
+      // The user is there now, so what goes wrong from here on must not look like a failed try.
+      return { id, problem: await finish(id, draft).catch((error: Error) => error.message) }
+    },
     onSettled: useRefresh(USERS),
   })
+}
+
+export function useInvite(id: string) {
+  return useMutation({ mutationFn: () => inviteUser(id) })
 }
 
 export function useChangeUser(id: string) {

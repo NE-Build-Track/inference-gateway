@@ -28,7 +28,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from inference_portal import models
 from inference_portal.addresses import email_address, network
 from inference_portal.calls import CALLS, PRICES, Call
-from inference_portal.gateway import Gateway, Unreachable
+from inference_portal.gateway import Gateway, UnknownId, Unreachable
 from inference_portal.mail import Mailer, MailError
 from inference_portal.settings import Settings
 from inference_portal.store import CODE_SECONDS, Session, Store, TooMany
@@ -177,6 +177,10 @@ def create_app(settings: Settings) -> FastAPI:
         log("gateway_unreachable", reason=str(exc))
         return refusal(502, "The gateway isn't answering. Try again in a minute")
 
+    @app.exception_handler(UnknownId)
+    async def unknown(_: Request, exc: UnknownId) -> JSONResponse:
+        return refusal(404, "Unknown ID")
+
     @app.exception_handler(ClientDisconnect)
     async def gone(_: Request, exc: ClientDisconnect) -> Response:
         """A browser drops its calls when a person moves on. Nobody reads this answer."""
@@ -271,23 +275,45 @@ def create_app(settings: Settings) -> FastAPI:
         def read_connection(_: Person) -> Connection:
             return Connection(api_url=api_url)
 
+    if staff:
+
+        @app.post("/api/users/{user_id}/invitation")
+        def invite_user(user_id: str, person: Person) -> Done:
+            """Sends a user the way to the customers' site. It can be sent again."""
+            if settings.customer_url is None:
+                raise HTTPException(409, "Set PORTAL_CUSTOMER_URL first, to send invitations")
+            found = gateway.send(
+                "GET", "/admin/users/{user_id}", {"user_id": user_id}, staff=person[0].email
+            )
+            if found.status_code == 404:
+                raise HTTPException(404, "Unknown user")
+            if found.status_code != 200:
+                raise Unreachable(f"answered {found.status_code}")
+            user = found.json()
+            if user["disabled"] or not user["email"]:
+                raise HTTPException(409, "Only a user with an email address who isn't disabled")
+            try:
+                mailer.send_invitation(user["email"], settings.customer_url)
+            except MailError as exc:
+                log("email_failed", reason=str(exc))
+                raise HTTPException(502, "The email couldn't be sent. Try again") from None
+            log("invitation_sent", user=user["id"])
+            return Done()
+
     # --- Calls to the gateway ---
 
     def answer(call: Call, request: Request, body: bytes, session: Session | None) -> Response:
         values = {k: str(v) for k, v in request.path_params.items()}
         if session is not None and session.user_id is not None:
             values["user_id"] = session.user_id
-        try:
-            found = gateway.send(
-                call.method,
-                call.gateway,
-                values,
-                query=httpx2.QueryParams(request.url.query),
-                body=body,
-                staff=session.email if session is not None and staff else None,
-            )
-        except ValueError as exc:
-            raise HTTPException(404, str(exc)) from None
+        found = gateway.send(
+            call.method,
+            call.gateway,
+            values,
+            query=httpx2.QueryParams(request.url.query),
+            body=body,
+            staff=session.email if session is not None and staff else None,
+        )
         return Response(
             found.content,
             found.status_code,

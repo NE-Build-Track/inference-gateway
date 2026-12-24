@@ -34,6 +34,31 @@ export function listing({ text, below }: Search, after: string | null): ListUser
   }
 }
 
-export function newUser({ email, ...user }: NewUser) {
-  return { ...user, email: email || null }
+export const EMPTY: NewUser = {
+  name: '',
+  email: '',
+  billing: 'prepaid',
+  currency: 'USD',
+  credit: '',
+  invite: true,
+}
+
+export function newUser({ name, email, billing, currency }: NewUser) {
+  return { name, email: email || null, billing, currency }
+}
+
+/** Nobody can be invited without an address. */
+export function invites({ email, invite }: NewUser): boolean {
+  return invite && email !== ''
+}
+
+/** What adding a user will do, to be read before it is confirmed. */
+export function addPlan(draft: NewUser) {
+  const { email, billing, currency, credit } = draft
+  return [
+    { name: 'Email address', value: email || "None, so they can't sign in" },
+    { name: 'Billing', value: billing === 'prepaid' ? 'Prepaid' : 'Unlimited' },
+    { name: 'First credit', value: credit ? money(credit, currency) : 'None' },
+    { name: 'Invitation', value: invites(draft) ? `Goes to ${email}` : 'None' },
+  ]
 }
