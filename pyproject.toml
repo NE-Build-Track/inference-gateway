@@ -41,6 +41,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/inference_gateway"]
 
+# The portal is a program of its own, and its node_modules would come along.
+[tool.hatch.build.targets.sdist]
+exclude = ["/portal"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
