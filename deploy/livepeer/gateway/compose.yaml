@@ -122,8 +122,8 @@ services:
     # SIGTERM to SIGKILL. At most: 30 s for open responses to end (GRACEFUL_SHUTDOWN_SECONDS), 5 s for
     # the admin port's, then engine.stop(): 30 s for streams (LPB_STREAM_DRAIN_TIMEOUT_S) and two final
     # writes of 10 s each (LPB_STREAM_FINALIZE_TIMEOUT_S), 10 s for sessions
-    # (LPB_SESSION_DRAIN_TIMEOUT_S), then 5 s for the ledger's last write: 100 s. Killed sooner, a paid
-    # job is left uncertain. Raise this with any LPB setting.
+    # (LPB_SESSION_DRAIN_TIMEOUT_S), then up to 15 s for the ledger's last writes if another program has
+    # locked it: 110 s. Killed sooner, a paid job is left uncertain. Raise this with any LPB setting.
     stop_grace_period: 120s
     read_only: true
     tmpfs: [/tmp]

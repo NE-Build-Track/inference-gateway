@@ -6,7 +6,7 @@ Use a different port per worktree. Stop with Ctrl-C; requests and generator reso
 are closed by the server's shutdown and cancellation paths. On SIGTERM, open responses get 30 seconds
 to finish; the rest are cancelled, and the engine then records how their jobs ended. Realtime sessions are
 closed at once and charged for their time. All of it can take up to
-100 seconds, so Compose waits 120 (`stop_grace_period`) before it kills the container. Killed sooner, a
+110 seconds, so Compose waits 120 (`stop_grace_period`) before it kills the container. Killed sooner, a
 paid job stays `uncertain`. Railway's default wait is 0 seconds: set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=120`.
 
 | Setting | Default | Behavior |
@@ -76,8 +76,11 @@ record per request, with `request_id`, `endpoint`, the HTTP `status`, the `outco
 from admission, and never a body. A delivered and charged stream can still show `disconnected`; see
 the [debt tracker](exec-plans/tech-debt-tracker.md). Correlate native requests with Builder Core
 through the `x-request-id` header, the registry's request record and Core's matching operation
-reference. A `ledger_write_failed` record names the write and request ID of a ledger write that
-failed after being queued; reconciliation repairs usage from the engine where it can. `livepeer_usage_report_failed` retains counts for reconciliation, while
+reference. `ledger_write_delayed` means that the accounting database was locked for over five seconds, or its disk is full. The gateway
+keeps the charge, tries again every few seconds, and answers new requests with 503 until `ledger_caught_up`. Find what
+holds the database, such as a backup or a repair by hand, and don't restart the gateway first: what waits is only in its memory.
+A `ledger_write_failed` record names the write and request ID of a ledger write that
+was lost; reconciliation repairs token usage from the engine where it can, and `gateway adjust` corrects the rest. `livepeer_usage_report_failed` retains counts for reconciliation, while
 the native `native_usage_report_failed` records only the request ID;
 network cost stays in the engine and may arrive later. On a validated route a 503 means nothing ran and nothing was
 paid: no capacity, a refused payment, or an actor the operator must allot. On a pass-through route the
@@ -106,6 +109,7 @@ keeps the data, but v0.5.0 then refuses it.
 - **`GET /admin/users` now gives 100 users at a time**, by name. A script that needs them all must
   [follow the pages](product-specs/admin-api.md#find-users).
 - **`GET /admin/users/{id}/keys` now gives `scopes` as a list**, `["inference"]`. It was a string with JSON inside.
+- **A locked accounting database no longer loses charges.** Until it is free, new requests get a 503 instead of a 500.
 - **[Web pages](../portal/README.md) for your staff and customers** are new, and optional. [Two more services](../deploy/livepeer/README.md#the-web-portals) in
   Compose run them. Compose now puts the gateway on a second network, `portal`, so the next `up` starts the gateway again.
 

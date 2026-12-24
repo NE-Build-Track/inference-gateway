@@ -32,6 +32,14 @@ async def apply(writer: LedgerWriter | None, write: Callable[..., Any], *args: A
         await writer.write(write, *args)
 
 
+async def keep(writer: LedgerWriter | None, write: Callable[..., Any], *args: Any) -> None:
+    """Like `apply`, for what a request owes: a locked database delays it, and never loses it."""
+    if writer is None:
+        write(*args)
+    else:
+        await writer.keep(write, *args)
+
+
 class MeteredBackend:
     def __init__(
         self, backend: Backend, ledger: Ledger, writer: LedgerWriter | None = None
@@ -46,7 +54,7 @@ class MeteredBackend:
         The backend that read the count has logged it.
         """
         if believable(usage):
-            await apply(self.writer, self.ledger.record_usage, request_id, usage)
+            await keep(self.writer, self.ledger.record_usage, request_id, usage)
 
     async def stream(self, request: Generate) -> AsyncGenerator[Event, None]:
         outcome = "failed"
@@ -69,7 +77,7 @@ class MeteredBackend:
             # The outcome is queued before this waits, and the shield lets a cancelled stream
             # still wait for it, so the request is never left running.
             with anyio.CancelScope(shield=True):
-                await apply(self.writer, self.ledger.outcome, request.request_id, outcome)
+                await keep(self.writer, self.ledger.outcome, request.request_id, outcome)
 
 
 async def reconcile_once(
@@ -110,6 +118,8 @@ async def reconciliation_loop(
 ) -> None:
     while True:
         try:
+            if writer is not None:
+                await writer.catch_up()  # With no new requests, nothing else would.
             await reconcile_once(ledger, backend, source, writer)
         except Exception:
             # Durable due rows survive transient database failures as well as backend failures.
