@@ -1,8 +1,20 @@
 import type { ComponentType } from 'react'
 import { ChatPanel } from './chat/ChatPanel.tsx'
+import { PicturePanel } from './media/PicturePanel.tsx'
+import { RecordingPanel } from './media/RecordingPanel.tsx'
+import { SpeechForm } from './media/SpeechForm.view.tsx'
+import {
+  EDITS,
+  GENERATION,
+  SPEECH,
+  TRANSCRIPTION,
+  TRANSLATION,
+  VARIATIONS,
+} from './media/tools.tsx'
 import { ModelsPanel } from './models/ModelsPanel.tsx'
 import type { PanelProps } from './playground.types.ts'
 import { QuestionsPanel } from './questions/QuestionsPanel.tsx'
+import { Trial } from './run/Trial.tsx'
 import { TextPanel } from './texts/TextPanel.tsx'
 import {
   COMPACTION,
@@ -24,6 +36,12 @@ export const PANELS: Record<string, ComponentType<PanelProps>> = {
   compaction: (props) => <TextPanel {...props} of={COMPACTION} />,
   'token-count': (props) => <TextPanel {...props} of={RESPONSES_COUNT} />,
   models: ModelsPanel,
+  'image-generation': (props) => <PicturePanel {...props} of={GENERATION} />,
+  'image-edits': (props) => <PicturePanel {...props} of={EDITS} />,
+  'image-variations': (props) => <PicturePanel {...props} of={VARIATIONS} />,
+  speech: (props) => <Trial {...props} of={SPEECH} form={(state) => <SpeechForm {...state} />} />,
+  transcription: (props) => <RecordingPanel {...props} of={TRANSCRIPTION} />,
+  translation: (props) => <RecordingPanel {...props} of={TRANSLATION} />,
   messages: (props) => <ChatPanel {...props} api="messages" />,
   'messages-token-count': (props) => <TextPanel {...props} of={MESSAGES_COUNT} />,
   'anthropic-models': ModelsPanel,

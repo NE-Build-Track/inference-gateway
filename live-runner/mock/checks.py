@@ -2,7 +2,9 @@
 
 import asyncio
 import base64
+import io
 import struct
+import wave
 from decimal import Decimal
 from typing import Any
 
@@ -10,8 +12,8 @@ import anthropic
 import openai
 import pytest
 import typesafe_sdk
-from network import IMAGE_PRICE, MILLIONTH, Network
-from runner import picture
+from network import IMAGE_PRICE, MILLIONTH, MINUTE_PRICE, Network
+from runner import RATE, picture, spoken_aloud
 
 SMALL = ("small.png", picture("64x64"), "image/png")
 
@@ -185,6 +187,54 @@ async def questions_are_decided(net: Network) -> None:
     assert charges[0] == (4 + 4 * 2) * MILLIONTH
 
 
+async def text_is_spoken_and_charged_by_the_character(net: Network) -> None:
+    ask: Any = {"model": "mock-speech", "voice": "alloy"}
+    async with net.client() as sdk:
+        said = await sdk.audio.speech.create(
+            **ask, input="Three héllo words", response_format="wav"
+        )
+        assert said.response.headers["content-type"] == "audio/wav"
+        with wave.open(io.BytesIO(said.content)) as sound:
+            assert sound.getnframes() / sound.getframerate() == 0.6  # A fifth of a second a word.
+        raw = await sdk.audio.speech.create(**ask, input="word", response_format="pcm", speed=1.5)
+        assert len(raw.content) == RATE // 5 * 2
+        with pytest.raises(openai.InternalServerError, match="The model failed"):
+            await sdk.audio.speech.create(**ask, input="[[fail]]", response_format="wav")
+        for unusable in ("", "a" * 4097):
+            with pytest.raises(openai.BadRequestError, match="1 to 4096 characters"):
+                await sdk.audio.speech.create(**ask, input=unusable)
+        assert "mock-speech" in {m.id async for m in sdk.models.list()}
+    assert await settled(net, 3) == [17 * MILLIONTH, 4 * MILLIONTH, 0]
+
+
+async def recordings_are_written_down_and_charged_by_the_second(net: Network) -> None:
+    file = io.BytesIO()
+    with wave.open(file, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(RATE)
+        out.writeframes(spoken_aloud("one two three four five six"))  # 1.2 seconds
+    ask: Any = {"model": "mock-whisper", "file": ("said.wav", file.getvalue(), "audio/wav")}
+    text = "This is a mock transcript. The recording is 1.2 seconds long."
+    async with net.client() as sdk:
+        plain = await sdk.audio.transcriptions.create(**ask, language="en", temperature=0)
+        assert plain.text == text
+        whole = await sdk.audio.transcriptions.create(**ask, response_format="verbose_json")
+        assert [(s.start, s.end) for s in whole.segments or []] == [(0, 0.6), (0.6, 1.2)]
+        assert (await sdk.audio.transcriptions.create(**ask, response_format="text")) == text
+        subtitles = await sdk.audio.transcriptions.create(**ask, response_format="srt")
+        assert "00:00:00,600 --> 00:00:01,200\nThe recording is" in subtitles
+        assert (await sdk.audio.translations.create(**ask)).text == text
+        web = await sdk.audio.translations.create(**ask, response_format="vtt")
+        assert web.startswith("WEBVTT")
+        with pytest.raises(openai.InternalServerError):
+            await sdk.audio.transcriptions.create(**ask, prompt="[[none]]")
+        with pytest.raises(openai.BadRequestError, match="aren't streamed"):
+            await sdk.audio.transcriptions.create(**ask, stream=True)
+    # Part of a second counts as a whole one.
+    assert await settled(net, 7) == [2 * MINUTE_PRICE / 60] * 6 + [0]
+
+
 async def text_is_moderated_by_the_character(net: Network) -> None:
     async with net.client() as sdk:
         one = await sdk.moderations.create(model="mock-moderation", input="kill")
@@ -346,6 +396,8 @@ CHECKS = [
     texts_are_embedded,
     questions_are_decided,
     text_is_moderated_by_the_character,
+    text_is_spoken_and_charged_by_the_character,
+    recordings_are_written_down_and_charged_by_the_second,
     older_completions_work,
     conversations_are_compacted_and_counted,
     images_are_made_and_charged_by_the_image,

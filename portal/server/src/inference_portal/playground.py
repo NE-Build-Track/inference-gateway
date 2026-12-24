@@ -39,6 +39,12 @@ CALLS = (
     ("POST", "/v1/messages"),
     ("POST", "/v1/messages/count_tokens"),
     ("POST", "/v1/systemone"),
+    ("POST", "/v1/images/generations"),
+    ("POST", "/v1/images/edits"),
+    ("POST", "/v1/images/variations"),
+    ("POST", "/v1/audio/speech"),
+    ("POST", "/v1/audio/transcriptions"),
+    ("POST", "/v1/audio/translations"),
 )
 # The SDKs send more, such as the key that the page makes up. None of it goes further.
 ASKED = ("content-type", "accept", "anthropic-version", "anthropic-beta", "x-typesafe-sdk")

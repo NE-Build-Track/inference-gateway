@@ -13,6 +13,9 @@ const PRICES: PriceForSale[] = [
   { model: 'talker', unit: 'token', ...token },
   { model: 'thinker', unit: 'token', ...token, input_per_million: '3' },
   { model: 'checker', unit: 'character', currency: 'usd', per_million_characters: '1' },
+  { model: 'painter', unit: 'image', currency: 'usd', per_image: '0.03' },
+  { model: 'speaker', unit: 'character', currency: 'usd', per_million_characters: '1' },
+  { model: 'listener', unit: 'minute', currency: 'usd', per_minute: '0.6' },
 ]
 const TALKS = [
   'chat_completions',
@@ -30,6 +33,9 @@ const SERVED = [
   { model: 'talker', endpoints: TALKS },
   { model: 'thinker', endpoints: ['chat_completions'] },
   { model: 'checker', endpoints: ['moderations', 'responses_input_tokens'] },
+  { model: 'painter', endpoints: ['image_generations', 'image_edits', 'image_variations'] },
+  { model: 'speaker', endpoints: ['speech'] },
+  { model: 'listener', endpoints: ['transcriptions', 'translations'] },
   { model: 'unpriced', endpoints: TALKS },
 ]
 

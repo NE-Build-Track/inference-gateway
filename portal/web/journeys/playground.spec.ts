@@ -1,41 +1,7 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import type { Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import type { Page, TestInfo } from '@playwright/test'
 import { CUSTOMER, expect, looksRight, signIn, test } from './portal.ts'
-
-const run = promisify(execFile)
-/** Playwright asks for colours, which Node would add to what it prints. */
-const PLAIN = { ...process.env, FORCE_COLOR: '0' }
-
-async function newKey(page: Page): Promise<string> {
-  await page.goto(`${CUSTOMER}/keys`)
-  await page.getByRole('button', { name: 'Create a key' }).click()
-  await page.getByLabel('Name').fill('Samples')
-  await page.getByRole('button', { name: 'Create', exact: true }).click()
-  const secret = (await page.locator('.secret').textContent()) ?? ''
-  await page.getByRole('button', { name: 'I have it' }).click()
-  return secret
-}
-
-/** The two programs that the page gives for a request. */
-async function samples(page: Page): Promise<{ python: string; javascript: string }> {
-  const [python = '', javascript = ''] = await page
-    .getByRole('region', { name: 'Code for this request' })
-    .locator('code')
-    .allTextContents()
-  return { python, javascript }
-}
-
-/** Runs them as a customer would, once a key is put in, and gives what they print. */
-async function printed(code: { python: string; javascript: string }, key: string) {
-  const python = code.python.replace('your key', key)
-  const javascript = code.javascript.replace('your key', key)
-  const [one, other] = await Promise.all([
-    run('uv', ['run', '--no-sync', 'python', '-c', python], { cwd: '../server' }),
-    run('node', ['--input-type=module', '--eval', javascript], { env: PLAIN }),
-  ])
-  return [one.stdout, other.stdout]
-}
+import { made, newKey, printed, samples } from './samples.ts'
 
 /** Each signs in as a customer of their own, because they run at the same time. */
 const TALKS = [
@@ -45,7 +11,7 @@ const TALKS = [
 ] as const
 
 for (const [customer, place, title] of TALKS) {
-  test(`a customer talks with a model in ${title}`, async ({ page, browserName }) => {
+  test(`a customer talks with a model in ${title}`, async ({ page, browserName }, info) => {
     test.slow()
     await signIn(page, CUSTOMER, `${customer}-${browserName}@example.com`)
     const key = await newKey(page)
@@ -56,7 +22,7 @@ for (const [customer, place, title] of TALKS) {
     const talk = page.getByRole('region', { name: 'Conversation' })
     await expect(talk.getByRole('blockquote')).toHaveText('Is the harbour open?')
     await expect(page.locator('.receipt')).toContainText(/\d+ tokens in, \d+ tokens out\s*\$0\.0/)
-    for (const said of await printed(await samples(page), key)) {
+    for (const said of await printed(await samples(page), key, info.outputPath())) {
       expect(said).toContain('> Is the harbour open?')
     }
     await page.getByText('Settings').click()
@@ -92,7 +58,7 @@ for (const [customer, tools] of Object.entries(TOOLS)) {
   test(`a customer tries ${names}, and each gives code that works`, async ({
     page,
     browserName,
-  }) => {
+  }, info) => {
     test.slow()
     await signIn(page, CUSTOMER, `${customer}-${browserName}@example.com`)
     const key = await newKey(page)
@@ -101,10 +67,97 @@ for (const [customer, tools] of Object.entries(TOOLS)) {
       await page.getByRole('button', { name: button, exact: true }).click()
       await expect(page.getByRole('region', { name: /^Answers?$/ })).toContainText(answer)
       await expect(page.locator('.receipt')).toContainText(/\$0\.0|Free/)
-      for (const said of await printed(await samples(page), key)) {
+      for (const said of await printed(await samples(page), key, info.outputPath())) {
         expect(said.trim(), `${place} as code`).toMatch(prints)
       }
       await looksRight(page)
     }
   })
 }
+
+/** Downloads what the page made, under another name than the programs use, and gives its path. */
+async function kept(page: Page, name: string, info: TestInfo): Promise<string> {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: `Download ${name}` }).click(),
+  ])
+  const path = info.outputPath(`kept-${name}`)
+  await download.saveAs(path)
+  return path
+}
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47])
+
+test('a customer makes a picture and changes it, and each gives code that works', async ({
+  page,
+  browserName,
+}, info) => {
+  test.slow()
+  await signIn(page, CUSTOMER, `m-${browserName}@example.com`)
+  const key = await newKey(page)
+  await page.goto(`${CUSTOMER}/playground/image-generation?model=mock-image`)
+  await page.getByLabel('How many').fill('2')
+  await page.getByRole('button', { name: 'Make it' }).click()
+  await expect(page.locator('.receipt')).toContainText('$0.06')
+  await expect(page.getByRole('img', { name: /^Picture \d of 2, made from: A light/ })).toHaveCount(
+    2,
+  )
+  await looksRight(page)
+  const first = await kept(page, 'picture-1.png', info)
+  const second = await kept(page, 'picture-2.png', info)
+  const all = [await readFile(first), await readFile(second)]
+  expect(all[0]?.subarray(0, 4)).toEqual(PNG)
+  expect(all[0]).not.toEqual(all[1])
+  // The mock makes the same picture from the same words.
+  const again = await made(await samples(page), key, info.outputPath(), 'picture-2.png')
+  expect(again).toEqual([all[1], all[1]])
+
+  for (const [place, label, button] of [
+    ['image-edits', 'Your picture, or several', 'Change it'],
+    ['image-variations', 'Your picture', 'Make others like it'],
+  ] as const) {
+    await page.goto(`${CUSTOMER}/playground/${place}`)
+    await page.getByLabel(label).setInputFiles(place === 'image-edits' ? [first, second] : first)
+    await page.getByRole('button', { name: button }).click()
+    await expect(page.getByRole('img', { name: /^The picture/ })).toBeVisible()
+    await expect(page.locator('.receipt')).toContainText('$0.03')
+    await looksRight(page)
+    const shown = await readFile(await kept(page, 'picture-1.png', info))
+    const same = await made(await samples(page), key, info.outputPath(), 'picture-1.png')
+    expect(same).toEqual([shown, shown])
+  }
+})
+
+test('a customer hears a text and writes it down again, and each gives code that works', async ({
+  page,
+  browserName,
+}, info) => {
+  test.slow()
+  await signIn(page, CUSTOMER, `n-${browserName}@example.com`)
+  const key = await newKey(page)
+  await page.goto(`${CUSTOMER}/playground/speech`)
+  await page.getByRole('button', { name: 'Read it aloud' }).click()
+  const player = page.getByLabel('The text, read aloud')
+  await expect.poll(() => player.evaluate((one: HTMLAudioElement) => one.duration)).toBeCloseTo(2)
+  await expect(page.locator('.receipt')).toContainText('46 characters')
+  await looksRight(page)
+  const sound = await kept(page, 'speech.wav', info)
+  const heard = await readFile(sound)
+  const again = await made(await samples(page), key, info.outputPath(), 'speech.wav')
+  expect(again).toEqual([heard, heard])
+
+  for (const place of ['transcription', 'translation']) {
+    await page.goto(`${CUSTOMER}/playground/${place}`)
+    await page.getByLabel('Recording').setInputFiles(sound)
+    await page.getByRole('button', { name: 'Write it down' }).click()
+    await expect(page.getByText('The recording is 2.0 seconds long.')).toBeVisible()
+    await expect(page.locator('.receipt')).toContainText('$0.02')
+    for (const said of await printed(await samples(page), key, info.outputPath())) {
+      expect(said).toContain('The recording is 2.0 seconds long.')
+    }
+    await page.getByLabel('Write it as').selectOption('Text with times')
+    await page.getByRole('button', { name: 'Write it down' }).click()
+    await expect(page.getByRole('row', { name: /^0:01\.0 0:02\.0/ })).toBeVisible()
+    await looksRight(page)
+  }
+})

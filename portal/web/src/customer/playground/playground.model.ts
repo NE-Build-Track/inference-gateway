@@ -17,7 +17,7 @@ const tool = (
   about: string,
 ): Tool => ({ sdk, slug, name, call, endpoint, about })
 
-export const TOOLS: readonly Tool[] = [
+const TEXT = [
   tool(
     'openai',
     'chat',
@@ -90,6 +90,63 @@ export const TOOLS: readonly Tool[] = [
     null,
     'The models that a program with the OpenAI SDK can use now.',
   ),
+]
+
+const IMAGES = [
+  tool(
+    'openai',
+    'image-generation',
+    'Image generation',
+    'images.generate',
+    'image_generations',
+    'Describe a picture, and the model makes it.',
+  ),
+  tool(
+    'openai',
+    'image-edits',
+    'Image edits',
+    'images.edit',
+    'image_edits',
+    'Say what should change in a picture of yours, or give several to put together.',
+  ),
+  tool(
+    'openai',
+    'image-variations',
+    'Image variations',
+    'images.createVariation',
+    'image_variations',
+    'Get other pictures that look like one of yours.',
+  ),
+]
+
+const AUDIO = [
+  tool(
+    'openai',
+    'speech',
+    'Speech',
+    'audio.speech.create',
+    'speech',
+    'Hear a text read aloud, in the voice that you choose.',
+  ),
+  tool(
+    'openai',
+    'transcription',
+    'Transcription',
+    'audio.transcriptions.create',
+    'transcriptions',
+    'Get what a recording says as text, or as subtitles.',
+  ),
+  tool(
+    'openai',
+    'translation',
+    'Translation',
+    'audio.translations.create',
+    'translations',
+    'Get what a recording says in English, whatever language it is in.',
+  ),
+]
+
+const ANTHROPIC = [
   tool(
     'anthropic',
     'messages',
@@ -114,6 +171,9 @@ export const TOOLS: readonly Tool[] = [
     null,
     'The models that a program with the Anthropic SDK can use now.',
   ),
+]
+
+const TYPESAFE = [
   tool(
     'typesafe',
     'system-one',
@@ -131,6 +191,16 @@ export const TOOLS: readonly Tool[] = [
     'The models that a program with the TypeSafe SDK can use now.',
   ),
 ]
+
+const GROUPS: Record<string, readonly Tool[]> = {
+  [SDKS.openai]: TEXT,
+  [`${SDKS.openai} images`]: IMAGES,
+  [`${SDKS.openai} audio`]: AUDIO,
+  [SDKS.anthropic]: ANTHROPIC,
+  [SDKS.typesafe]: TYPESAFE,
+}
+
+export const TOOLS = Object.values(GROUPS).flat()
 
 export function toolAt(slug: string | undefined): Tool | undefined {
   return TOOLS.find((one) => one.slug === slug)
@@ -164,9 +234,9 @@ export function offersFor(offers: readonly Offer[], { endpoint }: Tool): Offer[]
 
 /** Every endpoint, by SDK. One that no model serves now is listed too, and says so. */
 export function groupsOf(offers: readonly Offer[], current: Tool): ToolGroup[] {
-  return Object.entries(SDKS).map(([sdk, name]) => ({
-    sdk: name,
-    tools: TOOLS.filter((one) => one.sdk === sdk).map((one) => ({
+  return Object.entries(GROUPS).map(([name, tools]) => ({
+    name,
+    tools: tools.map((one) => ({
       to: `/playground/${one.slug}`,
       name: one.name,
       current: one === current,

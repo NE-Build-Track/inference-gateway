@@ -69,6 +69,40 @@ test('models are listed, or one is looked up', () => {
   })
 })
 
+test('files are read from the computer, and what is made is kept there', () => {
+  const [quay, ship] = [new File([], 'quay.png'), new File([], 'my "ship".png')]
+  const one = code('image-variations', { model: 'painter', image: quay })
+  expect(one.python).toMatch(/^import base64\n\nfrom openai import OpenAI\n/)
+  expect(one.python).toContain(
+    'create_variation(\n    model="painter",\n    image=open("quay.png", "rb"),\n)',
+  )
+  expect(one.python).toContain('file.write(base64.b64decode(picture.b64_json))')
+  expect(one.javascript).toMatch(
+    /^import { createReadStream, writeFileSync } from 'node:fs'\nimport OpenAI from 'openai'\n/,
+  )
+  const several = code('image-edits', { model: 'painter', image: [quay, ship] })
+  expect(several.javascript).toContain(
+    'image: [createReadStream("quay.png"), createReadStream("my \\"ship\\".png")]',
+  )
+  const { python, javascript } = code('speech', { input: 'Hello', response_format: 'mp3' })
+  expect(python).toMatch(/^from openai .*\nanswer\.write_to_file\("speech\.mp3"\)$/s)
+  expect(javascript).toMatch(/^import { writeFileSync } from 'node:fs'\n/)
+  expect(javascript).toContain("writeFileSync('speech.mp3', ")
+})
+
+test.each([
+  ['json', 'answer.text'],
+  ['verbose_json', 'answer.text'],
+  ['srt', 'answer'],
+  ['vtt', 'answer'],
+])('a transcript as %s is printed from %s', (response_format, printed) => {
+  for (const slug of ['transcription', 'translation']) {
+    const { python, javascript } = code(slug, { response_format })
+    expect(python?.split('\n').at(-1)).toBe(`print(${printed})`)
+    expect(javascript?.split('\n').at(-1)).toBe(`console.log(${printed})`)
+  }
+})
+
 test.each(TOOLS.filter((tool) => tool.endpoint !== null))('$slug reads its own answer', (tool) => {
   for (const sample of samplesOf(tool, { model: 'a' }, URL)) {
     expect(sample.code).not.toMatch(/(print|console\.log)\(answer\)/)

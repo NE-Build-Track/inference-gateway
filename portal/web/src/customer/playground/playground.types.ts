@@ -24,7 +24,7 @@ export type Offer = {
 }
 
 export type ToolGroup = {
-  sdk: string
+  name: string
   tools: readonly { to: string; name: string; current: boolean; ready: boolean }[]
 }
 

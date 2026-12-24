@@ -76,11 +76,13 @@ customer seems to come from your proxy, and together they use up that limit. Com
 
 ### The playground
 
-A customer picks an endpoint and a model, fills in a form, and reads the answer as text or a table. No page shows JSON.
+A customer picks an endpoint and a model, fills in a form, and reads the answer as text or a table, looks at pictures, or plays the sound. No page shows JSON.
 
 | SDK | Endpoints |
 | --- | --- |
 | OpenAI | Chat, Responses, Completions, Embeddings, Moderation, Decisions, Compaction, Token count, Models |
+| OpenAI images | Image generation, Image edits, Image variations |
+| OpenAI audio | Speech, Transcription, Translation |
 | Anthropic | Messages, Token count, Models |
 | TypeSafe | System One, Models |
 
@@ -90,9 +92,11 @@ A customer picks an endpoint and a model, fills in a form, and reads the answer 
 - **Stop ends an answer**, and so does leaving the page. What was made until then is charged.
 - **An answer can't load anything.** Markdown is shown, but not its pictures or HTML, because a picture's address could send the conversation to somebody else.
 - **Nothing is kept.** A conversation is gone when the page is left.
+- **Files go straight to the model.** They may be 8 MB together, which is the gateway's own limit. The page checks that before it sends them. What a model makes can be downloaded.
+- **A sound is played once all of it has arrived.** A program can play it sooner. Raw samples, `pcm`, aren't offered, because browsers can't play them.
 - **The forms have the common settings.** Tools, structured answers and pictures in a message still need a program.
 
-Images, speech and live voice [come next](../docs/exec-plans/active/playground.md#steps).
+Live voice [comes next](../docs/exec-plans/active/playground.md#steps).
 
 **Search engines may index one page, `/models`.** The server writes today's prices into it, so it needs no script. Every other page, and the whole
 staff portal, says `noindex`. To keep `/models` out as well, have your proxy add the header `X-Robots-Tag: noindex`.

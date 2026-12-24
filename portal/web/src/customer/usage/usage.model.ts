@@ -47,7 +47,7 @@ export function usedText(request: CustomerRequest): string {
   const counts: [number | null, string, string][] = [
     [request.input_tokens, 'token in', 'tokens in'],
     [request.output_tokens, 'token out', 'tokens out'],
-    [request.seconds, 'second', 'seconds'],
+    [request.seconds, 'second of audio', 'seconds of audio'],
     [request.characters, 'character', 'characters'],
     [request.images, 'image', 'images'],
   ]

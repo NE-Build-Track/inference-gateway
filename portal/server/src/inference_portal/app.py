@@ -41,8 +41,8 @@ SHARED = {"Cache-Control": f"public, max-age={PRICES_SECONDS}"}
 INDEXED = frozenset({"/models", "/icon.png"})
 POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
-    "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; form-action 'self'; "
-    "base-uri 'none'; frame-ancestors 'none'"
+    "img-src 'self' data:; media-src blob:; connect-src 'self'; manifest-src 'self'; "
+    "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 WRONG_CODE = "That code is wrong or has ended. Check it, or ask for a new one"
 logger = logging.getLogger("inference_portal")

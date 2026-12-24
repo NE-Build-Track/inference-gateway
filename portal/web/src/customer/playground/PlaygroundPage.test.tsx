@@ -1,9 +1,14 @@
-import { afterEach, expect, test } from 'vitest'
-import { page as screen } from 'vitest/browser'
+import '../../shared/styles/all.ts'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { page as screen, userEvent } from 'vitest/browser'
 import { refusal } from '../../test/answers.ts'
 import { open } from '../../test/playground.tsx'
 
-afterEach(() => history.replaceState(null, '', '/'))
+beforeEach(() => screen.viewport(1200, 800))
+afterEach(async () => {
+  history.replaceState(null, '', '/')
+  await screen.viewport(414, 896)
+})
 
 const endpoints = () => screen.getByRole('navigation', { name: 'Endpoints' })
 
@@ -20,6 +25,8 @@ test('lists every endpoint by SDK, and says which has no model', async () => {
       'Token count',
       'Models',
     ]),
+    ['OpenAI images', 'Image generation', 'Image edits', 'Image variations'],
+    ['OpenAI audio', 'Speech', 'Transcription', 'Translation'],
     ['Anthropic', 'Messages', 'Token count', 'Models'],
     ['TypeSafe', 'System One', 'Models'],
   ])
@@ -28,6 +35,32 @@ test('lists every endpoint by SDK, and says which has no model', async () => {
     .toHaveAttribute('aria-current', 'page')
   await endpoints().getByRole('link', { name: 'System One' }).click()
   await expect.element(page.getByRole('heading', { name: 'TypeSafe: System One' })).toBeVisible()
+})
+
+test('on a phone the list is folded, until it is opened to pick one', async () => {
+  await screen.viewport(380, 800)
+  const { page } = await open('chat')
+  const link = page.getByRole('link', { name: 'Moderation' })
+  const all = page.getByText('All endpoints')
+  await expect.element(all).toBeVisible()
+  await expect.element(link).not.toBeInTheDocument()
+  await all.click()
+  await link.click()
+  await expect.element(page.getByRole('heading', { name: 'OpenAI: Moderation' })).toBeVisible()
+  await expect.element(link).not.toBeInTheDocument()
+  // The keyboard goes on from where the list is, and not from the top of the page.
+  await expect.element(all).toHaveFocus()
+  await userEvent.keyboard('{Enter}')
+  await expect.element(link).toBeVisible()
+})
+
+test('beside the page the list stays, and so does the place of the keyboard', async () => {
+  const { page } = await open('chat')
+  await expect.element(page.getByText('All endpoints')).not.toBeVisible()
+  const link = page.getByRole('link', { name: 'Moderation' })
+  await link.click()
+  await expect.element(page.getByRole('heading', { name: 'OpenAI: Moderation' })).toBeVisible()
+  await expect.element(link).toHaveFocus()
 })
 
 test('offers only models that serve the endpoint and have a price', async () => {

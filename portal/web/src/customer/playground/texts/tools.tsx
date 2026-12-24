@@ -6,10 +6,12 @@ import { checkedOf, compactedOf, countOf, likenessOf, linesOf, turnsOf } from '.
 import type { TextTool } from './texts.types.ts'
 
 export const COMPLETIONS: TextTool<OpenAI.CompletionCreateParamsStreaming, string> = {
-  label: 'Start of the text',
-  example: 'Once upon a time, in a harbour town,',
-  limited: true,
-  submit: 'Go on with it',
+  form: {
+    label: 'Start of the text',
+    example: 'Once upon a time, in a harbour town,',
+    limited: true,
+    submit: 'Go on with it',
+  },
   requestOf: ({ text, most }, model) => ({
     model,
     prompt: text,
@@ -33,9 +35,11 @@ export const EMBEDDINGS: TextTool<
   OpenAI.EmbeddingCreateParams & { input: string[] },
   OpenAI.CreateEmbeddingResponse
 > = {
-  label: 'Texts, one on each line',
-  example: 'The ship left the harbour\nA boat sailed out to sea\nI had toast for breakfast',
-  submit: 'Compare them',
+  form: {
+    label: 'Texts, one on each line',
+    example: 'The ship left the harbour\nA boat sailed out to sea\nI had toast for breakfast',
+    submit: 'Compare them',
+  },
   requestOf: ({ text }, model) => ({ model, input: linesOf(text) }),
   ask: async (request, { signal, began }) =>
     answerTo((await openai()).embeddings.create(request, { signal }), began),
@@ -44,9 +48,11 @@ export const EMBEDDINGS: TextTool<
 
 export const MODERATION: TextTool<OpenAI.ModerationCreateParams, OpenAI.ModerationCreateResponse> =
   {
-    label: 'Text to check',
-    example: 'The parcel arrived damaged, and I am not happy about it.',
-    submit: 'Check it',
+    form: {
+      label: 'Text to check',
+      example: 'The parcel arrived damaged, and I am not happy about it.',
+      submit: 'Check it',
+    },
     requestOf: ({ text }, model) => ({ model, input: text }),
     ask: async (request, { signal, began }) =>
       answerTo((await openai()).moderations.create(request, { signal }), began),
@@ -57,11 +63,13 @@ export const COMPACTION: TextTool<
   OpenAI.Responses.ResponseCompactParams,
   OpenAI.Responses.CompactedResponse
 > = {
-  label: 'Conversation, with a message on each line',
-  hint: "The first is yours, the second is the model's, and so on.",
-  example:
-    'When does the ferry leave?\nAt nine, noon and four.\nAnd on Sundays?\nOnly at noon on Sundays.',
-  submit: 'Make it shorter',
+  form: {
+    label: 'Conversation, with a message on each line',
+    hint: "The first is yours, the second is the model's, and so on.",
+    example:
+      'When does the ferry leave?\nAt nine, noon and four.\nAnd on Sundays?\nOnly at noon on Sundays.',
+    submit: 'Make it shorter',
+  },
   requestOf: ({ text }, model) => ({ model, input: turnsOf(text) }),
   ask: async (request, { signal, began }) =>
     answerTo((await openai()).responses.compact(request, { signal }), began),
@@ -75,7 +83,7 @@ const COUNTED = {
 }
 
 export const RESPONSES_COUNT: TextTool<OpenAI.Responses.InputTokenCountParams, number> = {
-  ...COUNTED,
+  form: COUNTED,
   requestOf: ({ text }, model) => ({ model, input: text }),
   ask: async (request, { signal, began }) => {
     const { responses } = await openai()
@@ -86,7 +94,7 @@ export const RESPONSES_COUNT: TextTool<OpenAI.Responses.InputTokenCountParams, n
 }
 
 export const MESSAGES_COUNT: TextTool<Anthropic.MessageCountTokensParams, number> = {
-  ...COUNTED,
+  form: COUNTED,
   requestOf: ({ text }, model) => ({ model, messages: [{ role: 'user', content: text }] }),
   ask: async (request, { signal, began }) => {
     const { messages } = await anthropic()

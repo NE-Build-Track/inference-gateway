@@ -86,7 +86,7 @@ test('shows a week of figures, their parts, and each request', async () => {
     ['chat', '1,200', '3', '45,000', '6,789', '$1.24'],
     ['When', 'Model', 'Outcome', 'Used', 'Charge'],
     [at, 'chat', 'Succeeded', '1,200 tokens in, 1 token out', '$0.0012'],
-    [at, 'chat', 'You disconnected', '1 second', '$0.0012'],
+    [at, 'chat', 'You disconnected', '1 second of audio', '$0.0012'],
     [at, 'chat', 'Running', '2 images', 'Not known yet'],
     [at, 'chat', 'Failed', 'Not measured', '$0.0012'],
   ])

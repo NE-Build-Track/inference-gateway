@@ -27,6 +27,7 @@ The page, with the real JavaScript SDK ──> portal-customer ──> gateway :
 | Only the `portal` permission may name a customer. An `admin` key can't | Each permission does one job. The portal's key could already make itself a key of the customer's |
 | Answers are shown with `react-markdown`, without HTML or pictures | A model's words must not run a script, or load an address that holds the conversation |
 | An SDK is loaded when it is first used | They are large, and most pages need none |
+| Pictures are asked for as data, and never as links | A link would lead away from the portal, and the page's policy blocks pictures from elsewhere |
 | The page asks the gateway what each model serves | It offers only what can work now, and says which endpoints have no model |
 
 ## Acceptance
@@ -44,5 +45,5 @@ The page, with the real JavaScript SDK ──> portal-customer ──> gateway :
 
 1. **Done.** The gateway takes the portal's key for a named customer, and lists what each model serves. The portal passes the calls on.
 2. **Done.** Mock models for the text endpoints and System One in `make run-portal`, and the page with them.
-3. Images, speech and transcription, with their mock models.
+3. **Done.** Images, speech, transcription and translation, with their mock models.
 4. Live voice.
