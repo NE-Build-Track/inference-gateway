@@ -92,6 +92,7 @@ With billing on, the gateway asks for running totals (`continuous_usage_stats`, 
 streamed chat and hides them. A client that asked for usage still gets the total at the end, and one that asks for
 running totals itself gets them all.
 
+- A client that hangs up after the answer's end marker, `[DONE]` for a chat, hasn't left early. The request is `succeeded`.
 - A runner that ignores the field reports usage at the end, and an early disconnect there costs nothing.
 - A runner that **refuses** it fails every streamed chat. Set `GATEWAY_ADD_RUNNING_USAGE=false`.
 - The gateway can read a little ahead of the client, and charges for what it read:

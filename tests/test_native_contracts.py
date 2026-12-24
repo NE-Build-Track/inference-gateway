@@ -720,6 +720,55 @@ async def test_a_disconnect_records_the_last_chat_usage():
     assert measured == [40] and outcomes == ["disconnected"]
 
 
+@pytest.mark.parametrize(
+    "path, answer, outcome, charged",
+    [
+        ("chat/completions", [CHAT], "succeeded", 1),
+        ("chat/completions", [CHAT, b": still here\n\n"], "succeeded", 1),
+        ("responses", [RESPONSES], "succeeded", 1),
+        ("messages", [MESSAGES], "succeeded", 1),
+        ("chat/completions", [sse({"error": {"message": "x"}}), CHAT], "failed", 1),
+        ("chat/completions", [b"data: [DONE]\n\n"], "failed", 0),  # What it used is missing.
+        ("chat/completions", [CHAT.removesuffix(b"data: [DONE]\n\n")], "disconnected", 1),
+    ],
+)
+async def test_a_client_that_hangs_up_at_the_end_marker_has_not_left_early(
+    path, answer, outcome, charged
+):
+    """OpenAI's SDK for JavaScript does that. A runner may close its stream a little later."""
+    waiting = asyncio.Event()
+
+    class Open(Stream):
+        async def __aiter__(self):
+            for chunk in self.chunks:
+                yield chunk
+            waiting.set()
+            await asyncio.Future()
+
+    stream, measured, outcomes = Open(answer), [], []
+    asked = json.dumps({"model": "m", "stream": True, "max_tokens": 9}).encode()
+
+    async def serve():
+        async with forward(
+            Backend(stream),
+            envelope(asked, path=f"/v1/{path}", request_id="r"),
+            bind_job=lambda *v: None,
+            record_usage=lambda _, usage: measured.append(usage),
+            record_outcome=lambda _, how: outcomes.append(how),
+        ) as delivery:
+            async for _ in delivery.body:
+                pass
+
+    task = asyncio.create_task(serve())
+    await asyncio.wait_for(waiting.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    done = outcome == "succeeded"
+    assert outcomes == [outcome] and len(measured) == charged
+    assert (stream.completed, stream.disconnected_count, stream.closed) == (done, not done, 1)
+
+
 def test_only_beta_true_on_messages_is_an_admitted_query():
     body = b'{"model":"m","max_tokens":1}'
 

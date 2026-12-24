@@ -74,6 +74,9 @@ from typesafe_sdk import Answer, QuestionModel
 
 from inference_gateway.adapters.runner_metadata import PROFILES
 
+# A chat's connection stays open this many seconds after its end marker. OpenAI's SDKs don't wait.
+CLOSING = 0.3
+
 # Each mock model's app, and the endpoints its runner declares.
 MODELS: dict[str, tuple[str, tuple[str, ...]]] = {
     "mock-chat": ("mock/chat", ("chat_completions", "responses", "messages")),
@@ -537,6 +540,7 @@ def event_stream(events: Iterable[dict[str, Any]], shape: Any, pace: float, name
             await asyncio.sleep(pace)
         if not named:
             yield "data: [DONE]\n\n"
+            await asyncio.sleep(CLOSING)
 
     return StreamingResponse(frames(), media_type="text/event-stream")
 
@@ -812,6 +816,7 @@ async def completions(request: Request) -> Response:
         if options.get("include_usage"):
             yield f"data: {json.dumps(event(None, 3, True, True))}\n\n"
         yield "data: [DONE]\n\n"
+        await asyncio.sleep(CLOSING)
 
     return StreamingResponse(events(), media_type="text/event-stream")
 

@@ -1,4 +1,5 @@
 import type {
+  RealtimeErrorEvent,
   RealtimeServerEvent,
   RealtimeSessionCreateRequest,
 } from 'openai/resources/realtime/realtime'
@@ -75,6 +76,16 @@ function written(lines: readonly Line[], line: Line): readonly Line[] {
   return known ? lines.map((one) => (one.id === line.id ? line : one)) : [...lines, line]
 }
 
+const FAILED = "The model had a problem and couldn't answer. Try again, or hang up and call later."
+
+/**
+ * What went wrong, for the person in the call. A message about a request says what to change. Any other
+ * is the model's own trouble, in words for whoever runs it.
+ */
+function trouble({ type, message }: RealtimeErrorEvent['error']): string {
+  return type === 'invalid_request_error' || type === 'insufficient_quota' ? message : FAILED
+}
+
 /** The conversation after an event. What a person said gets its place before its words are known. */
 export function after(so: Conversation, event: RealtimeServerEvent): Conversation {
   switch (event.type) {
@@ -100,7 +111,7 @@ export function after(so: Conversation, event: RealtimeServerEvent): Conversatio
       return { ...so, lines: written(so.lines, line) }
     }
     case 'error':
-      return event.error.event_id === ASIDE.event_id ? so : { ...so, note: event.error.message }
+      return event.error.event_id === ASIDE.event_id ? so : { ...so, note: trouble(event.error) }
     default:
       return so
   }
