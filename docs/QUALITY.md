@@ -209,6 +209,9 @@ empty. `make check` passes, and [every paid suite](../live-runner/tests/one-sche
 20 December. The same day the pin moved from that commit to the release, `livepeer-builder==0.4.3` (`357f8fe`), whose
 code is the same. `make check` passes on it.
 
+On 24 December the pin moved to the release `v0.5.0` (`4b1737f`). The database is the same, and no gateway code changed.
+`make check` passes. No paid suite was run on it.
+
 On 22 and 23 December release A was run live: prepaid balances, prices in the database, the admin API and Builder Core's API on
 a private port. Every paid suite passed on [the merged code](../live-runner/tests/release-a-main-2026-12-23.md), except for the
 tool-call cases that native vLLM is known not to meet. The run also met a dropped runner connection and a signer that
