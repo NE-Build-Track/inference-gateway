@@ -108,7 +108,8 @@ def site(tmp_path):
     (root / "assets").mkdir(parents=True)
     (root / "models").mkdir()
     (root / "index.html").write_text("the app")
-    (root / "models" / "index.html").write_text("the models")
+    (root / "models" / "index.html").write_text("<!--address-->|<!--models-->|the models")
+    (root / "icon.png").write_bytes(b"icon")
     (root / "assets" / "app-1a2b.js").write_text("1")
     (tmp_path / "secret.txt").write_text("outside")
     return root

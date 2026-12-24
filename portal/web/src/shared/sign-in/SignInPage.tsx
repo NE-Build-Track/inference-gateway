@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useAskForCode, useSignIn } from '../session/session.queries.ts'
 import { AskForCode } from './AskForCode.view.tsx'
 import { EnterCode } from './EnterCode.view.tsx'
 import { SignInFrame } from './SignInFrame.view.tsx'
 import { tidyCode } from './sign-in.model.ts'
 
-export function SignInPage() {
+export function SignInPage({ aside }: { aside?: ReactNode }) {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const asking = useAskForCode()
   const signingIn = useSignIn()
@@ -30,6 +30,7 @@ export function SignInPage() {
           onRestart={restart}
         />
       )}
+      {aside}
     </SignInFrame>
   )
 }

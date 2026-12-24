@@ -451,6 +451,11 @@
     white-space: nowrap;
   }
 
+  /* A number that is cut off could be read as another, so its heading makes room. */
+  thead .number {
+    white-space: normal;
+  }
+
   .row-actions {
     display: flex;
     gap: var(--space);
