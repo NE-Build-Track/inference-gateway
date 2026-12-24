@@ -2,10 +2,12 @@ import { AxeBuilder } from '@axe-core/playwright'
 import { test as base, expect, type Page } from '@playwright/test'
 
 export { expect }
-export const STAFF = 'http://localhost:18102'
-export const CUSTOMER = 'http://localhost:18103'
-const MAIL = 'http://localhost:18104'
-const GATEWAY = 'http://127.0.0.1:18105'
+
+const PORT = Number(process.env.LOCAL_PORT ?? 18102)
+export const STAFF = `http://localhost:${PORT}`
+export const CUSTOMER = `http://localhost:${PORT + 1}`
+const MAIL = `http://localhost:${PORT + 2}`
+const GATEWAY = `http://127.0.0.1:${PORT + 3}`
 
 type Sent = { to: string[]; text: string }
 
@@ -91,7 +93,7 @@ export async function callModel(key: string): Promise<number> {
   const answer = await fetch(`${GATEWAY}/v1/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'fake-model', messages: [{ role: 'user', content: 'Hi' }] }),
+    body: JSON.stringify({ model: 'mock-chat', messages: [{ role: 'user', content: 'Hi' }] }),
   })
   return answer.status
 }

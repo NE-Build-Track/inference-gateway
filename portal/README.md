@@ -22,7 +22,7 @@ Compose has its own names for a few of these, because one `.env` serves both por
 | `PORTAL_PUBLIC_URL` | The address people type, such as `https://portal.example.com`. Only this computer may use `http://` |
 | `PORTAL_GATEWAY_URL` | The gateway's [private port](../docs/product-specs/admin-api.md), such as `http://gateway:8001` |
 | `PORTAL_GATEWAY_KEY` | A gateway key: with the `admin` permission for staff, and `portal` for customers. Never the other way round |
-| `PORTAL_GATEWAY_API_URL` | Customers only: the gateway's public port as the portal reaches it, such as `http://gateway:8000`. [The playground](../docs/exec-plans/active/playground.md) sends requests there |
+| `PORTAL_GATEWAY_API_URL` | Customers only: the gateway's public port as the portal reaches it, such as `http://gateway:8000`. [The playground](#the-playground) sends requests there |
 | `PORTAL_API_URL` | Customers only: where their programs reach the gateway, such as `https://api.example.com`. The home page shows it in ready-made code |
 | `PORTAL_STAFF_EMAILS` | Staff only: who may sign in, with commas between the addresses |
 | `PORTAL_CUSTOMER_URL` | Staff only: the address of the customer portal, for the link in invitations. Without it, none can be sent |
@@ -67,11 +67,32 @@ customer seems to come from your proxy, and together they use up that limit. Com
 | Page | What it does |
 | --- | --- |
 | Home | Shows the balance, what running requests hold, and the credits. Gives code to copy for each SDK, with the right address and a model for sale |
+| Playground | Tries each endpoint with its own SDK, and shows the answer and what it cost |
 | Keys | Creates, replaces and revokes the customer's own keys |
 | Usage | Shows requests, charges and tokens for today, 7 days or 31 days, by model or day, and lists each request |
 | Models | Lists what is for sale, and its price. Anyone can read it without signing in |
 
 **Customers never see** network costs, margins, other customers, or the reasons that staff gave for a credit or a correction.
+
+### The playground
+
+A customer picks an endpoint and a model, fills in a form, and reads the answer as text or a table. No page shows JSON.
+
+| SDK | Endpoints |
+| --- | --- |
+| OpenAI | Chat, Responses, Completions, Embeddings, Moderation, Decisions, Compaction, Token count, Models |
+| Anthropic | Messages, Token count, Models |
+| TypeSafe | System One, Models |
+
+- **Each try is a real request**, paid from the customer's balance. Below the answer the page says how long it took, what it used and what it cost.
+- **It runs the real JavaScript SDKs**, so what works here works in a program. The same request is there to copy in Python and JavaScript.
+- **It offers only models that serve the endpoint now** and have a price. An endpoint without one says "no model yet".
+- **Stop ends an answer**, and so does leaving the page. What was made until then is charged.
+- **An answer can't load anything.** Markdown is shown, but not its pictures or HTML, because a picture's address could send the conversation to somebody else.
+- **Nothing is kept.** A conversation is gone when the page is left.
+- **The forms have the common settings.** Tools, structured answers and pictures in a message still need a program.
+
+Images, speech and live voice [come next](../docs/exec-plans/active/playground.md#steps).
 
 **Search engines may index one page, `/models`.** The server writes today's prices into it, so it needs no script. Every other page, and the whole
 staff portal, says `noindex`. To keep `/models` out as well, have your proxy add the header `X-Robots-Tag: noindex`.
@@ -98,10 +119,12 @@ You need Python 3.12 with uv, Node 26 and pnpm 12. You don't need a Resend accou
 
 | Command | What it does |
 | --- | --- |
-| `make run-portal` | Runs a gateway and both portals on your computer. Each email's code is printed instead of being sent |
+| `make run-portal` | Runs a gateway with [mock models](../live-runner/mock/README.md) and both portals on your computer, for free. Each email's code is printed instead of being sent |
 | `make check-portal` | Lint, types and tests of the server and the pages. Both fail below 95% coverage |
 | `docker build --tag inference-portal:local portal` | Builds the image. `python3 scripts/smoke-portal-image.py` then starts it as each portal |
 | `make check-portal-journeys` | Walks through the pages in Chrome, Firefox and Safari's engine, in both themes, with accessibility checks |
+
+Both use ports 18102 to 18105. To run a second copy, set `LOCAL_PORT` to another first port.
 
 The browsers come from `pnpm exec playwright install --with-deps` in `web/`. If your computer can't run Safari's engine, add
 `--project=chromium --project=firefox` to `pnpm journeys`; CI runs all three.
@@ -115,6 +138,7 @@ The browsers come from `pnpm exec playwright install --with-deps` in `web/`. If 
 | `*.queries.ts` | What to load or change, and what to refresh afterwards |
 | `*.model.ts` | Plain functions that change data into what a view shows |
 | `src/api/request.ts` | The only call to the network |
+| `src/api/sdks.ts` | The three SDKs, which the playground loads when they are first used |
 
 The client in `src/api/generated` is made by `pnpm generate` from the files in `web/api`. After changing the gateway's private API or
 [`calls.py`](server/src/inference_portal/calls.py), run `uv run python scripts/describe.py` in `server/`. CI fails if you forget.

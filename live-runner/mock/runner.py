@@ -19,7 +19,13 @@ from email import message_from_bytes
 from functools import cache
 from typing import Any, get_type_hints
 
-from anthropic.types import MessageTokensCount, message_count_tokens_params
+from anthropic.types import (
+    Message,
+    MessageTokensCount,
+    RawMessageStreamEvent,
+    message_count_tokens_params,
+    message_create_params,
+)
 from openai.types import (
     Completion,
     CreateEmbeddingResponse,
@@ -34,24 +40,32 @@ from openai.types import (
     image_generate_params,
     moderation_create_params,
 )
+from openai.types.chat import ChatCompletion, ChatCompletionChunk
+from openai.types.chat import completion_create_params as chat
 from openai.types.moderation import Categories
 from openai.types.responses import (
     CompactedResponse,
     InputTokenCountResponse,
+    ResponseStreamEvent,
     input_token_count_params,
     response_compact_params,
+    response_create_params,
 )
+from openai.types.responses import Response as WholeResponse
 from pydantic import TypeAdapter, ValidationError
 from pydantic_core import SchemaValidator
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route
+from typesafe_sdk import Answer, QuestionModel
 
 from inference_gateway.adapters.runner_metadata import PROFILES
 
 # Each mock model's app, and the endpoints its runner declares.
 MODELS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "mock-chat": ("mock/chat", ("chat_completions", "responses", "messages")),
+    "mock-systemone": ("mock/systemone", ("systemone",)),
     "mock-image": ("mock/image", ("image_generations", "image_edits", "image_variations")),
     "mock-text": (
         "mock/text",
@@ -264,6 +278,14 @@ def responses_usage(into: int, out: int) -> dict[str, Any]:
     }
 
 
+def meaning(text: str | list[int], size: int) -> list[float]:
+    """Numbers for a text. Two texts are as alike as the words that they share."""
+    vector = [0.02] * size
+    for word in text if isinstance(text, list) else re.findall(r"\w+", text.lower()):
+        vector[zlib.crc32(str(word).encode()) % size] += 1
+    return vector
+
+
 async def embeddings(request: Request) -> Response:
     data = await body_of(request, embedding_create_params.EmbeddingCreateParams)
     asked = await behaves(data["input"])
@@ -271,19 +293,25 @@ async def embeddings(request: Request) -> Response:
     if texts and isinstance(texts[0], int):
         texts = [texts]
     size = data.get("dimensions", 1024)
-    vector: Any = [0.5] * size
-    if data.get("encoding_format") == "base64":
-        vector = base64.b64encode(struct.pack(f"<{size}f", *vector)).decode()
+    packed = data.get("encoding_format") == "base64"
+    vectors = [meaning(text, size) for text in texts]
     count = sum(len(text) if isinstance(text, list) else words(text) for text in texts)
     answer = {
         "object": "list",
         "model": data["model"],
         "data": [
-            {"object": "embedding", "index": i, "embedding": vector} for i in range(len(texts))
+            {
+                "object": "embedding",
+                "index": i,
+                "embedding": base64.b64encode(struct.pack(f"<{size}f", *vector)).decode()
+                if packed
+                else vector,
+            }
+            for i, vector in enumerate(vectors)
         ],
         "usage": {"prompt_tokens": count, "total_tokens": count},
     }
-    if isinstance(vector, list):
+    if not packed:
         CreateEmbeddingResponse.model_validate(answer, strict=True)
     if "none" in asked:
         del answer["usage"]
@@ -350,6 +378,282 @@ async def moderations(request: Request) -> Response:
     return answered(answer, ModerationCreateResponse, asked, "results")
 
 
+def part_text(content: Any) -> str:
+    """The words in a message's content, which is text or a list of parts."""
+    if isinstance(content, str):
+        return content
+    return " ".join(part["text"] for part in content or () if "text" in part)
+
+
+def reply(messages: list[dict[str, Any]], instructions: str = "") -> list[str]:
+    """What the mock says, a few letters at a time. It repeats the last message, in Markdown."""
+    said = part_text(messages[-1].get("content"))
+    text = "**This is a mock model.** It can only repeat what you send:\n\n> "
+    text += said.replace("\n", "\n> ")
+    if instructions:
+        text += f"\n\nIt was told: *{instructions}*"
+    return re.findall(r"\s*\S+", text)
+
+
+def split(messages: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
+    """The instructions, which OpenAI sends as messages, and the conversation."""
+    told_first = [m for m in messages if m["role"] in ("system", "developer")]
+    said = [m for m in messages if m not in told_first]
+    if not said:
+        raise Refused("Send a message")
+    return " ".join(part_text(m["content"]) for m in told_first), said
+
+
+def spoken(messages: list[dict[str, Any]]) -> int:
+    """The words in the messages alone, and not in their names or roles."""
+    return sum(words(part_text(message.get("content"))) for message in messages)
+
+
+@cache
+def fits(shape: Any) -> TypeAdapter[Any]:
+    return TypeAdapter(shape)
+
+
+def event_stream(events: Iterable[dict[str, Any]], shape: Any, pace: float, named: bool) -> Any:
+    """Server-sent events, each checked against the SDK's type and `pace` seconds after the last."""
+
+    async def frames() -> AsyncIterator[str]:
+        for event in events:
+            text = json.dumps(event)
+            fits(shape).validate_json(text, strict=True)
+            yield (f"event: {event['type']}\n" if named else "") + f"data: {text}\n\n"
+            await asyncio.sleep(pace)
+        if not named:
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(frames(), media_type="text/event-stream")
+
+
+def pace_of(request: Request, asked: dict[str, str]) -> float:
+    return float(asked.get("slow", request.app.state.pace))
+
+
+def shortened(said: list[str], most: int | None) -> tuple[list[str], bool]:
+    """As many of the mock's tokens, which are words, as the request allows."""
+    return (said, False) if most is None or most >= len(said) else (said[:most], True)
+
+
+async def chat_completions(request: Request) -> Response:
+    streamed = (await request.json()).get("stream") is True
+    kind = (
+        chat.CompletionCreateParamsStreaming
+        if streamed
+        else chat.CompletionCreateParamsNonStreaming
+    )
+    data = await body_of(request, kind)
+    instructions, messages = split(data["messages"])
+    asked = told(part_text(messages[-1].get("content")))
+    if "fail" in asked:
+        raise Refused("The model failed", 500)
+    most = data.get("max_completion_tokens") or data.get("max_tokens")
+    said, cut = shortened(reply(messages, instructions), most)
+    into, finish = spoken(data["messages"]), "length" if cut else "stop"
+    base = {"id": "chatcmpl-1", "created": int(time.time()), "model": data["model"]}
+
+    def usage(count: int) -> dict[str, Any]:
+        return {
+            "usage": {
+                "prompt_tokens": into,
+                "completion_tokens": count,
+                "total_tokens": into + count,
+            }
+        }
+
+    if not streamed:
+        message = {"role": "assistant", "content": "".join(said), "refusal": None}
+        choice = {"index": 0, "message": message, "finish_reason": finish, "logprobs": None}
+        whole = {**base, "object": "chat.completion", "choices": [choice], **usage(len(said))}
+        return answered(whole, ChatCompletion, asked, "usage")
+    options = data.get("stream_options") or {}
+
+    def events() -> Iterable[dict[str, Any]]:
+        chunk = {**base, "object": "chat.completion.chunk"}
+
+        def step(delta: dict[str, Any], count: int, end: str | None = None) -> dict[str, Any]:
+            running = usage(count) if options.get("continuous_usage_stats") else {}
+            choice = {"index": 0, "delta": delta, "finish_reason": end}
+            return {**chunk, "choices": [choice], **running}
+
+        yield step({"role": "assistant", "content": ""}, 0)
+        for count, word in enumerate(said, 1):
+            yield step({"content": word}, count)
+        yield step({}, len(said), finish)
+        if options.get("include_usage"):
+            yield {**chunk, "choices": [], **usage(len(said))}
+
+    return event_stream(events(), ChatCompletionChunk, pace_of(request, asked), named=False)
+
+
+async def responses(request: Request) -> Response:
+    streamed = (await request.json()).get("stream") is True
+    kind = (
+        response_create_params.ResponseCreateParamsStreaming
+        if streamed
+        else response_create_params.ResponseCreateParamsNonStreaming
+    )
+    data = await body_of(request, kind)
+    sent = data["input"]
+    listed = [{"role": "user", "content": sent}] if isinstance(sent, str) else sent
+    instructions, messages = split([item for item in listed if "role" in item])
+    instructions = data.get("instructions") or instructions
+    asked = told(part_text(messages[-1].get("content")))
+    if "fail" in asked:
+        raise Refused("The model failed", 500)
+    said, cut = shortened(reply(messages, instructions), data.get("max_output_tokens"))
+    into = spoken(messages) + words(instructions)
+
+    def made(status: str, output: list[dict[str, Any]], usage: Any) -> dict[str, Any]:
+        return {
+            "id": "resp_1",
+            "object": "response",
+            "created_at": int(time.time()),
+            "status": status,
+            "model": data["model"],
+            "output": output,
+            "usage": usage,
+            "error": None,
+            "incomplete_details": {"reason": "max_output_tokens"} if cut and usage else None,
+            "instructions": data.get("instructions"),
+            "metadata": {},
+            "parallel_tool_calls": True,
+            "temperature": data.get("temperature"),
+            "top_p": None,
+            "tool_choice": "auto",
+            "tools": [],
+        }
+
+    def part(text: str) -> dict[str, Any]:
+        return {"type": "output_text", "text": text, "annotations": []}
+
+    def message(status: str, content: list[dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "status": status,
+            "content": content,
+        }
+
+    text = "".join(said)
+    ended = "incomplete" if cut else "completed"
+    whole = made(ended, [message(ended, [part(text)])], responses_usage(into, len(said)))
+    if not streamed:
+        return answered(whole, WholeResponse, asked, "usage")
+    place = {"item_id": "msg_1", "output_index": 0, "content_index": 0}
+
+    def steps() -> Iterable[dict[str, Any]]:
+        started = made("in_progress", [], None)
+        yield {"type": "response.created", "response": started}
+        item: dict[str, Any] = {"output_index": 0}
+        yield {
+            "type": "response.output_item.added",
+            **item,
+            "item": message("in_progress", []),
+        }
+        yield {"type": "response.content_part.added", **place, "part": part("")}
+        for word in said:
+            yield {"type": "response.output_text.delta", **place, "delta": word, "logprobs": []}
+        yield {"type": "response.output_text.done", **place, "text": text, "logprobs": []}
+        yield {"type": "response.content_part.done", **place, "part": part(text)}
+        yield {
+            "type": "response.output_item.done",
+            **item,
+            "item": message(ended, [part(text)]),
+        }
+        yield {"type": f"response.{ended}", "response": whole}
+
+    numbered = ({**step, "sequence_number": i} for i, step in enumerate(steps()))
+    return event_stream(numbered, ResponseStreamEvent, pace_of(request, asked), named=True)
+
+
+async def messages(request: Request) -> Response:
+    if not request.headers.get("anthropic-version"):
+        raise Refused("anthropic-version is required")
+    streamed = (await request.json()).get("stream") is True
+    kind = (
+        message_create_params.MessageCreateParamsStreaming
+        if streamed
+        else message_create_params.MessageCreateParamsNonStreaming
+    )
+    data = await body_of(request, kind)
+    instructions = part_text(data.get("system"))
+    asked = told(part_text(data["messages"][-1]["content"]))
+    if "fail" in asked:
+        raise Refused("The model failed", 500)
+    said, cut = shortened(reply(data["messages"], instructions), data["max_tokens"])
+    into = spoken(data["messages"]) + words(instructions)
+    reason = "max_tokens" if cut else "end_turn"
+
+    def made(content: list[dict[str, Any]], stop: str | None, count: int) -> dict[str, Any]:
+        return {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": data["model"],
+            "content": content,
+            "stop_reason": stop,
+            "stop_sequence": None,
+            "usage": {"input_tokens": into, "output_tokens": count},
+        }
+
+    if not streamed:
+        whole = made([{"type": "text", "text": "".join(said)}], reason, len(said))
+        return answered(whole, Message, asked, "usage")
+
+    def events() -> Iterable[dict[str, Any]]:
+        yield {"type": "message_start", "message": made([], None, 0)}
+        block = {"type": "text", "text": ""}
+        yield {"type": "content_block_start", "index": 0, "content_block": block}
+        for word in said:
+            delta = {"type": "text_delta", "text": word}
+            yield {"type": "content_block_delta", "index": 0, "delta": delta}
+        yield {"type": "content_block_stop", "index": 0}
+        end = {"stop_reason": reason, "stop_sequence": None}
+        yield {"type": "message_delta", "delta": end, "usage": {"output_tokens": len(said)}}
+        yield {"type": "message_stop"}
+
+    return event_stream(events(), RawMessageStreamEvent, pace_of(request, asked), named=True)
+
+
+def _judged(question: dict[str, Any]) -> dict[str, Any]:
+    """The first of what can be answered is the likeliest, by a little."""
+    if question["type"] == "noul":
+        return {"type": "noul", "noul": 0.9}
+    labels = list(question["criteria"])
+    odds = [2.0] + [1.0] * (len(labels) - 1)
+    chances = [value / sum(odds) for value in odds]
+    sure = {"confidence": chances[0]}
+    if question["type"] == "choice":
+        chosen = dict(zip(labels, chances, strict=True))
+        return {"type": "choice", "choice": labels[0], "probabilities": chosen, **sure}
+    return {
+        "type": "score",
+        "score": sum(i * chance for i, chance in enumerate(chances)),
+        "legend": {str(i): label for i, label in enumerate(labels)},
+        "probabilities": {str(i): chance for i, chance in enumerate(chances)},
+        **sure,
+    }
+
+
+async def systemone(request: Request) -> Response:
+    data = await request.json()
+    try:
+        fits(dict[str, QuestionModel]).validate_python(data["questions"])
+    except (KeyError, ValidationError):
+        raise Refused("questions: Give each one a type and its criteria", 422) from None
+    asked = await behaves(data["state"])
+    answers = {name: _judged(question) for name, question in data["questions"].items()}
+    fits(dict[str, Answer]).validate_json(json.dumps(answers), strict=True)
+    into = words(data["state"]) + words(data["questions"])
+    usage = {} if "none" in asked else {"usage": {"input_tokens": into, "output_tokens": 0}}
+    return JSONResponse({"model": data["model"], "answers": answers, **usage})
+
+
 async def completions(request: Request) -> Response:
     """Three words. Streamed, one to an event, with usage as vLLM reports it."""
     streamed = b'"stream":true' in (await request.body()).replace(b" ", b"")
@@ -363,7 +667,7 @@ async def completions(request: Request) -> Response:
     if "fail" in asked:
         raise Refused("The model failed", 500)
     into = words(data["prompt"])
-    reply = ["All", " is", " well"]
+    reply = [" All", " is", " well"]
 
     def event(text: str | None, count: int, done: bool, usage: bool) -> dict[str, Any]:
         choice = {"index": 0, "text": text, "logprobs": None}
@@ -430,6 +734,10 @@ async def messages_count_tokens(request: Request) -> Response:
 
 
 ANSWERS = {
+    "chat_completions": chat_completions,
+    "responses": responses,
+    "messages": messages,
+    "systemone": systemone,
     "embeddings": embeddings,
     "decisions": decisions,
     "moderations": moderations,
@@ -443,10 +751,11 @@ ANSWERS = {
 }
 
 
-def mock_runner() -> Starlette:
+def mock_runner(pace: float = 0) -> Starlette:
     """The mock, at its root and under `/apps/{id}/app`, as a node would serve it.
 
-    `app.state.calls` lists the paths of the requests it received.
+    `app.state.calls` lists the paths of the requests it received. `pace` is how many seconds it
+    takes over each word, so that a person can watch an answer arrive.
     """
 
     def serve(answer: Any) -> Any:
@@ -468,5 +777,5 @@ def mock_runner() -> Starlette:
         for name, answer in ANSWERS.items()
     ]
     app = Starlette(routes=[*routes, Mount("/apps/{runner_id}/app", routes=routes)])
-    app.state.calls = []
+    app.state.calls, app.state.pace = [], pace
     return app

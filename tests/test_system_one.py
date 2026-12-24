@@ -782,6 +782,13 @@ async def test_list_formats_match_each_sdk():
                 "id": "full",
                 "display_name": "Full model",
                 "created_at": "2026-10-09T00:00:00Z",
+                "lifecycle": "active",
+                "capabilities": None,
+                "deprecated_at": None,
+                "line": None,
+                "max_input_tokens": None,
+                "max_tokens": None,
+                "retires_at": None,
             }
         ],
         "has_more": False,

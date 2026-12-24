@@ -8,13 +8,18 @@ export class ApiError extends Error {
   }
 }
 
+export const UNEXPLAINED = 'Something went wrong. Try again'
+
 /** The portal and the gateway explain a refusal in one shape. Anything else gets words of our own. */
 function reasonIn(body: unknown): string {
   const error = (body as { error?: { message?: unknown } } | null)?.error
-  return typeof error?.message === 'string' ? error.message : 'Something went wrong. Try again'
+  return typeof error?.message === 'string' ? error.message : UNEXPLAINED
 }
 
-/** The only call to the network. The generated client goes through it. */
+/** What the SDKs call the network with. */
+export const send: typeof fetch = (url, init) => fetch(url, init)
+
+/** The generated client goes through this. Only this file calls the network. */
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let answer: Response
   try {

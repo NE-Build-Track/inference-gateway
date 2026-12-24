@@ -43,7 +43,7 @@ function tokenFigure(name: string, tokens: number) {
   return { name, value: tokens.toLocaleString(), note: null }
 }
 
-function usedText(request: CustomerRequest): string {
+export function usedText(request: CustomerRequest): string {
   const counts: [number | null, string, string][] = [
     [request.input_tokens, 'token in', 'tokens in'],
     [request.output_tokens, 'token out', 'tokens out'],
