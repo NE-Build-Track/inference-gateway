@@ -22,7 +22,9 @@ test('a user is invited, given credit and a key, and later disabled', async ({
   await expect(page.getByText(`Goes to ${email}`)).toBeVisible()
   await looksRight(page)
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByRole('heading', { name })).toBeVisible()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  // When the credits come, they push down what is below them.
+  await expect(page.getByRole('cell', { name: 'First credit' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Create a key' }).click()
   await looksRight(page)
