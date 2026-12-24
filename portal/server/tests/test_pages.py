@@ -149,7 +149,7 @@ def test_the_settings_are_read(tmp_path):
         }
     )
     assert settings.staff == {"zoe@example.com", "yan@example.com"}
-    assert (settings.name, settings.site) == ("Other", tmp_path)
+    assert (settings.name, settings.site) == ("Other", tmp_path / "staff")
     assert settings.public_url == "http://localhost:8002" and not settings.secure
     assert settings.resend_url == "https://mail.example.org/v1"
     assert "secret" not in repr(settings)

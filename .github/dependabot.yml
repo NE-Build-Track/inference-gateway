@@ -34,7 +34,7 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
   - package-ecosystem: docker
-    directories: [/deploy/livepeer/gateway, /deploy/railway/gateway]
+    directories: [/deploy/livepeer/gateway, /deploy/railway/gateway, /portal]
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     groups:

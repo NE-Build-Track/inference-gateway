@@ -1,7 +1,7 @@
 # The portal
 
-Web pages for the people who run a gateway and for its customers. **It isn't finished:** the pages
-are complete, but there is no container image or Compose service yet. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
+Web pages for the people who run a gateway and for its customers. To run them with your gateway, follow
+[the deployment guide](../deploy/livepeer/README.md#the-web-portals). **They haven't sent a real email yet:** every test uses a stand-in for Resend.
 
 One program runs as either portal. The **staff** portal belongs on a private network. The **customer** portal is meant for the internet, behind
 your HTTPS proxy.
@@ -13,6 +13,8 @@ your HTTPS proxy.
 | `web/` | The pages, in React and TypeScript: one site for staff and one for customers, from shared parts |
 
 ## Settings
+
+Compose has its own names for a few of these, because one `.env` serves both portals: see the end of [`.env.example`](../deploy/livepeer/gateway/.env.example).
 
 | Setting | What to give |
 | --- | --- |
@@ -27,12 +29,12 @@ your HTTPS proxy.
 | `RESEND_API_URL` | Your own base URL, if you don't use Resend's |
 | `PORTAL_EMAIL_FROM` | A sender your Resend account may use, such as `Relaywell <codes@example.com>` |
 | `PORTAL_DATABASE` | Where to keep codes and sessions. `/data/portal.db` unless set |
-| `PORTAL_SITE_DIR` | The folder of built pages |
-| `PORTAL_BRAND_FILE` | Your `brand.json`. The name in it signs the emails |
+| `PORTAL_SITE_DIR` | The folder of built pages, with `staff` and `customer` in it. The image sets this |
+| `PORTAL_BRAND_FILE` | Your `brand.json`. The name in it signs the emails. The image sets this too |
 | `FORWARDED_ALLOW_IPS` | The address of your proxy, as the portal sees it |
 
 **Set `FORWARDED_ALLOW_IPS` for the customer portal.** One network address can ask for 20 codes an hour. Without this setting every
-customer seems to come from your proxy, and together they use up that limit.
+customer seems to come from your proxy, and together they use up that limit. Compose sets it for a proxy on the same computer.
 
 ## Staff pages
 
@@ -93,6 +95,7 @@ You need Python 3.12 with uv, Node 26 and pnpm 12. You don't need a Resend accou
 | --- | --- |
 | `make run-portal` | Runs a gateway and both portals on your computer. Each email's code is printed instead of being sent |
 | `make check-portal` | Lint, types and tests of the server and the pages. Both fail below 95% coverage |
+| `docker build --tag inference-portal:local portal` | Builds the image. `python3 scripts/smoke-portal-image.py` then starts it as each portal |
 | `make check-portal-journeys` | Walks through the pages in Chrome, Firefox and Safari's engine, in both themes, with accessibility checks |
 
 The browsers come from `pnpm exec playwright install --with-deps` in `web/`. If your computer can't run Safari's engine, add

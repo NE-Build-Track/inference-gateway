@@ -98,6 +98,11 @@ services:
       # Unset leaves the admin API closed. Compose publishes it on the host's loopback address only.
       GATEWAY_ADMIN_PORT: ${GATEWAY_ADMIN_PORT:-}
       GATEWAY_ADMIN_HOST: 0.0.0.0
+      # .env has these for the portals. The gateway doesn't need them, so it doesn't get them.
+      RESEND_API_KEY: ""
+      PORTAL_STAFF_GATEWAY_KEY: ""
+      PORTAL_CUSTOMER_GATEWAY_KEY: ""
+    networks: [default, portal]
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8000}:8000"
       # While it's unset, 0 takes any free host port, so nothing on 8001 is disturbed.
@@ -126,6 +131,59 @@ services:
     cap_drop: [ALL]
     restart: unless-stopped
 
+  # Optional: web pages for staff and customers. See portal/README.md. Both run one image, and each gets
+  # its own key and nothing else from .env. Only this computer can reach the ports: put your HTTPS proxy
+  # in front of the customers' one, and keep the staff's private.
+  portal-staff:
+    <<: &portal
+      profiles: [portal]
+      image: inference-portal:local
+      build: ../../../portal
+      # The gateway is all they can reach here, and not the services that pay.
+      networks: [portal]
+      healthcheck:
+        test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')"]
+        interval: 30s
+        timeout: 3s
+        start_period: 10s
+        retries: 3
+      read_only: true
+      tmpfs: [/tmp]
+      security_opt: [no-new-privileges:true]
+      cap_drop: [ALL]
+      restart: unless-stopped
+    environment:
+      <<: &portal-environment
+        PORTAL_GATEWAY_URL: http://gateway:${GATEWAY_ADMIN_PORT:-8001}
+        PORTAL_CUSTOMER_URL: ${PORTAL_CUSTOMER_URL:-http://localhost:${PORTAL_CUSTOMER_PORT:-8003}}
+        PORTAL_EMAIL_FROM: ${PORTAL_EMAIL_FROM:-}
+        RESEND_API_KEY: ${RESEND_API_KEY:-}
+        RESEND_API_URL: ${RESEND_API_URL:-}
+        # Who may say where a request came from: a proxy on this computer, as Docker shows it.
+        FORWARDED_ALLOW_IPS: ${PORTAL_PROXY_IPS:-172.16.0.0/12,192.168.0.0/16}
+      PORTAL_KIND: staff
+      PORTAL_PUBLIC_URL: ${PORTAL_STAFF_URL:-http://localhost:${PORTAL_STAFF_PORT:-8002}}
+      PORTAL_GATEWAY_KEY: ${PORTAL_STAFF_GATEWAY_KEY:-}
+      PORTAL_STAFF_EMAILS: ${PORTAL_STAFF_EMAILS:-}
+    ports: ["127.0.0.1:${PORTAL_STAFF_PORT:-8002}:8080"]
+    volumes: [portal-staff-data:/data]
+
+  portal-customer:
+    <<: *portal
+    environment:
+      <<: *portal-environment
+      PORTAL_KIND: customer
+      PORTAL_PUBLIC_URL: ${PORTAL_CUSTOMER_URL:-http://localhost:${PORTAL_CUSTOMER_PORT:-8003}}
+      PORTAL_GATEWAY_KEY: ${PORTAL_CUSTOMER_GATEWAY_KEY:-}
+      PORTAL_API_URL: ${PORTAL_API_URL:-http://localhost:${GATEWAY_PORT:-8000}}
+    ports: ["127.0.0.1:${PORTAL_CUSTOMER_PORT:-8003}:8080"]
+    volumes: [portal-customer-data:/data]
+
+networks:
+  portal:
+
 volumes:
   gateway-data:
   paid-state:
+  portal-staff-data:
+  portal-customer-data:

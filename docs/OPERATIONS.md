@@ -106,6 +106,8 @@ keeps the data, but v0.5.0 then refuses it.
 - **`GET /admin/users` now gives 100 users at a time**, by name. A script that needs them all must
   [follow the pages](product-specs/admin-api.md#find-users).
 - **`GET /admin/users/{id}/keys` now gives `scopes` as a list**, `["inference"]`. It was a string with JSON inside.
+- **[Web pages](../portal/README.md) for your staff and customers** are new, and optional. [Two more services](../deploy/livepeer/README.md#the-web-portals) in
+  Compose run them. Compose now puts the gateway on a second network, `portal`, so the next `up` starts the gateway again.
 
 ## Upgrading from v0.4.0 to v0.5.0
 
