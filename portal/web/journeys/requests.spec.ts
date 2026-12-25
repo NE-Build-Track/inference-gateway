@@ -48,6 +48,13 @@ test('a charge is given back, and the change log tells who did it', async ({
   await expect(change.first()).toContainText('amount: -1.5')
   await expect(change.nth(1)).toContainText('Created a key')
   await looksRight(page)
+
+  await go(page, 'Overview')
+  await page.getByRole('link', { name: 'By user' }).click()
+  await expect(
+    page.getByRole('row').filter({ hasText: user }).getByRole('cell').first(),
+  ).toHaveText('51')
+  await looksRight(page)
 })
 
 test('a model goes on sale and off again', async ({ page, browserName }) => {

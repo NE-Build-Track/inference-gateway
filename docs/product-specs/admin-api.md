@@ -39,6 +39,7 @@ too. Money is always a decimal string, and times are Unix seconds. The customer 
 | `GET /admin/requests`, `/admin/requests/{id}` | Requests with their charges, network cost and Builder Core job ID |
 | `POST /admin/requests/{id}/adjustments` | Correct a charge with `amount`, `reason` and `operation_id` |
 | `POST /admin/requests/{id}/reconcile` | Look up the network cost again |
+| `GET /admin/totals` | [Requests, sales, network cost and margin](#totals), for any number of requests |
 | `GET /admin/usage`, `/admin/costs`, `/admin/wholesale` | [Reports](../design-docs/accounting.md#reporting-api) |
 | `GET /admin/audit` | [The change log](#the-change-log) |
 
@@ -64,6 +65,20 @@ requests hold, and what is available. While `has_more` is true, send the last us
 | `search` | Users with this text in their name or email address, or with exactly this ID |
 | `balance_below` | Prepaid users who aren't disabled and have less than this amount |
 | `user_ids` | The users with these IDs, up to 1000. Repeat it for each. An ID that nobody has is left out |
+
+### Totals
+
+`GET /admin/totals` adds up everything from `start_time` until `end_time`, or until now. Unlike the reports, it has no limit on the
+number of requests, and takes up to 366 days. It answers with a `total` and its parts:
+
+| Parameter | What it does |
+| --- | --- |
+| `by` | `model`, `user` or `day`. The largest charge comes first, or the newest day. A day starts at the same time of day as `start_time` |
+| `limit` | How many parts, 100 unless you say otherwise. `has_more` says whether some are left out. The `total` always has them all |
+
+`charges`, `costs` and `margins` are exact, with one amount for each currency. An amount that isn't known yet can't be added, so
+`charge_unknown`, `cost_unknown` and `margin_unknown` count the requests that are left out. A margin covers only the requests whose charge and
+cost are both known, in one currency.
 
 ### A user's email address
 

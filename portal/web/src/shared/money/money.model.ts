@@ -11,6 +11,17 @@ export function money(amount: string, currency: string): string {
   return format.format(amount as Intl.StringNumericLiteral)
 }
 
+/** An amount for reading at a glance: to the cent, or the first three digits of less than one. */
+export function roughly(amount: string, currency: string): string {
+  const size = Math.floor(Math.log10(Math.abs(Number(amount))))
+  const format = new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: Math.min(20, Math.max(2, 2 - size)),
+  })
+  return format.format(amount as Intl.StringNumericLiteral)
+}
+
 function units(amount: string): bigint {
   const [whole = '', part = ''] = amount.replace('-', '').split('.')
   const size = BigInt(whole + part.padEnd(PLACES, '0'))

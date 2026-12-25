@@ -874,6 +874,89 @@
     ]
    }
   },
+  "/api/totals": {
+   "get": {
+    "summary": "Read Totals",
+    "description": "Everything between two times, and its largest parts or newest days.",
+    "operationId": "read_totals",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Totals"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "start_time",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "number",
+       "title": "Start Time"
+      }
+     },
+     {
+      "name": "end_time",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "End Time"
+      }
+     },
+     {
+      "name": "by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "day",
+        "model",
+        "user"
+       ],
+       "type": "string",
+       "default": "model",
+       "title": "By"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000,
+       "minimum": 1,
+       "default": 100,
+       "title": "Limit"
+      }
+     }
+    ]
+   }
+  },
   "/api/usage": {
    "get": {
     "summary": "Read Usage",
@@ -1412,6 +1495,24 @@
  },
  "components": {
   "schemas": {
+   "Amount": {
+    "properties": {
+     "amount": {
+      "type": "string",
+      "title": "Amount"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     }
+    },
+    "type": "object",
+    "required": [
+     "amount",
+     "currency"
+    ],
+    "title": "Amount"
+   },
    "Balance": {
     "properties": {
      "billing": {
@@ -3170,6 +3271,233 @@
     ],
     "title": "RequestRecord",
     "description": "`wholesale` is what the network charged the gateway."
+   },
+   "Total": {
+    "properties": {
+     "requests": {
+      "type": "integer",
+      "title": "Requests"
+     },
+     "failed": {
+      "type": "integer",
+      "title": "Failed"
+     },
+     "input_tokens": {
+      "type": "integer",
+      "title": "Input Tokens"
+     },
+     "output_tokens": {
+      "type": "integer",
+      "title": "Output Tokens"
+     },
+     "seconds": {
+      "type": "integer",
+      "title": "Seconds"
+     },
+     "characters": {
+      "type": "integer",
+      "title": "Characters"
+     },
+     "images": {
+      "type": "integer",
+      "title": "Images"
+     },
+     "charges": {
+      "items": {
+       "$ref": "#/components/schemas/Amount"
+      },
+      "type": "array",
+      "title": "Charges"
+     },
+     "charge_unknown": {
+      "type": "integer",
+      "title": "Charge Unknown"
+     },
+     "costs": {
+      "items": {
+       "$ref": "#/components/schemas/Amount"
+      },
+      "type": "array",
+      "title": "Costs"
+     },
+     "cost_unknown": {
+      "type": "integer",
+      "title": "Cost Unknown"
+     },
+     "margins": {
+      "items": {
+       "$ref": "#/components/schemas/Amount"
+      },
+      "type": "array",
+      "title": "Margins"
+     },
+     "margin_unknown": {
+      "type": "integer",
+      "title": "Margin Unknown"
+     }
+    },
+    "type": "object",
+    "required": [
+     "requests",
+     "failed",
+     "input_tokens",
+     "output_tokens",
+     "seconds",
+     "characters",
+     "images",
+     "charges",
+     "charge_unknown",
+     "costs",
+     "cost_unknown",
+     "margins",
+     "margin_unknown"
+    ],
+    "title": "Total",
+    "description": "Amounts have one entry for each currency. An `unknown` counts the requests they leave out.\n\n`failed` includes the requests that a stopping gateway interrupted."
+   },
+   "TotalRow": {
+    "properties": {
+     "requests": {
+      "type": "integer",
+      "title": "Requests"
+     },
+     "failed": {
+      "type": "integer",
+      "title": "Failed"
+     },
+     "input_tokens": {
+      "type": "integer",
+      "title": "Input Tokens"
+     },
+     "output_tokens": {
+      "type": "integer",
+      "title": "Output Tokens"
+     },
+     "seconds": {
+      "type": "integer",
+      "title": "Seconds"
+     },
+     "characters": {
+      "type": "integer",
+      "title": "Characters"
+     },
+     "images": {
+      "type": "integer",
+      "title": "Images"
+     },
+     "charges": {
+      "items": {
+       "$ref": "#/components/schemas/Amount"
+      },
+      "type": "array",
+      "title": "Charges"
+     },
+     "charge_unknown": {
+      "type": "integer",
+      "title": "Charge Unknown"
+     },
+     "costs": {
+      "items": {
+       "$ref": "#/components/schemas/Amount"
+      },
+      "type": "array",
+      "title": "Costs"
+     },
+     "cost_unknown": {
+      "type": "integer",
+      "title": "Cost Unknown"
+     },
+     "margins": {
+      "items": {
+       "$ref": "#/components/schemas/Amount"
+      },
+      "type": "array",
+      "title": "Margins"
+     },
+     "margin_unknown": {
+      "type": "integer",
+      "title": "Margin Unknown"
+     },
+     "start_time": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Time"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "requests",
+     "failed",
+     "input_tokens",
+     "output_tokens",
+     "seconds",
+     "characters",
+     "images",
+     "charges",
+     "charge_unknown",
+     "costs",
+     "cost_unknown",
+     "margins",
+     "margin_unknown",
+     "start_time",
+     "model",
+     "user_id"
+    ],
+    "title": "TotalRow",
+    "description": "One part of a total. It has the field that it was asked for by, and the others are null."
+   },
+   "Totals": {
+    "properties": {
+     "total": {
+      "$ref": "#/components/schemas/Total"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/TotalRow"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "has_more": {
+      "type": "boolean",
+      "title": "Has More"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "data",
+     "has_more"
+    ],
+    "title": "Totals"
    },
    "UsageResult": {
     "properties": {

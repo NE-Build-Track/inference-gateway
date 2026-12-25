@@ -2,7 +2,7 @@ import { Route, Routes } from 'react-router'
 import { PortalApp } from '../shared/PortalApp.tsx'
 import { NotFound } from '../shared/ui/NotFound.view.tsx'
 import { ChangesPage } from './changes/ChangesPage.tsx'
-import { Overview } from './Overview.view.tsx'
+import { OverviewPage } from './overview/OverviewPage.tsx'
 import { PricesPage } from './prices/PricesPage.tsx'
 import { RequestPage } from './requests/RequestPage.tsx'
 import { RequestsPage } from './requests/RequestsPage.tsx'
@@ -21,7 +21,7 @@ export function StaffApp() {
   return (
     <PortalApp places={PLACES}>
       <Routes>
-        <Route index element={<Overview />} />
+        <Route index element={<OverviewPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="users/:id" element={<UserPage />} />
         <Route path="requests" element={<RequestsPage />} />
