@@ -30,7 +30,7 @@ dev = [
     "ruff>=0.9,<1",
     "mypy>=1.14,<3",
     "openai>=1.60,<4",
-    "anthropic>=2,<3",
+    "anthropic>=2.24.0,<3",
     "typesafe-sdk>=0.7.5,<0.8",
 ]
 
