@@ -129,7 +129,7 @@ async def collect(result, protocol, streaming):
                         elif event.delta.type == "thinking_delta":
                             block["thinking"] += event.delta.thinking
                         elif event.delta.type == "signature_delta":
-                            block["signature"] += event.delta.signature
+                            block["signature"] = block.get("signature", "") + event.delta.signature
                         elif event.delta.type == "input_json_delta":
                             block["arguments"] += event.delta.partial_json
                     elif event.type == "message_delta":
@@ -148,7 +148,7 @@ async def collect(result, protocol, streaming):
                 text += block["text"]
             elif block["type"] == "thinking":
                 reasoning += block["thinking"]
-                signature = block["signature"]
+                signature = block.get("signature", "")  # vLLM sends none.
             elif block["type"] == "tool_use":
                 calls[i] = {
                     "id": block["id"],

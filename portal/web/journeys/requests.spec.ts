@@ -16,6 +16,8 @@ test('a charge is given back, and the change log tells who did it', async ({
   await signIn(page, STAFF, staff)
   await go(page, 'Users')
   await page.getByRole('link', { name: user, exact: false }).click()
+  // When the credits come, they push down what is below them.
+  await expect(page.getByRole('cell', { name: 'A first credit' })).toBeVisible()
   await page.getByRole('button', { name: 'Create a key' }).click()
   await page.getByLabel('Name').fill('Laptop')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
