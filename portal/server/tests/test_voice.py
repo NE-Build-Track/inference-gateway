@@ -197,16 +197,15 @@ def test_leaving_before_the_call_is_set_up_gives_it_up(voice):
             assert asked.recv(1) == b""  # The portal hung up.
 
 
-def test_what_is_no_event_ends_the_call(voice):
+@pytest.mark.parametrize("frame, code", [(b"sound", 1003), ("x" * (MOST_FRAME + 1), 1009)])
+def test_what_is_no_event_ends_the_call(voice, frame, code):
     portal = voice.portal()
-    ann = portal.signed_in(voice.ann.email)
-    for frame, code in ((b"sound", 1003), ("x" * (MOST_FRAME + 1), 1009)):
-        with ring(portal, ann) as line:
-            heard(line, "session.created")
-            line.send(frame)
-            assert ending(line)[1] == code
-        when(lambda: voice.fake.open_sessions == 0)
-    assert all(session.received == [] for session in voice.fake.sessions)
+    with ring(portal, portal.signed_in(voice.ann.email)) as line:
+        heard(line, "session.created")
+        line.send(frame)
+        assert ending(line)[1] == code
+    when(lambda: voice.fake.open_sessions == 0)
+    assert voice.fake.sessions[0].received == []
 
 
 def test_a_gateway_that_is_down_or_refuses_the_portal_is_said_as_that(voice, caplog):
