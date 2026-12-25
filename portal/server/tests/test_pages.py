@@ -1,10 +1,12 @@
 """Serving the built pages, and what an operator can set."""
 
 import json
+import re
 import sqlite3
 
 import pytest
 
+from inference_portal import models
 from inference_portal.addresses import network
 from inference_portal.settings import SettingsError, load
 from inference_portal.store import Store
@@ -52,10 +54,74 @@ def test_nothing_outside_the_site_is_served(customers, path):
 
 def test_only_the_page_of_models_can_be_indexed(portals):
     public, private = portals("customer").browser(), portals("staff").browser()
-    models = public.get("/models")
-    assert models.text == "the models" and "x-robots-tag" not in models.headers
+    for path in ("/models", "/models?from=search", "/icon.png"):
+        assert public.get(path).status_code == 200
+        assert "x-robots-tag" not in public.get(path).headers
     for browser, path in ((public, "/"), (public, "/api/prices"), (private, "/models")):
         assert browser.get(path).headers["x-robots-tag"] == "noindex"
+
+
+def test_the_page_of_models_has_the_prices_in_it(customers, office):
+    url, browser = customers.settings.public_url, customers.browser()
+    answer = browser.get("/models")
+    address, filled, rest = answer.text.split("|")
+    assert address == f'<link rel="canonical" href="{url}/models" />' and rest == "the models"
+    assert "fake-model" in filled and "$1.00" in filled and "$2.00" in filled
+    assert answer.headers["content-type"] == "text/html; charset=utf-8"
+    assert answer.headers["cache-control"] == "public, max-age=60"
+    assert browser.head("/models").status_code == 200
+    assert browser.get("/models/").headers["location"] == f"{url}/models"
+    # Without its prices, the page is only for this server to read.
+    assert "<!--" not in browser.get("/models/index.html").text
+    assert f"Sitemap: {url}/sitemap.xml" in browser.get("/robots.txt").text
+    assert f"<loc>{url}/models</loc>" in browser.get("/sitemap.xml").text
+
+
+def test_the_staff_portal_has_nothing_for_search_engines(staff):
+    browser = staff.browser()
+    assert browser.get("/models").text == "the app"
+    assert [browser.get(p).status_code for p in ("/robots.txt", "/sitemap.xml")] == [404, 404]
+
+
+def test_prices_that_cannot_be_had_are_not_an_empty_list(portals, caplog):
+    down = portals("customer", gateway_url="http://127.0.0.1:9").browser().get("/models")
+    assert down.status_code == 503 and down.headers["retry-after"] == "60"
+    assert "can't be shown now" in down.text and "for sale" not in down.text
+    assert "gateway_unreachable" in caplog.text
+
+
+def test_prices_are_written_out_by_what_they_are_for():
+    rates = ("input_per_million", "cached_input_per_million", "output_per_million")
+    others = ("per_minute", "per_million_characters", "per_image")
+
+    def price(model, unit, currency="usd", **given):
+        return (
+            dict.fromkeys((*rates, *others))
+            | given
+            | {"model": model, "unit": unit, "currency": currency}
+        )
+
+    text = {"input_per_million": "0.6", "output_per_million": "1234.5"}
+    page = models.page(
+        "<!--models-->",
+        "",
+        [
+            price("zeta", "token", **text, cached_input_per_million="0"),
+            price("Alpha<b>", "token", **text),
+            price("voice", "minute", "chf", per_minute="0.0065"),
+            price("painter", "image", "eur", per_image="0.040000000"),
+        ],
+    )
+    cells = re.findall(r"<t[hd][^>]*>([^<]*)</t[hd]>", page)
+    assert cells == [
+        *("Model", "Input", "Cached input", "Output"),
+        *("Alpha&lt;b&gt;", "$0.60", "$0.60", "$1,234.50"),
+        *("zeta", "$0.60", "$0.00", "$1,234.50"),
+        *("Model", "Price", "voice", "0.0065\u00a0CHF"),
+        *("Model", "Price", "painter", "\u20ac0.04"),
+    ]
+    assert "characters" not in page
+    assert "No model is for sale yet" in models.page("<!--models-->", "", [])
 
 
 def test_a_page_runs_only_its_own_scripts_and_in_no_frame(customers):

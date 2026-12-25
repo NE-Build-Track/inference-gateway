@@ -1,7 +1,7 @@
 # The portal
 
 Web pages for the people who run a gateway and for its customers. **It isn't finished:** the staff pages
-are complete, but nobody can be invited yet, and the public list of models is missing. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
+and the customer pages are complete, but customers can't be invited yet. [The plan](../docs/exec-plans/active/portal.md) says what comes next.
 
 One program runs as either portal. The **staff** portal belongs on a private network. The **customer** portal is meant for the internet, behind
 your HTTPS proxy.
@@ -60,8 +60,12 @@ customer seems to come from your proxy, and together they use up that limit.
 | Home | Shows the balance, what running requests hold, and the credits. Gives code to copy for each SDK, with the right address and a model for sale |
 | Keys | Creates, replaces and revokes the customer's own keys |
 | Usage | Shows requests, charges and tokens for today, 7 days or 31 days, by model or day, and lists each request |
+| Models | Lists what is for sale, and its price. Anyone can read it without signing in |
 
 **Customers never see** network costs, margins, other customers, or the reasons that staff gave for a credit or a correction.
+
+**Search engines may index one page, `/models`.** The server writes today's prices into it, so it needs no script. Every other page, and the whole
+staff portal, says `noindex`. To keep `/models` out as well, have your proxy add the header `X-Robots-Tag: noindex`.
 
 ## What it does
 
@@ -103,4 +107,4 @@ The browsers come from `pnpm exec playwright install --with-deps` in `web/`. If 
 The client in `src/api/generated` is made by `pnpm generate` from the files in `web/api`. After changing the gateway's private API or
 [`calls.py`](server/src/inference_portal/calls.py), run `uv run python scripts/describe.py` in `server/`. CI fails if you forget.
 
-**Your own brand:** change `brand/brand.json` and the two logos, one for each theme, and build again.
+**Your own brand:** change `brand/brand.json`, the two logos, one for each theme, and `icon.png`, which search engines show. Then build again.

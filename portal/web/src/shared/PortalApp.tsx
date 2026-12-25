@@ -1,6 +1,4 @@
-import '@fontsource-variable/archivo/wdth.css'
-import 'virtual:brand.css'
-import './styles/index.css'
+import './styles/all.ts'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { BrowserRouter } from 'react-router'
@@ -11,10 +9,15 @@ import { SignInPage } from './sign-in/SignInPage.tsx'
 import { Ready } from './ui/Ready.tsx'
 import { Title } from './ui/Title.view.tsx'
 
-export type PortalProps = { places: readonly Place[]; children: ReactNode }
+export type PortalProps = {
+  places: readonly Place[]
+  /** Shown below the sign-in form. */
+  aside?: ReactNode
+  children: ReactNode
+}
 
 /** Shows the pages only to somebody who is signed in. */
-function Gate({ places, children }: PortalProps) {
+function Gate({ places, aside, children }: PortalProps) {
   const session = useSession()
   const signingOut = useSignOut()
   return (
@@ -27,7 +30,7 @@ function Gate({ places, children }: PortalProps) {
               {children}
             </Shell>
           ) : (
-            <SignInPage />
+            <SignInPage aside={aside} />
           )
         }
       </Ready>

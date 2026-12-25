@@ -25,6 +25,7 @@ def _customer(method: str, path: str) -> Call:
     return Call(method, "/api" + path, "/portal/users/{user_id}" + path)
 
 
+PRICES = Call("GET", "/api/prices", "/portal/prices", public=True)
 CALLS: dict[Kind, tuple[Call, ...]] = {
     "staff": (
         _staff("GET", "/users"),
@@ -61,6 +62,6 @@ CALLS: dict[Kind, tuple[Call, ...]] = {
         _customer("POST", "/keys"),
         _customer("POST", "/keys/{key_id}/rotate"),
         _customer("POST", "/keys/{key_id}/revoke"),
-        Call("GET", "/api/prices", "/portal/prices", public=True),
+        PRICES,
     ),
 }

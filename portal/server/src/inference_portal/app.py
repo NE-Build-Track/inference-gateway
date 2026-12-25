@@ -12,15 +12,22 @@ from typing import Annotated, Any, Literal
 import httpx2
 from fastapi import BackgroundTasks, Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+)
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from inference_portal import models
 from inference_portal.addresses import email_address, network
-from inference_portal.calls import CALLS, Call
+from inference_portal.calls import CALLS, PRICES, Call
 from inference_portal.gateway import Gateway, Unreachable
 from inference_portal.mail import Mailer, MailError
 from inference_portal.settings import Settings
@@ -28,7 +35,9 @@ from inference_portal.store import CODE_SECONDS, Session, Store, TooMany
 
 MOST_BODY = 64 * 1024
 PRICES_SECONDS = 60  # Anyone can ask for the prices, so the gateway is asked only this often.
-INDEXED = frozenset({"/models"})  # The customer portal's only page for search engines.
+SHARED = {"Cache-Control": f"public, max-age={PRICES_SECONDS}"}
+# The customer portal's only page for search engines, and the icon they show with it.
+INDEXED = frozenset({"/models", "/icon.png"})
 POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
     "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; form-action 'self'; "
@@ -294,20 +303,21 @@ def create_app(settings: Settings) -> FastAPI:
 
         return endpoint
 
-    def public(call: Call) -> Callable[..., Response]:
-        kept: list[tuple[float, bytes]] = []
+    kept: dict[str, tuple[float, bytes]] = {}
 
+    def read_public(call: Call) -> bytes:
+        until, content = kept.get(call.path, (0.0, b""))
+        if until <= time.monotonic():
+            found = gateway.send(call.method, call.gateway)
+            if found.status_code != 200:
+                raise Unreachable(f"answered {found.status_code}")
+            content = found.content
+            kept[call.path] = (time.monotonic() + PRICES_SECONDS, content)
+        return content
+
+    def public(call: Call) -> Callable[..., Response]:
         def endpoint() -> Response:
-            if not kept or kept[0][0] <= time.monotonic():
-                found = gateway.send(call.method, call.gateway)
-                if found.status_code != 200:
-                    raise Unreachable(f"answered {found.status_code}")
-                kept[:] = [(time.monotonic() + PRICES_SECONDS, found.content)]
-            return Response(
-                kept[0][1],
-                headers={"Cache-Control": f"public, max-age={PRICES_SECONDS}"},
-                media_type="application/json",
-            )
+            return Response(read_public(call), headers=SHARED, media_type="application/json")
 
         return endpoint
 
@@ -332,6 +342,40 @@ def create_app(settings: Settings) -> FastAPI:
         if site
         else {}
     )
+
+    frame = files.pop("/models/index.html", None)
+    if frame is not None and not staff:
+        unfilled, address = frame.read_text("utf-8"), f"{settings.public_url}/models"
+
+        @app.api_route("/models", methods=["GET", "HEAD"])
+        def models_page() -> Response:
+            try:
+                prices = json.loads(read_public(PRICES))["data"]
+            except Unreachable as exc:
+                log("gateway_unreachable", reason=str(exc))
+                # A search engine keeps what it has, and comes back.
+                later = {"Retry-After": str(PRICES_SECONDS), "Cache-Control": "no-store"}
+                return HTMLResponse(models.page(unfilled, address, None), 503, later)
+            return HTMLResponse(models.page(unfilled, address, prices), headers=SHARED)
+
+        @app.get("/models/")
+        def models_folder() -> Response:
+            return RedirectResponse(address, 308)
+
+        @app.get("/robots.txt")
+        def robots() -> Response:
+            """Pages that aren't for search engines say so themselves, so they must be readable."""
+            text = f"User-agent: *\nDisallow:\n\nSitemap: {settings.public_url}/sitemap.xml\n"
+            return PlainTextResponse(text)
+
+        @app.get("/sitemap.xml")
+        def sitemap() -> Response:
+            text = (
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                f"<url><loc>{address}</loc></url></urlset>\n"
+            )
+            return Response(text, media_type="application/xml")
 
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def page(path: str) -> Response:

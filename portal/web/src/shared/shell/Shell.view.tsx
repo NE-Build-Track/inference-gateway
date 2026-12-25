@@ -14,7 +14,11 @@ export function Shell({ person, places, onSignOut, children }: ShellProps) {
           <ul>
             {places.map((place) => (
               <li key={place.to}>
-                <NavLink to={place.to} end={place.to === '/'}>
+                <NavLink
+                  to={place.to}
+                  end={place.to === '/'}
+                  reloadDocument={place.outside ?? false}
+                >
                   {place.label}
                 </NavLink>
               </li>
