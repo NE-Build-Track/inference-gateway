@@ -9,6 +9,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, 
 from contextlib import aclosing, asynccontextmanager, nullcontext, suppress
 from dataclasses import replace
 from functools import partial
+from importlib.metadata import version
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -347,7 +348,11 @@ def create_app(
                     # Apply every queued write before another server may own the database.
                     await asyncio.to_thread(writer.close)
 
-    app = FastAPI(title="Agent-compatible endpoint gateway", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Agent-compatible endpoint gateway",
+        version=version("inference-gateway"),
+        lifespan=lifespan,
+    )
 
     if ledger:
         attach_reports(app, ledger, PUBLIC_REPORTS)

@@ -333,3 +333,33 @@ def test_only_named_files_enter_a_gateway_image():
         copies = [line.split()[1:-1] for line in lines if line.startswith("COPY ")]
         sources = {name for names in copies for name in names if not names[0].startswith("--")}
         assert sources == allowed
+
+
+def service(name):
+    """The lines of one service in the gateway's Compose file."""
+    text = (GATEWAY / "compose.yaml").read_text()
+    [block] = re.findall(rf"^  {name}:\n((?:(?:    .*)?\n)+)", text, re.M)
+    return block
+
+
+def test_the_internet_facing_portal_holds_and_reaches_only_what_it_needs():
+    staff, customer = service("portal-staff"), service("portal-customer")
+    assert "PORTAL_GATEWAY_KEY: ${PORTAL_CUSTOMER_GATEWAY_KEY:-}" in customer
+    assert "PORTAL_GATEWAY_KEY: ${PORTAL_STAFF_GATEWAY_KEY:-}" in staff
+    # The part they share is written once, in the staff service.
+    shared = staff.split("      PORTAL_KIND: staff")[0]
+    assert "_GATEWAY_KEY" not in shared and "STAFF" not in customer + shared
+    # All of .env would bring the engine's secrets, and the usual network the services that pay.
+    assert "env_file" not in staff + customer
+    assert re.findall(r"networks: .*", staff + customer) == ["networks: [portal]"]
+    assert "networks: [default, portal]" in service("gateway")
+    ports = re.findall(r"ports: (.*)", staff + customer)
+    assert len(ports) == 2 and all(port.startswith('["127.0.0.1:') for port in ports)
+    for name in ("RESEND_API_KEY", "PORTAL_STAFF_GATEWAY_KEY", "PORTAL_CUSTOMER_GATEWAY_KEY"):
+        assert f'      {name}: ""\n' in service("gateway")
+
+
+def test_every_portal_setting_in_compose_is_in_the_example():
+    used = set(re.findall(r"\$\{((?:PORTAL|RESEND)_\w+)", (GATEWAY / "compose.yaml").read_text()))
+    example = (GATEWAY / ".env.example").read_text()
+    assert used == set(re.findall(r"^# ((?:PORTAL|RESEND)_\w+)=", example, re.M))

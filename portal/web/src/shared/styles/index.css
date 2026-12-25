@@ -1,0 +1,576 @@
+@layer reset, tokens, base, elements, layout, components;
+
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  * {
+    margin: 0;
+  }
+  img,
+  svg {
+    display: block;
+    max-inline-size: 100%;
+  }
+  input,
+  button,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+}
+
+/* The brand's own colours come from ../brand/brand.json. Everything else is made from them. */
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+    accent-color: var(--link);
+    --surface: light-dark(white, var(--brand-dark));
+    --raised: light-dark(
+      oklch(from var(--brand-colour) 97.5% 0.008 h),
+      oklch(from var(--brand-dark) calc(l + 0.05) c h)
+    );
+    --text: light-dark(var(--brand-ink), oklch(from var(--brand-logoOnDark) 95% 0.012 h));
+    --muted: color-mix(in oklch, var(--text) 72%, var(--surface));
+    --line: color-mix(in oklch, var(--text) 16%, var(--surface));
+    --edge: color-mix(in oklch, var(--text) 55%, var(--surface));
+    --link: light-dark(var(--brand-colour), var(--brand-logoOnDark));
+    --button: var(--brand-colour);
+    --button-hover: oklch(from var(--brand-colour) calc(l - 0.07) c h);
+    --bad: light-dark(oklch(48% 0.19 27), oklch(80% 0.12 27));
+    --space: clamp(1rem, 0.5rem + 1.5vw, 1.5rem);
+    --step-1: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+    --danger: oklch(48% 0.19 27);
+    --danger-hover: oklch(42% 0.17 27);
+    --step-2: clamp(1.25rem, 1.1rem + 0.7vw, 1.6rem);
+    --radius: 10px;
+  }
+}
+
+@layer base {
+  body {
+    min-block-size: 100dvh;
+    background: var(--surface);
+    color: var(--text);
+    font-family: "Archivo Variable", system-ui, sans-serif;
+    font-stretch: 105%;
+    line-height: 1.5;
+  }
+  h1 {
+    font-size: var(--step-1);
+    font-stretch: 115%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: var(--step-2);
+    font-stretch: 110%;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  p {
+    max-inline-size: 60ch;
+    text-wrap: pretty;
+  }
+  a {
+    color: var(--link);
+    text-underline-offset: 0.2em;
+  }
+  strong {
+    overflow-wrap: anywhere;
+  }
+  :focus-visible {
+    outline: 3px solid var(--link);
+    outline-offset: 2px;
+  }
+}
+
+@layer elements {
+  form {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  label {
+    font-weight: 600;
+  }
+
+  fieldset {
+    display: grid;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    padding: 0;
+    border: none;
+  }
+
+  legend {
+    padding: 0;
+    margin-block-end: 0.35rem;
+    font-weight: 600;
+  }
+
+  :is(input:not([type="radio"], [type="checkbox"]), select) {
+    inline-size: 100%;
+    min-block-size: 3rem;
+    padding: 0.7rem 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+
+    &:user-invalid {
+      border-color: var(--bad);
+    }
+    &.code {
+      font-size: 1.5rem;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.3em;
+    }
+  }
+
+  button {
+    padding: 0.7rem 1.2rem;
+    background: var(--button);
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: white;
+    cursor: pointer;
+    font-weight: 600;
+    touch-action: manipulation;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: background 150ms ease-out;
+    }
+
+    &:hover {
+      background: var(--button-hover);
+    }
+    &:disabled {
+      cursor: progress;
+      opacity: 0.6;
+    }
+    &.second {
+      background: none;
+      border-color: var(--edge);
+      color: var(--text);
+
+      &:hover {
+        border-color: var(--link);
+        color: var(--link);
+      }
+    }
+    &.danger {
+      background: var(--danger);
+
+      &:hover {
+        background: var(--danger-hover);
+      }
+    }
+    &.quiet {
+      justify-self: start;
+      padding-inline: 0;
+      background: none;
+      color: var(--link);
+      text-align: start;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+      }
+    }
+  }
+
+  dialog {
+    inline-size: min(100% - 2rem, 34rem);
+    max-block-size: calc(100dvh - 2rem);
+    margin: auto;
+    padding: calc(var(--space) * 1.25);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: calc(var(--radius) * 1.5);
+    color: inherit;
+    overscroll-behavior: contain;
+
+    &[open] {
+      display: grid;
+      gap: var(--space);
+    }
+    &::backdrop {
+      background: oklch(15% 0.03 270 / 55%);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        opacity 180ms ease-out,
+        translate 180ms ease-out;
+
+      @starting-style {
+        &[open] {
+          opacity: 0;
+          translate: 0 0.75rem;
+        }
+      }
+    }
+  }
+
+  table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+
+  caption {
+    padding-block-end: 0.5rem;
+    color: var(--muted);
+    text-align: start;
+  }
+
+  th,
+  td {
+    padding: 0.7rem var(--space) 0.7rem 0;
+    border-block-end: 1px solid var(--line);
+    text-align: start;
+    vertical-align: baseline;
+  }
+
+  thead th {
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  tbody th {
+    font-weight: 600;
+  }
+
+  :is(th, td):last-child {
+    padding-inline-end: 0;
+  }
+
+  :is(td, th) time {
+    white-space: nowrap;
+  }
+}
+
+@layer layout {
+  .sign-in {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-block-size: 100dvh;
+    padding: var(--space);
+    gap: calc(var(--space) * 2);
+
+    & main {
+      align-self: start;
+      display: grid;
+      gap: var(--space);
+      inline-size: min(100%, 26rem);
+      justify-self: center;
+      margin-block-start: 12dvh;
+    }
+  }
+
+  .shell {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-block-size: 100dvh;
+
+    & > header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem calc(var(--space) * 1.5);
+      padding: 0.75rem var(--space);
+      border-block-end: 1px solid var(--line);
+    }
+    & > main {
+      display: grid;
+      align-content: start;
+      gap: var(--space);
+      inline-size: min(100% - 2 * var(--space), 72rem);
+      margin-inline: auto;
+      padding-block: calc(var(--space) * 1.5);
+
+      &:focus {
+        outline: none;
+      }
+    }
+    & nav ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem var(--space);
+    }
+  }
+
+  .part {
+    display: grid;
+    gap: var(--space);
+    margin-block-start: var(--space);
+    /* Lets a wide table or a line of code scroll by itself, and not widen the page. */
+    &,
+    & > * {
+      min-inline-size: 0;
+    }
+  }
+
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem var(--space);
+
+    & > button {
+      margin-inline-start: auto;
+    }
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: 0.75rem;
+
+    &.start {
+      justify-content: start;
+    }
+  }
+
+  .find {
+    container-type: inline-size;
+
+    & .problem {
+      display: none;
+    }
+    @container (inline-size > 40rem) {
+      & form {
+        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+        align-items: end;
+        gap: var(--space);
+      }
+    }
+  }
+
+  .person {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space);
+    margin-inline-start: auto;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+}
+
+@layer components {
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.25rem;
+    font-stretch: 115%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .skip {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-start: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--surface);
+
+    &:not(:focus) {
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: clip;
+      white-space: nowrap;
+    }
+  }
+
+  nav a {
+    display: block;
+    padding-block: 0.5rem;
+    color: var(--text);
+    text-decoration: none;
+    border-block-end: 3px solid transparent;
+
+    &:hover {
+      border-color: var(--edge);
+    }
+    &[aria-current] {
+      border-color: var(--link);
+      font-weight: 600;
+    }
+  }
+
+  .field {
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .optional {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .hint {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  .choice {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 0.6rem;
+
+    & label {
+      padding-block: 0.35rem;
+      font-weight: 400;
+    }
+    & .hint {
+      grid-column: 2;
+    }
+  }
+
+  .scroller {
+    overflow-x: auto;
+  }
+
+  .number {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  /* A number that is cut off could be read as another, so its heading makes room. */
+  thead .number {
+    white-space: normal;
+  }
+
+  .row-actions {
+    display: flex;
+    gap: var(--space);
+  }
+
+  td .quiet {
+    padding-block: 0;
+  }
+
+  .empty {
+    color: var(--muted);
+  }
+
+  .tag {
+    display: inline-block;
+    padding: 0.1rem 0.6rem;
+    border: 1px solid var(--edge);
+    border-radius: 99px;
+    font-size: 0.9rem;
+    font-weight: 500;
+  }
+
+  summary {
+    padding-block: 0.5rem;
+    color: var(--link);
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  pre {
+    max-block-size: 24rem;
+    padding: 1rem;
+    overflow: auto;
+    background: var(--raised);
+    border-radius: var(--radius);
+    font-size: 0.85rem;
+  }
+
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: var(--space);
+
+    & > div {
+      padding: var(--space);
+      background: var(--raised);
+      border-radius: var(--radius);
+    }
+    & dt {
+      font-weight: 500;
+    }
+    & dd {
+      margin: 0;
+    }
+    & .figure {
+      font-size: var(--step-1);
+      font-weight: 650;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--space);
+
+    & dt {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    & dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    & .big {
+      font-size: var(--step-2);
+      font-weight: 600;
+    }
+  }
+
+  .secret {
+    display: block;
+    padding: 0.75rem 1rem;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .problem {
+    color: var(--bad);
+    font-weight: 600;
+
+    /* It stays on the page, so that a problem is read out when it appears. */
+    &:empty {
+      position: absolute;
+    }
+  }
+
+  .notice {
+    display: grid;
+    justify-items: start;
+    gap: var(--space);
+    margin: var(--space);
+  }
+
+  .loading {
+    padding: var(--space);
+    color: var(--muted);
+  }
+
+  .sign-in .actions > button {
+    flex: 1;
+  }
+}

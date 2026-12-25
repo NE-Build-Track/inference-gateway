@@ -1,11 +1,11 @@
 # Livepeer deployment
 
 This directory contains two independent Docker Compose projects. Neither requires another
-application checkout. The gateway is built from this repository; every other image is pulled.
+application checkout. The gateway and the portals are built from this repository; every other image is pulled.
 
 | Project | Components | Persistent state |
 | --- | --- | --- |
-| `gateway/compose.yaml` | Gateway, discovery, optional on-chain discovery, Clearinghouse and payment signer | User/retail DB, engine DB, payment DB and signer state |
+| `gateway/compose.yaml` | Gateway, discovery, Clearinghouse and payment signer; optionally on-chain discovery and the web portals | User/retail DB, engine DB, payment DB, signer state, and the portals' sessions |
 | `orchestrator/compose.yaml` | `livepeer/node` orchestrator and local vLLM | Model cache and orchestrator payment state |
 
 ## Gateway configuration and build
@@ -18,7 +18,7 @@ chmod 600 deploy/livepeer/gateway/.env
 scripts/build-images.sh
 ```
 
-The script builds only the gateway, locally, and never publishes. Set `IMAGE_TAG` to name a build, for example
+The script builds only the gateway unless you name other services. It builds locally, and never publishes. Set `IMAGE_TAG` to name a build, for example
 `IMAGE_TAG=my-build scripts/build-images.sh`. Don't use `v0.3.0`: these files are 0.5.0's, and v0.3.0's published images need
 settings they no longer have ([upgrading](../../docs/OPERATIONS.md#upgrading-from-v030-to-v040)).
 
@@ -166,6 +166,40 @@ The same work can be done over HTTP, by an admin UI for example. Set `GATEWAY_AD
 gateway again. Compose publishes that port on the host's loopback address only; keep it off the internet. See
 [the admin API](../../docs/product-specs/admin-api.md) for the first key, the endpoints, and Builder Core's own API, which
 adds to the gateway's allowance when it runs low.
+
+## The web portals
+
+Two optional services give your staff and your customers [web pages](../../portal/README.md). They need a gateway built from these
+files: v0.5.0 lacks the calls they make.
+
+1. Put your name, colours and logo in [`portal/brand`](../../portal/README.md#working-on-it). They become part of the image, so it isn't published: each operator builds their own.
+2. In `.env`, set `GATEWAY_ADMIN_PORT=8001`, and start the gateway again.
+3. Make a key for each portal. The user they belong to is you, not a customer:
+
+   ```sh
+   docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway users create "Portals" --unlimited
+   docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway keys create USER_ID --name "Staff portal" --scopes admin
+   docker compose -f deploy/livepeer/gateway/compose.yaml exec gateway gateway keys create USER_ID --name "Customer portal" --scopes portal
+   ```
+
+4. In `.env`, set the keys, the addresses and the Resend settings, all listed at the end of `.env.example`.
+5. Build and start:
+
+   ```sh
+   scripts/build-images.sh portal-staff portal-customer
+   docker compose -f deploy/livepeer/gateway/compose.yaml up -d portal-staff portal-customer
+   ```
+
+**Customers** need an HTTPS address. Have your proxy pass it to `127.0.0.1:8003`, and add each visitor's address to `X-Forwarded-For`. It also needs
+an HTTPS address for the API, passed to `127.0.0.1:8000`.
+
+**Staff** pages must stay private. From another computer, use `ssh -L 8002:localhost:8002 YOUR_SERVER` and open `http://localhost:8002`. For a private
+HTTPS address instead, set `PORTAL_STAFF_URL`.
+
+**What each container can reach.** The portals share a network with the gateway only, so the one on the internet can't reach the signer
+or Clearinghouse. Each gets its own key and nothing else from `.env`.
+
+If a portal doesn't start, `docker compose logs` names the setting that is wrong. The portals can stop without disturbing the gateway.
 
 ## Local vLLM orchestrator
 

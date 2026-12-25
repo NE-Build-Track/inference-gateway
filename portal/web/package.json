@@ -1,0 +1,46 @@
+{
+  "name": "inference-portal-web",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "generate": "orval",
+    "types": "tsc --noEmit",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write .",
+    "test": "vitest run --coverage",
+    "test:rules": "node --test rules/*.test.ts",
+    "journeys": "playwright test",
+    "build": "vite build --mode staff && vite build --mode customer",
+    "dev:staff": "vite --mode staff",
+    "dev:customer": "vite --mode customer"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "5.3.1",
+    "@tanstack/react-query": "5.108.9",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.5"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "orval": "8.54.0",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2",
+    "vitest-browser-react": "2.3.0"
+  }
+}

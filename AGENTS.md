@@ -32,12 +32,23 @@ The repository is the source of truth; record durable decisions here.
 12. Do not log prompts, tool arguments/results, secrets, or raw backend exceptions.
 13. Never add co-author attribution or trailers to commit messages or PR descriptions.
 
+## Web pages
+
+The portal's pages are in `portal/web`; read [its guide](portal/README.md) first. Three skills in `.claude/skills` guide them:
+
+- `modern-css`: all styling. Use the platform; add no CSS or component library.
+- `semantic-html`: which elements a view uses. Its ban on CSS, classes and scripts is for static pages, so it doesn't apply.
+- `google-seo`: only pages that anyone can open. Everything behind sign-in stays `noindex`.
+
 ## Commands
 
 - `uv sync --locked`: install the reproducible environment.
 - `make run`: start on loopback port 8000.
 - `uv run python -m inference_gateway --port 8001`: isolate a worktree's server.
 - `make check`: run the same checks as CI.
+- `make check-portal`: check the portal, which has its own packages.
+- `make check-portal-journeys`: walk through the portal's pages in three browsers.
+- `make run-portal`: try the portal's pages on this computer. No email is sent.
 - `make format`: apply lint fixes and formatting.
 - `uv build`: build wheel and source distribution.
 

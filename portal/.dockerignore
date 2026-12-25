@@ -1,0 +1,25 @@
+# Only what the Dockerfile copies may enter a build, so a new file is left out by default.
+*
+!brand
+!server/pyproject.toml
+!server/uv.lock
+!server/.python-version
+!server/src
+!web/package.json
+!web/pnpm-lock.yaml
+!web/pnpm-workspace.yaml
+!web/tsconfig.json
+!web/orval.config.ts
+!web/vite.config.ts
+!web/brand.plugin.ts
+!web/api
+!web/apps
+!web/src
+
+# Never, even inside those.
+**/__pycache__
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+web/src/api/generated

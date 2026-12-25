@@ -22,7 +22,8 @@ On the public port every one of these paths is a 404.
 
 ## Endpoints
 
-`GET /admin/openapi.json` describes the request bodies. It needs a key too. The customer portal has
+`GET /admin/openapi.json` describes every request and every answer, so a typed client can be generated from it. It needs a key
+too. Money is always a decimal string, and times are Unix seconds. The customer portal has
 [its own endpoints](#for-the-customer-portal), under `/portal`.
 
 | Endpoint | What it does |
@@ -31,13 +32,14 @@ On the public port every one of these paths is a 404.
 | `GET`, `PATCH /admin/users/{id}` | Read a user, or change `name`, `email`, `disabled` or `billing` |
 | `GET /admin/users/{id}/balance` | The balance, what running requests hold, and what is available |
 | `GET`, `POST /admin/users/{id}/credits` | List credits, or add one with `amount`, `reason` and `operation_id` |
-| `GET`, `POST /admin/users/{id}/keys` | List keys, or create one with `name`, `scopes` and `expires` |
+| `GET`, `POST /admin/users/{id}/keys` | List keys with their `scopes`, or create one with `name`, `scopes` and `expires` |
 | `POST /admin/keys/{id}/rotate`, `/revoke` | Replace a key, or end it |
 | `GET`, `POST /admin/prices` | List prices, or set a model's price |
 | `POST /admin/prices/{version}/retire` | Stop selling the model with this price |
 | `GET /admin/requests`, `/admin/requests/{id}` | Requests with their charges, network cost and Builder Core job ID |
 | `POST /admin/requests/{id}/adjustments` | Correct a charge with `amount`, `reason` and `operation_id` |
 | `POST /admin/requests/{id}/reconcile` | Look up the network cost again |
+| `GET /admin/totals` | [Requests, sales, network cost and margin](#totals), for any number of requests |
 | `GET /admin/usage`, `/admin/costs`, `/admin/wholesale` | [Reports](../design-docs/accounting.md#reporting-api) |
 | `GET /admin/audit` | [The change log](#the-change-log) |
 
@@ -62,6 +64,21 @@ requests hold, and what is available. While `has_more` is true, send the last us
 | --- | --- |
 | `search` | Users with this text in their name or email address, or with exactly this ID |
 | `balance_below` | Prepaid users who aren't disabled and have less than this amount |
+| `user_ids` | The users with these IDs, up to 1000. Repeat it for each. An ID that nobody has is left out |
+
+### Totals
+
+`GET /admin/totals` adds up everything from `start_time` until `end_time`, or until now. Unlike the reports, it has no limit on the
+number of requests, and takes up to 366 days. It answers with a `total` and its parts:
+
+| Parameter | What it does |
+| --- | --- |
+| `by` | `model`, `user` or `day`. The largest charge comes first, or the newest day. A day starts at the same time of day as `start_time` |
+| `limit` | How many parts, 100 unless you say otherwise. `has_more` says whether some are left out. The `total` always has them all |
+
+`charges`, `costs` and `margins` are exact, with one amount for each currency. An amount that isn't known yet can't be added, so
+`charge_unknown`, `cost_unknown` and `margin_unknown` count the requests that are left out. A margin covers only the requests whose charge and
+cost are both known, in one currency.
 
 ### A user's email address
 
@@ -83,6 +100,7 @@ gateway keys create USER_ID --name portal --scopes portal
 | `POST /portal/users/find` | Finds one user by exact `email`, sent in the body |
 | `GET /portal/users/{id}` | That user's name, address, billing and currency |
 | `GET /portal/users/{id}/balance`, `/credits` | Their balance, and the money added to it |
+| `GET /portal/users/{id}/totals` | What they used and were charged, by `model` or `day`, as [the totals](#totals) do without the network's costs |
 | `GET /portal/users/{id}/requests`, `/usage`, `/costs` | Their requests and charges, with the [reports' parameters](../design-docs/accounting.md#reporting-api) |
 | `GET`, `POST /portal/users/{id}/keys` | Lists their keys, or creates one with `name`, `scopes` and `expires` |
 | `POST /portal/users/{id}/keys/{key_id}/rotate`, `/revoke` | Replaces a key of theirs, or ends it |

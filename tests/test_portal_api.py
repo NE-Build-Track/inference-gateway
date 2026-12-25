@@ -17,6 +17,8 @@ from inference_gateway.cli import main
 from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Conflict, Price, email_address
 
+PARTS = ("", "/balance", "/credits", "/keys", "/requests", "/usage", "/costs", "/totals")
+
 
 class Portal(Office):
     def __init__(self, tmp_path):
@@ -36,7 +38,7 @@ def office(tmp_path):
 async def test_the_portal_key_opens_only_the_portals_routes(office):
     private = create_admin_app(office.ledger)
     found = routes(private)
-    assert len([p for _, p in found if p.startswith("/portal/")]) == 12
+    assert len([p for _, p in found if p.startswith("/portal/")]) == 13
     async with office.client(office.portal, private) as c:
         for method, path in found:
             if not path.startswith("/portal/"):
@@ -174,6 +176,13 @@ async def test_a_customer_sees_their_usage_and_no_costs_or_notes(office):
         ]
         (day,) = (await c.get(office.path + "/usage", params=grouped)).json()["data"]
         assert day["results"][0]["num_model_requests"] == 1
+        for by, name in (("model", "fake-model"), ("day", None)):
+            added = (await c.get(office.path + "/totals", params={**window, "by": by})).json()
+            (part,) = added["data"]
+            assert part["model"] == name and part["requests"] == added["total"]["requests"] == 1
+            assert [Decimal(a["amount"]) for a in added["total"]["charges"]] == [charged]
+        others = await c.get(office.path + "/totals", params={**window, "by": "user"})
+        assert others.status_code == 400
         balance = (await c.get(office.path + "/balance")).json()
         assert Decimal(balance["available"]) == 5 - charged
         (credit,) = (await c.get(office.path + "/credits")).json()["data"]
@@ -182,7 +191,7 @@ async def test_a_customer_sees_their_usage_and_no_costs_or_notes(office):
         async with office.client(app=create_admin_app(office.ledger)) as admin:
             same = await admin.get(office.path + "/requests", params=window)
             assert same.json()["data"] == [row]
-        for part in ("", "/balance", "/credits", "/keys", "/requests", "/usage", "/costs"):
+        for part in PARTS:
             text = (await c.get(office.path + part, params=window)).text
             for secret in ("private note", "op-secret", "wholesale", "margin", "backend", "job_id"):
                 assert secret not in text, (part, secret)
@@ -312,7 +321,20 @@ async def test_users_are_searched_and_paged_by_name(office):
             ("nobody", []),
         ):
             assert {u["id"] for u in (await page(search=text))[0]} == set(expected), text
-        for wrong in ({"limit": 0}, {"limit": 1001}, {"balance_below": "NaN"}):
+        chosen, more = await page(user_ids=[ids[5], ids[0], ids[0], "nobody"])
+        assert {u["id"] for u in chosen} == {ids[0], ids[5]} and not more
+        assert [u["id"] for u in (await page(user_ids=ids, search="zoe"))[0]] == ids[5:]
+        assert (await page(user_ids=ids, limit=6)) == (
+            [u for u in everyone if u["id"] in ids],
+            False,
+        )
+        assert (await page(user_ids="nobody"))[0] == []
+        for wrong in (
+            {"limit": 0},
+            {"limit": 1001},
+            {"balance_below": "NaN"},
+            {"user_ids": ["x"] * 1001},
+        ):
             assert (await c.get("/admin/users", params=wrong)).status_code == 400
         assert (await c.get("/admin/users", params={"after": "none"})).status_code == 404
 

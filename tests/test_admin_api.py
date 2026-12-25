@@ -10,6 +10,8 @@ from decimal import Decimal
 import httpx2
 import pytest
 from openai import AsyncOpenAI
+from pydantic import TypeAdapter
+from starlette.routing import Match
 
 from inference_gateway.adapters.admin_api import create_admin_app
 from inference_gateway.adapters.ledger import SQLiteLedger
@@ -19,11 +21,13 @@ from inference_gateway.config import Settings
 from inference_gateway.core.accounting import Price
 from inference_gateway.runtime import load_settings
 
+PRIVATE = "Inference gateway admin API"
 CHAT = {"model": "fake-model", "messages": [{"role": "user", "content": "hi"}]}
 
 
 class Office:
     def __init__(self, tmp_path):
+        self.answered = set()  # The private operations that gave an answer.
         self.ledger = SQLiteLedger(str(tmp_path / "retail.db"))
         self.ledger.set_price(Price("v1", "fake-model", "usd", Decimal(1), Decimal(2)))
         self.operator = self.ledger.create_user("Operator", "unlimited")
@@ -36,10 +40,26 @@ class Office:
 
     @asynccontextmanager
     async def client(self, key=None, app=None):
-        transport = httpx2.ASGITransport(app=app or create_admin_app(self.ledger))
+        app = app or create_admin_app(self.ledger)
+        transport = httpx2.ASGITransport(app=app)
+
+        async def as_described(response):
+            """Every private answer in these tests has exactly the fields its description gives."""
+            if app.title != PRIVATE or not response.is_success:
+                return
+            request = response.request
+            scope = {"type": "http", "method": request.method, "path": request.url.path}
+            (route,) = [r for r in app.routes if r.matches(scope)[0] == Match.FULL]
+            content = await response.aread()
+            TypeAdapter(route.response_model).validate_json(content, strict=True, extra="forbid")
+            self.answered.add(route.name)
+
         headers = {"Authorization": f"Bearer {key or self.admin}"}
         async with httpx2.AsyncClient(
-            transport=transport, base_url="http://t", headers=headers
+            transport=transport,
+            base_url="http://t",
+            headers=headers,
+            event_hooks={"response": [as_described]},
         ) as c:
             yield c
 

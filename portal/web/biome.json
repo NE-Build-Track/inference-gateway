@@ -1,0 +1,58 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["**", "!api", "!src/api/generated"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "javascript": { "formatter": { "quoteStyle": "single", "semicolons": "asNeeded" } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
+        "useExhaustiveDependencies": "error"
+      },
+      "style": {
+        "noRestrictedGlobals": {
+          "level": "error",
+          "options": { "deniedGlobals": { "fetch": "Only src/api/request.ts calls the network." } }
+        }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/api/request.ts", "journeys/**"],
+      "linter": { "rules": { "style": { "noRestrictedGlobals": "off" } } }
+    },
+    {
+      "includes": ["src/**/*.view.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@tanstack/react-query": "A view takes props. Load data in a queries file, and call it from a page."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "**/api/**",
+                      "**/*.queries",
+                      "**/*.queries.ts",
+                      "**/*.model",
+                      "**/*.model.ts"
+                    ],
+                    "message": "A view takes props. Its page loads the data, and a model file changes its shape."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
