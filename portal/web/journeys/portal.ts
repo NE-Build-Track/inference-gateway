@@ -5,7 +5,7 @@ export { expect }
 export const STAFF = 'http://localhost:18102'
 export const CUSTOMER = 'http://localhost:18103'
 const MAIL = 'http://localhost:18104'
-export const GATEWAY = 'http://127.0.0.1:18105'
+const GATEWAY = 'http://127.0.0.1:18105'
 
 type Sent = { to: string[]; text: string }
 
@@ -74,4 +74,14 @@ export async function looksRight(page: Page): Promise<void> {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(wide, 'the page scrolls sideways on a phone').toBeLessThanOrEqual(320)
   if (size) await page.setViewportSize(size)
+}
+
+/** Uses a key as a customer's program would, and gives the answer's status. */
+export async function callModel(key: string): Promise<number> {
+  const answer = await fetch(`${GATEWAY}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'fake-model', messages: [{ role: 'user', content: 'Hi' }] }),
+  })
+  return answer.status
 }

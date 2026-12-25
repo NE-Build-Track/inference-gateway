@@ -171,6 +171,8 @@ test('shows the balance, what is held, and the newest credit first', async () =>
   const page = await render(<StaffApp />)
   await expect.element(page.getByRole('heading', { name: 'Ann' })).toBeVisible()
   expect(document.title).toBe('Ann · Relaywell')
+  const credits = page.getByRole('region', { name: 'Credits, the newest first' })
+  await expect.element(credits).toBeVisible()
   const facts = page.getByRole('definition').elements()
   expect(facts.map((fact) => fact.textContent)).toEqual([
     'None',
@@ -180,8 +182,6 @@ test('shows the balance, what is held, and the newest credit first', async () =>
     '$5.00',
     '$0.05',
   ])
-  const credits = page.getByRole('region', { name: 'Credits, the newest first' })
-  await expect.element(credits).toBeVisible()
   const rows = credits.getByRole('row').elements().slice(1)
   expect(rows.map((row) => [...row.children].slice(1).map((cell) => cell.textContent))).toEqual([
     ['Refund', '-$1.00'],
@@ -270,6 +270,19 @@ test('credit shows what will change, and a repeated try carries the same ID', as
   // Both the balance and the list were read again, also after the try that seemed to fail.
   const read = asked.filter((a) => a.call === 'GET /api/users/user_1').length
   expect(read).toBeGreaterThanOrEqual(3)
+})
+
+test('a problem is shown at once, also while nothing else answers', async () => {
+  openAnn({
+    'GET /api/users/user_1': [{ body: ann }, new Promise<never>(() => {})],
+    'PATCH /api/users/user_1': refusal(502, "The gateway isn't answering"),
+  })
+  const page = await render(<StaffApp />)
+  await page.getByRole('button', { name: 'Disable' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Disable' }).click()
+  await expect.element(dialog.getByRole('alert')).toHaveTextContent("The gateway isn't answering")
+  await expect.element(dialog.getByRole('button', { name: 'Disable' })).toBeEnabled()
 })
 
 test('taking credit back says so, and a used ID says that the earlier try went through', async () => {

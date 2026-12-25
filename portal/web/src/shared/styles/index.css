@@ -118,8 +118,9 @@
     font-weight: 600;
   }
 
-  input:not([type="radio"], [type="checkbox"]) {
+  :is(input:not([type="radio"], [type="checkbox"]), select) {
     inline-size: 100%;
+    min-block-size: 3rem;
     padding: 0.7rem 0.9rem;
     background: var(--surface);
     border: 1px solid var(--edge);
@@ -253,7 +254,7 @@
     padding-inline-end: 0;
   }
 
-  time {
+  :is(td, th) time {
     white-space: nowrap;
   }
 }
@@ -346,7 +347,7 @@
     }
     @container (inline-size > 40rem) {
       & form {
-        grid-template-columns: 2fr 1fr auto;
+        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
         align-items: end;
         gap: var(--space);
       }
@@ -450,10 +451,10 @@
   .row-actions {
     display: flex;
     gap: var(--space);
+  }
 
-    & button {
-      padding-block: 0;
-    }
+  td .quiet {
+    padding-block: 0;
   }
 
   .empty {
@@ -467,6 +468,22 @@
     border-radius: 99px;
     font-size: 0.9rem;
     font-weight: 500;
+  }
+
+  summary {
+    padding-block: 0.5rem;
+    color: var(--link);
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  pre {
+    max-block-size: 24rem;
+    padding: 1rem;
+    overflow: auto;
+    background: var(--raised);
+    border-radius: var(--radius);
+    font-size: 0.85rem;
   }
 
   .facts {

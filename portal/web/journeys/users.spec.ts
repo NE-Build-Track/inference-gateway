@@ -1,13 +1,4 @@
-import { CUSTOMER, expect, GATEWAY, looksRight, STAFF, signIn, test } from './portal.ts'
-
-async function callModel(key: string): Promise<number> {
-  const answer = await fetch(`${GATEWAY}/v1/chat/completions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'fake-model', messages: [{ role: 'user', content: 'Hi' }] }),
-  })
-  return answer.status
-}
+import { CUSTOMER, callModel, expect, looksRight, STAFF, signIn, test } from './portal.ts'
 
 test('a user is added, given credit and a key, and later disabled', async ({
   page,

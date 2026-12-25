@@ -32,10 +32,3 @@ export function creditPlan(user: User, { amount, reason }: CreditDraft): CreditP
     reason,
   }
 }
-
-/** The one refusal that says something about an earlier try, and not about this one. */
-export function creditProblem(error: { status?: number; message: string } | null): string | null {
-  return error?.status === 409
-    ? 'An earlier try went through after all. Close this, and look at the list before you try again'
-    : (error?.message ?? null)
-}
