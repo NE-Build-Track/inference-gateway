@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 
 import anyio
@@ -58,7 +58,7 @@ async def forward(
     stream = None
     body = None
     iterator = None
-    recorded = False
+    recorded = whole = left = False
     limit = request.answer_limit
     observer: UsageObserver | SpeechObserver | TranscriptObserver | WholeAnswerObserver
     if request.endpoint == "moderations":
@@ -105,7 +105,7 @@ async def forward(
             iterator = stream.__aiter__()
 
             async def chunks() -> AsyncGenerator[bytes, None]:
-                nonlocal outcome
+                nonlocal outcome, whole
                 assert stream is not None and iterator is not None
                 answered = 200 <= stream.status_code < 300
                 hidden = (
@@ -122,6 +122,7 @@ async def forward(
                             raw = b""  # Sent whole below, in the format the client asked for.
                     if raw:
                         yield raw
+                    whole = isinstance(observer, UsageObserver) and observer.terminal
                 if answered:
                     if hidden is not None and (rest := hidden.finish()):
                         yield rest
@@ -153,7 +154,12 @@ async def forward(
                 answer = (*kept, ("content-type", CONVERTED[request.transcript][1]))
             yield NativeDelivery(stream.status_code, answer, body)
     except (asyncio.CancelledError, GeneratorExit):
-        outcome = "disconnected"
+        outcome, left = "disconnected", True
+        if whole:  # SDKs hang up at the end marker, often before the runner closes its stream.
+            outcome = "failed"
+            with suppress(BackendError):
+                observer.finish(require_usage=request.stream_usage != "absent")
+                outcome = "succeeded"
         raise
     finally:
         with anyio.CancelScope(shield=True):
@@ -165,6 +171,8 @@ async def forward(
                         finally:
                             if outcome != "succeeded":
                                 await stream.disconnected()
+                            elif left:
+                                await stream.complete()
                     finally:
                         try:
                             if body is not None:

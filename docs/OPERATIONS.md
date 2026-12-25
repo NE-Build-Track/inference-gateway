@@ -73,8 +73,8 @@ are reachable from the host.
 On validated routes, gateway logs connect `request_id` to `job_id` through `livepeer_job_started`
 and `livepeer_job_closed`. Native routes, including System One, log one `native_request_finished`
 record per request, with `request_id`, `endpoint`, the HTTP `status`, the `outcome` and `elapsed_s`
-from admission, and never a body. A delivered and charged stream can still show `disconnected`; see
-the [debt tracker](exec-plans/tech-debt-tracker.md). Correlate native requests with Builder Core
+from admission, and never a body. `disconnected` means that the client left before the answer's end; hanging up at the
+end marker, as OpenAI's SDKs do, is `succeeded`. Correlate native requests with Builder Core
 through the `x-request-id` header, the registry's request record and Core's matching operation
 reference. `ledger_write_delayed` means that the accounting database was locked for over five seconds, or its disk is full. The gateway
 keeps the charge, tries again every few seconds, and answers new requests with 503 until `ledger_caught_up`. Find what
@@ -126,6 +126,8 @@ keeps the data, but v0.5.0 then refuses it.
   [follow the pages](product-specs/admin-api.md#find-users).
 - **`GET /admin/users/{id}/keys` now gives `scopes` as a list**, `["inference"]`. It was a string with JSON inside.
 - **A locked accounting database no longer loses charges.** Until it is free, new requests get a 503 instead of a 500.
+- **Finished chats now show as `succeeded`.** Many were recorded as `disconnected`, because OpenAI's SDKs hang up at the end marker.
+  Their charges were right. Old records stay as they are.
 - **The log warns before [the gateway's allowance](#the-gateways-allowance) runs out.** Set an alert on `allowance_low`.
 - **[Web pages](../portal/README.md) for your staff and customers** are new, and optional. [Two more services](../deploy/livepeer/README.md#the-web-portals) in
   Compose run them. Compose now puts the gateway on a second network, `portal`, so the next `up` starts the gateway again.

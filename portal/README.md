@@ -99,6 +99,7 @@ A customer picks an endpoint and a model, fills in a form, and reads the answer 
 **Realtime is a phone call with a model.** It is paid by the minute while it is open, also while nobody speaks, and the page shows the time and the cost so far.
 
 - A person talks, types, or does both, and can interrupt an answer. The browser asks for the microphone before the call starts.
+- If the model fails, the page says so in plain words, and the call goes on. What the model's program reported isn't shown.
 - Hanging up ends the call, and so does leaving the page. So do two minutes in which nobody says anything.
 - **Let your proxy pass WebSockets** to the customer portal, and leave them open as long as [the longest session](../docs/product-specs/realtime.md#configure-a-realtime-model).
 - A microphone needs an `https://` address, or `localhost`. Firefox also needs something to play sound with. Without it, the page says so before the call starts.

@@ -22,6 +22,8 @@ const sound = (item_id: string, seconds: number) => ({
 })
 const begun = { type: 'response.created', response: {} }
 const done = { type: 'response.done', response: {} }
+const refused = (message: string, more: object = {}) =>
+  ({ type: 'error', error: { type: 'invalid_request_error', message, ...more } }) as never
 
 let lines: ReturnType<typeof sockets>
 beforeEach(() => {
@@ -154,9 +156,9 @@ test.each(['speaking', 'typing'])('somebody interrupts an answer by %s', async (
   expect(cut?.audio_end_ms).toBeLessThan(5000)
   // A model that hears speech stops by itself.
   expect(line.of('response.cancel')).toHaveLength(cancels ? 1 : 0)
-  line.tell({ type: 'error', error: { message: 'Something else' } } as never)
+  line.tell(refused('Something else'))
   // An answer had ended already, which the page needn't tell.
-  line.tell({ type: 'error', error: { event_id: 'aside', message: 'Nothing to cancel' } } as never)
+  line.tell(refused('Nothing to cancel', { event_id: 'aside' }))
   await expect.element(page.getByText('Something else')).toBeVisible()
   await expect.element(page.getByText('Nothing to cancel')).not.toBeInTheDocument()
   line.tell(begun)
@@ -223,10 +225,24 @@ test('a microphone whose sound cannot be read is let go', async () => {
   expect(heard.map(({ readyState }) => readyState)).toEqual(['ended'])
 })
 
+test("a model that can't answer says so in plain words, and the call goes on", async () => {
+  const { page, line, status } = await calling()
+  line.tell(...started, begun)
+  // As a real runner sent it, once its own language model had gone.
+  const own = { type: 'server_error', code: 'generation_failed' }
+  line.tell(refused('[Errno 104] Connection reset by peer', own))
+  line.tell({ type: 'response.done', response: { status: 'failed' } } as never)
+  await expect.element(page.getByText(/The model had a problem and couldn't answer/)).toBeVisible()
+  await expect.element(page.getByText(/Errno/)).not.toBeInTheDocument()
+  await expect.element(status).toHaveTextContent('Listening')
+  line.tell(begun)
+  await expect.element(page.getByText(/The model had a problem/)).not.toBeInTheDocument()
+})
+
 test('a call that is refused says why, once', async () => {
   const { page, line } = await calling()
   const message = 'Every runner is busy. Try again in a minute'
-  line.tell({ type: 'error', error: { message } } as never)
+  line.tell(refused(message))
   line.close(1008)
   await expect.element(page.getByRole('alert')).toHaveTextContent(message)
   expect(page.getByText(message).elements()).toHaveLength(1)

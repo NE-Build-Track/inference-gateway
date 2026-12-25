@@ -351,6 +351,7 @@ async def every_sdk_holds_a_conversation(net: Network) -> None:
         assert "mock-chat" in {m.id async for m in sdk.models.list()}
         assert "mock-chat" in {m.id async for m in claude.models.list()}
     assert await settled(net, 12) == [whole] * 6 + [(3 + 2 * 2) * MILLIONTH] * 3 + [0] * 3
+    assert [row["outcome"] for row in net.rows[:6]] == ["succeeded"] * 6
 
 
 async def a_state_is_judged(net: Network) -> None:
@@ -403,6 +404,7 @@ async def older_completions_work(net: Network) -> None:
     charges = await settled(net, 5)
     assert charges[:3] == [full] * 3 and charges[4] == 0
     assert charges[3] in {(3 + n * 2) * MILLIONTH for n in (1, 2)}
+    assert [row["outcome"] for row in net.rows[:4]] == ["succeeded"] * 3 + ["disconnected"]
 
 
 async def conversations_are_compacted_and_counted(net: Network) -> None:
