@@ -24,6 +24,7 @@ import {
   MODERATION,
   RESPONSES_COUNT,
 } from './texts/tools.tsx'
+import { VoicePanel } from './voice/VoicePanel.tsx'
 
 /** What tries each endpoint, by its place in the address. */
 export const PANELS: Record<string, ComponentType<PanelProps>> = {
@@ -42,6 +43,7 @@ export const PANELS: Record<string, ComponentType<PanelProps>> = {
   speech: (props) => <Trial {...props} of={SPEECH} form={(state) => <SpeechForm {...state} />} />,
   transcription: (props) => <RecordingPanel {...props} of={TRANSCRIPTION} />,
   translation: (props) => <RecordingPanel {...props} of={TRANSLATION} />,
+  realtime: VoicePanel,
   messages: (props) => <ChatPanel {...props} api="messages" />,
   'messages-token-count': (props) => <TextPanel {...props} of={MESSAGES_COUNT} />,
   'anthropic-models': ModelsPanel,

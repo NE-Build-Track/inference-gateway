@@ -2,6 +2,7 @@
 import '@anthropic-ai/sdk'
 import '@typesafe-ai/sdk'
 import 'openai'
+import 'openai/realtime/websocket'
 import '../customer/playground/PlaygroundPage.tsx'
 import { render } from 'vitest-browser-react'
 import type { CustomerRequest, PriceForSale } from '../api/generated/customer.ts'
@@ -16,6 +17,7 @@ const PRICES: PriceForSale[] = [
   { model: 'painter', unit: 'image', currency: 'usd', per_image: '0.03' },
   { model: 'speaker', unit: 'character', currency: 'usd', per_million_characters: '1' },
   { model: 'listener', unit: 'minute', currency: 'usd', per_minute: '0.6' },
+  { model: 'caller', unit: 'minute', currency: 'usd', per_minute: '0.6' },
 ]
 const TALKS = [
   'chat_completions',
@@ -36,6 +38,7 @@ const SERVED = [
   { model: 'painter', endpoints: ['image_generations', 'image_edits', 'image_variations'] },
   { model: 'speaker', endpoints: ['speech'] },
   { model: 'listener', endpoints: ['transcriptions', 'translations'] },
+  { model: 'caller', endpoints: ['realtime'] },
   { model: 'unpriced', endpoints: TALKS },
 ]
 

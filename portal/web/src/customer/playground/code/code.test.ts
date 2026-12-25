@@ -108,3 +108,23 @@ test.each(TOOLS.filter((tool) => tool.endpoint !== null))('$slug reads its own a
     expect(sample.code).not.toMatch(/(print|console\.log)\(answer\)/)
   }
 })
+
+test('a call is a program that opens a socket, with an address of its kind', () => {
+  const session = { type: 'realtime', instructions: 'Be brief' }
+  const { python, javascript } = code('realtime', { model: 'caller', session })
+  expect(python).toContain(`client = OpenAI(base_url="${URL}/v1", api_key="your key", max_retries=0)
+with client.realtime.connect(model="caller") as call:
+    call.session.update(session={
+        "type": "realtime",
+        "instructions": "Be brief",
+    })
+    call.conversation.item.create(item={
+        "type": "message",`)
+  expect(javascript).toContain("baseURL: 'wss://api.example.com/v1'")
+  expect(javascript).toContain(`const call = new OpenAIRealtimeWS({ model: "caller" }, client)
+call.on('session.created', () => {
+  call.send({
+    type: "session.update",
+    session: {type: "realtime", instructions: "Be brief"},
+  })`)
+})

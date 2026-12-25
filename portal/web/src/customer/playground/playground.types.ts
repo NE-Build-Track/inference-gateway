@@ -20,6 +20,8 @@ export type Offer = {
   price: string
   /** For a million tokens sent, if it is sold by the token. */
   input: string | null
+  /** For a minute, if it is sold by the time. */
+  minute: string | null
   currency: string
 }
 

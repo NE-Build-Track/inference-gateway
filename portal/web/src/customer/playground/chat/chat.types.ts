@@ -24,7 +24,7 @@ export type TranscriptProps = {
   note: string | null
   /** Why the last message has no answer. */
   problem: string | null
-  onRetry: () => void
+  onRetry?: () => void
 }
 
 export type ChatFormProps = {

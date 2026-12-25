@@ -891,6 +891,10 @@ def mock_runner(pace: float = 0) -> Starlette:
         Route(PROFILES[name]["path"], serve(answer), methods=["POST"])
         for name, answer in ANSWERS.items()
     ]
-    app = Starlette(routes=[*routes, Mount("/apps/{runner_id}/app", routes=routes)])
-    app.state.calls, app.state.pace = [], pace
+    from voice import voice_routes  # It uses this module.
+
+    calls: list[str] = []
+    under = Mount("/apps/{runner_id}/app", routes=routes)
+    app = Starlette(routes=[*routes, *voice_routes(calls), under])
+    app.state.calls, app.state.pace = calls, pace
     return app

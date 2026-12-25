@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
+/** A microphone that hears a tone, and that nobody is asked about. */
+const FAKE = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+const FAKED = { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true }
+
 /** Whole journeys against the real portal server and gateway. Build the sites first. */
 export default defineConfig({
   testDir: 'journeys',
@@ -11,8 +15,12 @@ export default defineConfig({
   reporter: [['list']],
   use: { trace: 'retain-on-failure' },
   projects: [
-    { name: 'chromium', use: devices['Desktop Chrome'] },
-    { name: 'firefox', use: devices['Desktop Firefox'] },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { args: FAKE } } },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs: FAKED } },
+    },
+    // It has no stand-in for a microphone.
     { name: 'webkit', use: devices['Desktop Safari'] },
   ],
   webServer: {

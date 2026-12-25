@@ -1,6 +1,6 @@
 # Mock runners
 
-These serve every endpoint except live voice, without a GPU. They test what no runner on the network serves yet, and
+These serve every endpoint without a GPU. They test what no runner on the network serves yet, and
 `make run-portal` uses them, so that the [playground](../../portal/README.md#the-playground) can be tried for free. The models are fake, and nothing is paid. The rest is real:
 
 | Part | `make check` | `make test-mock` |
@@ -28,6 +28,8 @@ make test-mock   # About 15 seconds, on Linux. The first run downloads livepeer/
 - **`mock-image`** makes a picture that fades between two colours. The same words always give the same picture.
 - **`mock-speech`** plays a note for each word, as WAV or raw samples. It refuses the other formats, which need an encoder.
 - **`mock-whisper`** can't hear. It says how long the recording is, and measures that only for WAV.
+- **`mock-voice`** holds a live call. It can't hear words either. It answers what is typed, or says how long somebody spoke, with a note
+  for each word. It checks the events in both directions against the SDK's types.
 - **`mock-flux`** has the fields and limits that the network's FLUX.2 klein runner documents.
 
 A mock can't show how a real model behaves: its speed, its limits, or fields it ignores. Run a paid check when a runner appears.
@@ -38,7 +40,7 @@ Put one of these in the prompt:
 
 | Words | What happens |
 | --- | --- |
-| `[[fail]]` | HTTP 500 |
+| `[[fail]]` | HTTP 500. In a live call it hangs up |
 | `[[none]]` | An answer without its images, results or usage. In speech it does nothing |
 | `[[fewer]]`, `[[extra]]` | One image fewer, or more, than asked for |
 | `[[large]]` | Images that don't compress, about 4 MB each |

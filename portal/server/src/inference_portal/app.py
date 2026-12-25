@@ -22,7 +22,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
-from starlette.requests import ClientDisconnect
+from starlette.requests import ClientDisconnect, HTTPConnection
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from inference_portal import models
@@ -33,6 +33,7 @@ from inference_portal.mail import Mailer, MailError
 from inference_portal.playground import attach_playground
 from inference_portal.settings import Settings
 from inference_portal.store import CODE_SECONDS, Session, Store, TooMany
+from inference_portal.voice import attach_voice
 
 MOST_BODY = 64 * 1024
 PRICES_SECONDS = 60  # Anyone can ask for the prices, so the gateway is asked only this often.
@@ -252,7 +253,7 @@ def create_app(settings: Settings) -> FastAPI:
         )
         return SignedIn(email=email, name=person["name"])
 
-    def signed_in(request: Request) -> tuple[Session, SignedIn]:
+    def signed_in(request: HTTPConnection) -> tuple[Session, SignedIn]:
         """Checked on every call, so that access ends as soon as it is taken away."""
         token = request.cookies.get(session_cookie, "")
         session = store.session(token)
@@ -291,6 +292,8 @@ def create_app(settings: Settings) -> FastAPI:
             return Connection(api_url=api_url)
 
     playground = None if staff else attach_playground(app, settings, signed_in, body_of)
+    if not staff:
+        attach_voice(app, settings, signed_in)
 
     if staff:
 

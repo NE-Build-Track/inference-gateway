@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { Page, TestInfo } from '@playwright/test'
 import { CUSTOMER, expect, looksRight, signIn, test } from './portal.ts'
-import { made, newKey, printed, samples } from './samples.ts'
+import { made, newKey, printed, printedInTurn, samples } from './samples.ts'
 
 /** Each signs in as a customer of their own, because they run at the same time. */
 const TALKS = [
@@ -159,5 +159,38 @@ test('a customer hears a text and writes it down again, and each gives code that
     await page.getByRole('button', { name: 'Write it down' }).click()
     await expect(page.getByRole('row', { name: /^0:01\.0 0:02\.0/ })).toBeVisible()
     await looksRight(page)
+  }
+})
+
+test('a customer talks with a model out loud, and the call gives code that works', async ({
+  page,
+  browserName,
+}, info) => {
+  test.slow()
+  await signIn(page, CUSTOMER, `o-${browserName}@example.com`)
+  const key = await newKey(page)
+  await page.goto(`${CUSTOMER}/playground/realtime`)
+  await expect(page.getByRole('button', { name: 'Start the call' })).toBeVisible()
+  await looksRight(page)
+  const spoken = browserName !== 'webkit'
+  if (!spoken) await page.getByLabel('Use the microphone').uncheck()
+  await page.getByRole('button', { name: 'Start the call' }).click()
+  const talk = page.getByRole('region', { name: 'Conversation' })
+  if (spoken) {
+    await expect(page.getByRole('status')).toHaveText('Hearing you')
+    await page.getByRole('button', { name: 'Microphone off' }).click()
+    await expect(talk.getByText(/I heard: \d+\.\d seconds of sound/)).toBeVisible()
+  }
+  await page.getByLabel('Or type what you want to say').fill('Is the harbour open?')
+  await page.keyboard.press('Enter')
+  await expect(
+    talk.getByText(/I heard: Is the harbour open\?.* short and friendly\.$/),
+  ).toBeVisible()
+  await looksRight(page)
+  await page.getByRole('button', { name: 'Hang up' }).click()
+  await expect(page.locator('.receipt')).toContainText(/seconds? of audio\s*\$0\.\d/)
+  await looksRight(page)
+  for (const said of await printedInTurn(await samples(page), key, info.outputPath())) {
+    expect(said).toContain('I heard: Good morning. I was told: Keep your answers short')
   }
 })
