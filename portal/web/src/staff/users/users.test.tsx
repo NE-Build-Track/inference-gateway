@@ -417,7 +417,7 @@ test('taking credit back says so, and a used ID says that the earlier try went t
   await expect
     .element(dialog.getByRole('alert'))
     .toHaveTextContent(
-      'An earlier try went through after all. Close this, and look at the list before you try again',
+      'An earlier try may have gone through after all. Close this, and check before you try again',
     )
   await userEvent.keyboard('{Escape}')
   await expect.element(dialog).not.toBeInTheDocument()

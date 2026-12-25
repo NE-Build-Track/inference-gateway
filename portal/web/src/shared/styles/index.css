@@ -565,6 +565,21 @@
     margin: var(--space);
   }
 
+  .warning {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem var(--space);
+    padding: 0.9rem var(--space);
+    margin-block-end: var(--space);
+    background: color-mix(in oklab, var(--brand-accent) 18%, var(--surface));
+    border-inline-start: 0.35rem solid var(--brand-accent);
+    border-radius: var(--radius);
+
+    & p {
+      margin: 0;
+    }
+  }
+
   .loading {
     padding: var(--space);
     color: var(--muted);

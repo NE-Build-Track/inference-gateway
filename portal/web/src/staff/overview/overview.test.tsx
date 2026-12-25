@@ -4,6 +4,15 @@ import type { Total, TotalRow } from '../../api/generated/staff.ts'
 import { answers, refusal, ann as zoe } from '../../test/answers.ts'
 import { StaffApp } from '../StaffApp.tsx'
 
+const enough = {
+  status: 'active',
+  currency: 'usd',
+  granted: '100',
+  spent: '12.5',
+  available: '87.5',
+  warn_below: '20',
+  low: false,
+}
 const usd = (amount: string) => [{ amount, currency: 'usd' }]
 const total: Total = {
   requests: 1234,
@@ -37,7 +46,7 @@ const from = (days: number, by: string) =>
 const found = (data: TotalRow[], has_more = false) => ({ body: { total, data, has_more } })
 
 function open(path: string, given: Parameters<typeof answers>[0]) {
-  answers({ 'GET /api/session': zoe, ...given })
+  answers({ 'GET /api/session': zoe, 'GET /api/allowance': { body: enough }, ...given })
   history.replaceState(null, '', path)
 }
 
@@ -124,4 +133,23 @@ test('a quiet day is not an error, and an address with nonsense shows the week',
   history.pushState(null, '', '/?days=9&by=moon')
   dispatchEvent(new PopStateEvent('popstate'))
   await expect.element(page.getByRole('alert')).toHaveTextContent('Too busy')
+})
+
+test('the first page warns before the allowance runs out, or when nobody can tell', async () => {
+  const asked = { [from(7, 'model')]: found([row]) }
+  open('/', { ...asked, 'GET /api/allowance': { body: { ...enough, available: '3', low: true } } })
+  const page = await render(<StaffApp />)
+  await expect
+    .element(page.getByRole('status'))
+    .toHaveTextContent('Only $3.00 of the allowance is left. Once it is spent, requests fail.')
+  await expect
+    .element(page.getByRole('link', { name: 'See the allowance' }))
+    .toHaveAttribute('href', '/network')
+  await page.unmount()
+  open('/', { ...asked, 'GET /api/allowance': refusal(503, 'x') })
+  const again = await render(<StaffApp />)
+  await expect
+    .element(again.getByRole('status'), { timeout: 5000 })
+    .toHaveTextContent("The allowance can't be read now, so nothing here warns you if it runs out.")
+  await expect.element(again.getByRole('rowheader', { name: 'chat' })).toBeVisible()
 })

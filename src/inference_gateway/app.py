@@ -5,7 +5,14 @@ import hmac
 import json
 import logging
 import time
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Mapping,
+)
 from contextlib import aclosing, asynccontextmanager, nullcontext, suppress
 from dataclasses import replace
 from functools import partial
@@ -53,6 +60,7 @@ from inference_gateway.adapters.responses import (
 )
 from inference_gateway.adapters.schemas import AnthropicRequest, OpenAIRequest
 from inference_gateway.adapters.translate import anthropic_request, openai_request
+from inference_gateway.allowance import watch
 from inference_gateway.backends.accounting import FakeAccounting, UnavailableAccounting
 from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
@@ -71,6 +79,7 @@ from inference_gateway.core.models import Event
 from inference_gateway.core.native import NativeBackend
 from inference_gateway.core.realtime import RealtimeBackend
 from inference_gateway.core.service import GenerationService
+from inference_gateway.core.supply import Supply
 from inference_gateway.listener import listening
 from inference_gateway.runtime import (
     EngineFactory,
@@ -79,7 +88,7 @@ from inference_gateway.runtime import (
     load_livepeer_settings,
     load_settings,
 )
-from inference_gateway.testing import FakeBackend, FakeRealtimeBackend
+from inference_gateway.testing import FakeBackend, FakeRealtimeBackend, FakeSupply
 
 NAME_A_MODEL = "Name a model. This gateway has no default one."
 TOO_LARGE = "The upload is over 8 MiB. Send a smaller or compressed file, or split a recording."
@@ -282,29 +291,30 @@ def create_app(
             ledger.recover()
 
         @asynccontextmanager
-        async def accounting_worker() -> AsyncIterator[None]:
-            worker = (
-                asyncio.create_task(reconciliation_loop(ledger, config.backend, source, writer))
-                if ledger
-                else None
-            )
+        async def worker(work: Coroutine[Any, Any, None] | None) -> AsyncIterator[None]:
+            if work is None:
+                yield
+                return
+            task = asyncio.create_task(work)
             try:
                 yield
             finally:
-                if worker:
-                    worker.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await worker
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+        def reconciliation() -> Coroutine[Any, Any, None] | None:
+            return reconciliation_loop(ledger, config.backend, source, writer) if ledger else None
 
         @asynccontextmanager
         async def private_port(
-            builder: Callable[[], ASGIApp] | None = None,
+            builder: Callable[[], ASGIApp] | None = None, supply: Supply | None = None
         ) -> AsyncIterator[None]:
             """Opens after the resources it reads, and closes before them."""
             if ledger is None or config.admin_port is None:
                 yield
                 return
-            admin = create_admin_app(ledger, builder() if builder else None)
+            admin = create_admin_app(ledger, builder() if builder else None, supply)
             async with listening(admin, config.admin_host, config.admin_port) as port:
                 app.state.admin_port = port
                 logger.info(json.dumps({"event": "admin_port_open", "port": port}))
@@ -326,7 +336,11 @@ def create_app(
                 catalog = live.validated_models
                 routes = live.routes
                 try:
-                    async with accounting_worker(), private_port(live.operator_api):
+                    async with (
+                        worker(reconciliation()),
+                        worker(watch(live.supply) if live.supply else None),
+                        private_port(live.operator_api, live.supply),
+                    ):
                         yield
                 finally:
                     native = None
@@ -336,7 +350,8 @@ def create_app(
                     catalog = tuple
                     routes = ()
         else:
-            async with accounting_worker(), private_port():
+            fake = FakeSupply() if backend is None else None
+            async with worker(reconciliation()), private_port(supply=fake):
                 yield
 
     @asynccontextmanager

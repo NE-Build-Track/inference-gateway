@@ -13,6 +13,7 @@ const ACTIONS: Record<string, string> = {
   'price.retire': 'Stopped selling at a price',
   'request.adjust': 'Corrected a charge',
   'request.reconcile': 'Looked up a network cost again',
+  'allowance.add': 'Added to the allowance',
 }
 
 /** The one user a change is about, or null. */

@@ -305,6 +305,16 @@ class SQLiteLedger:
         if self._change is not None:
             self._change.done = True
 
+    def note(self, action: str, operation_id: str) -> None:
+        """Inside `recorded`: logs a change that was made outside this database, once per ID."""
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute(
+                "SELECT 1 FROM audit WHERE action=? AND json_extract(detail,'$.operation_id')=?",
+                (action, operation_id),
+            ).fetchone():
+                self._unchanged()
+
     def changes(self, limit: int = 100, before: int | None = None) -> list[dict[str, Any]]:
         with self.connection() as db:
             return [

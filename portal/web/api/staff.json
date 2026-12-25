@@ -1531,10 +1531,200 @@
      }
     ]
    }
+  },
+  "/api/allowance": {
+   "get": {
+    "summary": "Read Allowance",
+    "operationId": "read_allowance",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AllowanceRecord"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/allowance/additions": {
+   "post": {
+    "summary": "Add To Allowance",
+    "description": "Adds what is left of the grant to the allowance. A success is in the change log too.\nAfter any other answer, repeat the call with the same operation ID: it adds once.",
+    "operationId": "add_to_allowance",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Addition"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Done"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/runners": {
+   "get": {
+    "summary": "List Runners",
+    "operationId": "list_runners",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SupplyRecord"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Refused, and nothing changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Refused"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
   "schemas": {
+   "Addition": {
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 1000000000.0,
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "title": "Amount"
+     },
+     "operation_id": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Operation Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "amount",
+     "operation_id"
+    ],
+    "title": "Addition"
+   },
+   "AllowanceRecord": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "title": "Status"
+     },
+     "currency": {
+      "type": "string",
+      "title": "Currency"
+     },
+     "granted": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Granted"
+     },
+     "spent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Spent"
+     },
+     "available": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Available"
+     },
+     "warn_below": {
+      "type": "string",
+      "title": "Warn Below"
+     },
+     "low": {
+      "type": "boolean",
+      "title": "Low"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "currency",
+     "granted",
+     "spent",
+     "available",
+     "warn_below",
+     "low"
+    ],
+    "title": "AllowanceRecord",
+    "description": "What the gateway may spend on the network. An amount is null when the provider doesn't say.\n\n`low` is true once `available` is no more than `warn_below`, or `status` isn't `active`."
+   },
    "Amount": {
     "properties": {
      "amount": {
@@ -2192,6 +2382,42 @@
      "message"
     ],
     "title": "Mistake"
+   },
+   "ModelSupplyRecord": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "app": {
+      "type": "string",
+      "title": "App"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "validated",
+       "native",
+       "realtime"
+      ],
+      "title": "Mode"
+     },
+     "runners": {
+      "items": {
+       "$ref": "#/components/schemas/RunnerRecord"
+      },
+      "type": "array",
+      "title": "Runners"
+     }
+    },
+    "type": "object",
+    "required": [
+     "model",
+     "app",
+     "mode",
+     "runners"
+    ],
+    "title": "ModelSupplyRecord"
    },
    "NetworkCostResult": {
     "properties": {
@@ -3324,6 +3550,110 @@
     ],
     "title": "RequestRecord",
     "description": "`wholesale` is what the network charged the gateway."
+   },
+   "RunnerRecord": {
+    "properties": {
+     "orchestrator": {
+      "type": "string",
+      "title": "Orchestrator"
+     },
+     "endpoints": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Endpoints"
+     },
+     "capacity": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Capacity"
+     },
+     "free": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Free"
+     },
+     "price_usd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price Usd"
+     },
+     "unit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unit"
+     }
+    },
+    "type": "object",
+    "required": [
+     "orchestrator",
+     "endpoints",
+     "capacity",
+     "free",
+     "price_usd",
+     "unit"
+    ],
+    "title": "RunnerRecord",
+    "description": "`endpoints` is empty for a runner that doesn't offer the model, which gets no requests."
+   },
+   "SupplyRecord": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/ModelSupplyRecord"
+      },
+      "type": "array",
+      "title": "Data"
+     },
+     "fresh": {
+      "type": "boolean",
+      "title": "Fresh"
+     },
+     "observed": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Observed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data",
+     "fresh",
+     "observed"
+    ],
+    "title": "SupplyRecord",
+    "description": "Every model the gateway routes, with the runners found for it. While `fresh` is false, the\nlist is too old to use, and requests are refused."
    },
    "Total": {
     "properties": {

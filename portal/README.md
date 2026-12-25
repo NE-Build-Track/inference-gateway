@@ -46,12 +46,14 @@ customer seems to come from your proxy, and together they use up that limit. Com
 | Requests | Lists requests, the newest first, by time, model, outcome or user |
 | One request | Shows what was used, the charge and the network cost; corrects the charge; looks the cost up again |
 | Prices | Shows what is for sale, sets a price, and takes a model off sale |
+| Network | Shows what the gateway may still spend, and adds to it. Lists the runners found for each model |
 | Change log | Shows who changed what, from these pages, the admin API and the `gateway` command |
 
 - **Money, keys and prices ask first.** Each question shows what will change, such as the balance before and after. If an answer gets lost, trying again in the same dialog can't move
   the money twice.
 - **The overview says what it leaves out.** A network cost that isn't known yet can't be added, so the page counts the requests that are missing. Days start at midnight where
   the reader is.
+- **The overview warns when the allowance runs low**, or can't be read. Once it is spent, every customer's requests fail.
 - **An invitation is an email with a link, and the link holds no secret.** Only someone who reads mail at that address can sign in. You can send it again; to withdraw
   it, disable the user. The change log shows that the user was added, but not that an email was sent; the portal's own log has that, with the user's ID.
 - **A new user is added in steps:** the user, then the credit, then the invitation. If one fails, the page says so and does none of the later ones. Finish on the user's page.

@@ -172,7 +172,7 @@ The link holds no secret, so it can't be stolen or expire. Staff can send it aga
 | Requests | Find a request, see its charge and network cost, and correct a charge | 1 |
 | Prices | Set or retire a model's price | 1 |
 | Change log | See who changed what | 1 |
-| Runners, allowance | See the runners found; see and add to what the gateway may spend | 2 |
+| Network | See the runners found; see and add to what the gateway may spend, with a warning before it runs out | 2 (built) |
 
 Anything that moves money or stops service shows what will change and asks for confirmation.
 

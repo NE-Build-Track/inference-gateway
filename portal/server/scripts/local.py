@@ -32,7 +32,11 @@ MAIL, GATEWAY = 18104, 18105
 BROWSERS = ("chromium", "firefox", "webkit")
 STAFF = (
     "zoe",
-    *(f"{n}-{b}" for n in ("staff-a", "staff-b", "staff-c", "staff-d") for b in BROWSERS),
+    *(
+        f"{n}-{b}"
+        for n in ("staff-a", "staff-b", "staff-c", "staff-d", "staff-e")
+        for b in BROWSERS
+    ),
 )
 CUSTOMERS = (
     "ann",

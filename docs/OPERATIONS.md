@@ -54,7 +54,7 @@ clients must not treat partial content as a completed response.
 The log line `answer_not_built` means the admin API found something in the database that doesn't fit its own description, and
 answered 500. The line names the fields, not their values. Report it as a bug.
 
-The log line `livepeer_allowance_exhausted` means the gateway's own allocation is spent: [add to it](product-specs/admin-api.md#add-to-the-gateways-allowance). Customers get
+The log line `livepeer_allowance_exhausted` means that a request failed because [the gateway's allowance](#the-gateways-allowance) is spent. Customers get
 503, or 502 if an earlier attempt was paid. The line `impossible_token_count` names a request whose runner reported
 more than 10 million tokens: it is [not charged](design-docs/accounting.md#retail-is-independent-of-wholesale).
 Reconciliation logs it too when it finds such a count in the engine, once for each request until the gateway restarts.
@@ -101,6 +101,22 @@ See [accounting](design-docs/accounting.md) for exact monetary semantics and the
 v0.3.0 reads only the live runner standard's metadata (runner contract v1) and routes by capability.
 Later versions don't; see below. v0.3.0's own settings are in its tag's documentation.
 
+## The gateway's allowance
+
+Every request is paid from one allowance. Once a minute the gateway asks the payment provider what is left, and logs a line when that changes:
+
+| Log line | What it means |
+| --- | --- |
+| `allowance_low` | No more than `warn_below` is left, or the provider's `status` isn't `active`. `available` says how much is left |
+| `allowance_enough` | A shortage is over |
+| `allowance_unreadable` | The provider didn't answer, so nothing would warn you. Requests may still work |
+
+A shortage is logged once, and again if the status changes or the gateway restarts, so set an alert on the line itself. The staff portal shows the same warning
+on its first page. [Add to the allowance](product-specs/admin-api.md#the-gateways-allowance) on the portal's Network page, or through the admin API.
+
+`GATEWAY_ALLOWANCE_WARNING_USD` sets the limit: a fifth of `GATEWAY_ALLOTMENT_USD` unless you choose. Choose what your customers spend in the time
+you need to react. Spending is reported late, so the allowance can run out a little before the figure reaches zero.
+
 ## Upgrading from v0.5.0
 
 Not released yet. **Back up the accounting database first**: the next version upgrades it from schema 9 to 10 at its first start and
@@ -110,6 +126,7 @@ keeps the data, but v0.5.0 then refuses it.
   [follow the pages](product-specs/admin-api.md#find-users).
 - **`GET /admin/users/{id}/keys` now gives `scopes` as a list**, `["inference"]`. It was a string with JSON inside.
 - **A locked accounting database no longer loses charges.** Until it is free, new requests get a 503 instead of a 500.
+- **The log warns before [the gateway's allowance](#the-gateways-allowance) runs out.** Set an alert on `allowance_low`.
 - **[Web pages](../portal/README.md) for your staff and customers** are new, and optional. [Two more services](../deploy/livepeer/README.md#the-web-portals) in
   Compose run them. Compose now puts the gateway on a second network, `portal`, so the next `up` starts the gateway again.
 
