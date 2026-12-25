@@ -152,7 +152,7 @@ version. `AGENTS.md` says when to use each.
 Whoever can read a person's email can sign in as them. That is normal for this method, but it makes staff mailboxes important: they should have two-step sign-in.
 
 **Settings:** `RESEND_API_KEY`, `RESEND_API_URL` for your own base URL, and `PORTAL_EMAIL_FROM`, a sender that your Resend account may use. The
-SDK's address can be changed; this is tested with its version 2.60.0. The key is a secret and stays in `.env`.
+SDK's address can be changed; this is tested with its version 2.61.0. The key is a secret and stays in `.env`.
 
 ## Inviting a customer
 

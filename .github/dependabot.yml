@@ -6,6 +6,9 @@ updates:
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
+    # The portal's lock file repeats the ranges in pyproject.toml, so changing one here makes that file
+    # out of date. Most updates fit the range, and then only uv.lock changes.
+    versioning-strategy: increase-if-necessary
     ignore:
       # Paid requests go through it, so each new version is chosen and tested by hand.
       - dependency-name: livepeer-builder
@@ -19,6 +22,7 @@ updates:
     directory: /portal/server
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
+    versioning-strategy: increase-if-necessary
     ignore:
       - dependency-name: livepeer-builder
     groups:
