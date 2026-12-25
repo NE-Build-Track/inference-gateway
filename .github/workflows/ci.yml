@@ -42,6 +42,11 @@ jobs:
         working-directory: portal/web
       - run: pnpm audit --audit-level high
         working-directory: portal/web
+      # Now and then the browsers take over ten minutes to download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('portal/web/pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: portal/web
       - run: make check-portal-web
@@ -65,6 +70,18 @@ jobs:
         working-directory: portal/web
       - run: uv sync --locked
         working-directory: portal/server
+      # Now and then the browsers take over ten minutes to download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: browsers-${{ runner.os }}-${{ hashFiles('portal/web/pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps
         working-directory: portal/web
       - run: make check-portal-journeys
+  portal-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --tag inference-portal:local portal
+      - run: python3 scripts/smoke-portal-image.py

@@ -99,7 +99,7 @@ def load(env: Mapping[str, str]) -> Settings:
         resend_url=env.get("RESEND_API_URL", "").strip().rstrip("/") or None,
         staff=staff,
         database=env.get("PORTAL_DATABASE") or Settings.database,
-        site=Path(site) if site else None,
+        site=Path(site) / kind if site else None,
         name=json.loads(Path(brand).read_text("utf-8"))["name"] if brand else Settings.name,
         api_url=api_url,
         customer_url=_public("PORTAL_CUSTOMER_URL", customers) if customers else None,
