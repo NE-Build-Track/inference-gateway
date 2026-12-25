@@ -43,8 +43,11 @@ from inference_gateway.adapters.portal_api import attach_portal
 from inference_gateway.adapters.private_api import (
     Body,
     Email,
+    End,
     Id,
+    Most,
     Name,
+    Start,
     Text,
     explain_mistakes,
     permitted,
@@ -252,10 +255,10 @@ def create_admin_app(ledger: SQLiteLedger, builder: ASGIApp | None = None) -> Fa
     @app.get("/admin/totals")
     async def read_totals(
         _: Caller,
-        start_time: Annotated[float, Query(allow_inf_nan=False)],
-        end_time: Annotated[float | None, Query(allow_inf_nan=False)] = None,
+        start_time: Start,
+        end_time: End = None,
         by: By = "model",
-        limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+        limit: Most = 100,
     ) -> Totals:
         """Everything between two times, and its largest parts or newest days."""
         end = time.time() + 1 if end_time is None else end_time

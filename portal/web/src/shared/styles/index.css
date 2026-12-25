@@ -313,8 +313,11 @@
     display: grid;
     gap: var(--space);
     margin-block-start: var(--space);
-    /* Lets a wide table scroll by itself, and not widen the page. */
-    min-inline-size: 0;
+    /* Lets a wide table or a line of code scroll by itself, and not widen the page. */
+    &,
+    & > * {
+      min-inline-size: 0;
+    }
   }
 
   .page-head {

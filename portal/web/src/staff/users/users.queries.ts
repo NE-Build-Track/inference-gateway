@@ -12,7 +12,7 @@ import type { NewUser, Search } from './users.types.ts'
 
 /** Everything about users starts with this, so one change brings all of it up to date. */
 export const USERS = 'users'
-export const userKey = (id: string, ...part: string[]) => [USERS, 'one', id, ...part]
+export const userKey = (id: string, ...part: string[]) => [USERS, 'one', id, ...part] as const
 
 export function useUsers(search: Search) {
   return useInfiniteQuery({

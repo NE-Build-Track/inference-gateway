@@ -5,7 +5,7 @@ import logging
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import FastAPI, Path, Request, Response
+from fastapi import FastAPI, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -17,6 +17,9 @@ from inference_gateway.core.accounting import Conflict, Missing, Principal
 Id = Annotated[str, Path(max_length=200)]
 Text = Annotated[str, Field(min_length=1, max_length=500)]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
+Start = Annotated[float, Query(allow_inf_nan=False)]
+End = Annotated[float | None, Query(allow_inf_nan=False)]
+Most = Annotated[int, Query(ge=1, le=1000)]
 Email = Annotated[str, Field(max_length=254, examples=["ann@example.com"])]
 
 

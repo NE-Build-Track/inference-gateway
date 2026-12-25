@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   adjustRequest,
   listRequests,
@@ -7,24 +7,18 @@ import {
 } from '../../api/generated/staff.ts'
 import { useOperationId } from '../../shared/operation.ts'
 import { useRefresh } from '../../shared/refresh.ts'
+import { useRequestList } from '../../shared/requests/requests.queries.ts'
 import { USERS } from '../users/users.queries.ts'
-import { amountOf, firstPosition, listing, type Position } from './requests.model.ts'
+import { amountOf, narrowed, startOfFilter } from './requests.model.ts'
 import type { Correction, Filter } from './requests.types.ts'
 
 const REQUESTS = 'requests'
 
 export function useRequests(filter: Filter) {
-  return useInfiniteQuery({
+  return useRequestList({
     queryKey: [REQUESTS, 'list', filter],
-    queryFn: async ({ pageParam, signal }) => {
-      const position = pageParam ?? firstPosition(filter, Date.now() / 1000)
-      const found = await listRequests(listing(filter, position), { signal })
-      return { ...found, start: position.start }
-    },
-    initialPageParam: null as Position | null,
-    getNextPageParam: ({ has_more, next_page, start }) =>
-      has_more ? { start, page: next_page } : undefined,
-    select: ({ pages }) => pages.flatMap((page) => page.data),
+    start: () => startOfFilter(filter, Date.now() / 1000),
+    read: (asked, options) => listRequests({ ...asked, ...narrowed(filter) }, options),
   })
 }
 

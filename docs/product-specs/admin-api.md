@@ -100,6 +100,7 @@ gateway keys create USER_ID --name portal --scopes portal
 | `POST /portal/users/find` | Finds one user by exact `email`, sent in the body |
 | `GET /portal/users/{id}` | That user's name, address, billing and currency |
 | `GET /portal/users/{id}/balance`, `/credits` | Their balance, and the money added to it |
+| `GET /portal/users/{id}/totals` | What they used and were charged, by `model` or `day`, as [the totals](#totals) do without the network's costs |
 | `GET /portal/users/{id}/requests`, `/usage`, `/costs` | Their requests and charges, with the [reports' parameters](../design-docs/accounting.md#reporting-api) |
 | `GET`, `POST /portal/users/{id}/keys` | Lists their keys, or creates one with `name`, `scopes` and `expires` |
 | `POST /portal/users/{id}/keys/{key_id}/rotate`, `/revoke` | Replaces a key of theirs, or ends it |

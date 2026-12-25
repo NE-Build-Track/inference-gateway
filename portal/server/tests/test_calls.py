@@ -47,17 +47,28 @@ def test_a_customer_sees_their_own_account(customers, office):
     query = [*SINCE.items(), ("group_by", "model"), ("group_by", "outcome")]
     (day,) = browser.get("/api/usage", params=query).json()["data"]
     assert (day["results"][0]["model"], day["results"][0]["outcome"]) == ("fake-model", "succeeded")
+    total = browser.get("/api/totals", params=SINCE).json()["total"]
+    (charge,) = total["charges"]
+    assert total["requests"] == 1 and Decimal(charge["amount"]) == Decimal(row["retail_amount"])
     (credit,) = browser.get("/api/credits").json()["data"]
     assert Decimal(credit["amount"]) == 5
     everything = "".join(
         browser.get(
-            c.path, params=SINCE if c.path[5:] in ("requests", "usage", "costs") else {}
+            c.path,
+            params=SINCE if c.path[5:] in ("requests", "totals", "usage", "costs") else {},
         ).text
         for c in CALLS["customer"]
         if c.method == "GET"
     )
     for hidden in ("private note", "wholesale", "backend", office.bob.id, office.ann.secret):
         assert hidden not in everything
+
+
+def test_only_customers_are_told_where_their_programs_connect(customers, staff, office):
+    assert customers.browser().get("/api/connection").status_code == 401
+    told = customers.signed_in(office.ann.email).get("/api/connection")
+    assert told.json() == {"api_url": "https://api.example.com"}
+    assert staff.signed_in("zoe@example.com").get("/api/connection").status_code == 404
 
 
 def test_a_customer_manages_their_own_keys(customers, office):

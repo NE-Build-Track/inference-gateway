@@ -45,24 +45,17 @@ export function addressOf({ days, ...rest }: Filter): Record<string, string> {
   return { ...(days !== '7' && { days }), ...Object.fromEntries(given) }
 }
 
-export type Position = { start: number; page: string | null }
-
-/** Every page of a list must start at the same time, or the gateway refuses to go on. */
-export function firstPosition({ days }: Filter, now: number): Position {
-  return { start: Math.floor(now) - Number(days) * DAY, page: null }
+export function startOfFilter({ days }: Filter, now: number): number {
+  return Math.floor(now) - Number(days) * DAY
 }
 
-export function listing(filter: Filter, { start, page }: Position): ListRequestsParams {
+export function narrowed(filter: Filter): Partial<ListRequestsParams> {
   return {
-    start_time: start,
-    order: 'desc',
-    limit: 50,
     ...(filter.user && { user_ids: [filter.user] }),
     ...(filter.model && { models: [filter.model] }),
     ...(filter.outcome && {
       outcomes: [filter.outcome] as NonNullable<ListRequestsParams['outcomes']>,
     }),
-    ...(page && { page }),
   }
 }
 
