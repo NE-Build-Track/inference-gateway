@@ -1,4 +1,4 @@
-import type { Balance, CustomerCredit, PriceForSale } from '../../api/generated/customer.ts'
+import type { Balance, CustomerCredit, ServedModel } from '../../api/generated/customer.ts'
 import { money } from '../../shared/money/money.model.ts'
 import { moment } from '../../shared/time/time.model.ts'
 import type { AccountProps, Sample } from './home.types.ts'
@@ -25,9 +25,14 @@ export function accountOf(found: Balance, credits: readonly CustomerCredit[]): A
   }
 }
 
-/** How to reach the gateway with each SDK. A retry there can be a second paid request. */
-export function samplesFor(url: string, prices: readonly PriceForSale[]): Sample[] {
-  const model = prices.find((price) => price.unit === 'token')?.model ?? 'the-model-you-want'
+/**
+ * How to reach the gateway with each SDK, and a model that serves the endpoint now. A retry there can
+ * be a second paid request.
+ */
+export function samplesFor(url: string, served: readonly ServedModel[]): Sample[] {
+  const serving = (endpoint: string) =>
+    served.find(({ endpoints }) => endpoints.includes(endpoint))?.model
+  const chat = serving('chat_completions') ?? 'the-model-you-want'
   return [
     {
       name: 'OpenAI SDK',
@@ -39,7 +44,7 @@ client = OpenAI(
     max_retries=0,
 )
 answer = client.chat.completions.create(
-    model="${model}",
+    model="${chat}",
     messages=[{"role": "user", "content": "Hello"}],
 )
 print(answer.choices[0].message.content)`,
@@ -54,7 +59,7 @@ client = Anthropic(
     max_retries=0,
 )
 answer = client.messages.create(
-    model="${model}",
+    model="${serving('messages') ?? 'the-model-you-want'}",
     max_tokens=1000,
     messages=[{"role": "user", "content": "Hello"}],
 )
@@ -67,7 +72,7 @@ print(answer.content[0].text)`,
 client = TypeSafeClient(
     base_url="${url}",
     api_key="your key",
-    model="the-decision-model-you-want",
+    model="${serving('systemone') ?? 'the-decision-model-you-want'}",
     retry=RetryPolicy(max_retries=0),
     compression=False,
 )
@@ -82,7 +87,7 @@ print(answer.nouls["needs_help"].noul)`,
       code: `curl ${url}/v1/chat/completions \\
   -H "Authorization: Bearer your key" \\
   -H "Content-Type: application/json" \\
-  -d '{"model": "${model}", "messages": [{"role": "user", "content": "Hello"}]}'`,
+  -d '{"model": "${chat}", "messages": [{"role": "user", "content": "Hello"}]}'`,
     },
   ]
 }

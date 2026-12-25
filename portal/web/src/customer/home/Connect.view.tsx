@@ -5,8 +5,9 @@ export function Connect({ samples }: ConnectProps) {
   return (
     <>
       <p>
-        <Link to="/keys">Create a key</Link>, and put it in one of these in place of “your key”. Any
-        of <a href="/models">the models for sale</a> can go in place of the one here.
+        <Link to="/keys">Create a key</Link>, and put it in one of these in place of “your key”.{' '}
+        <Link to="/playground">The playground</Link> shows which models work with each endpoint, and
+        gives code for all of them.
       </p>
       <div>
         {samples.map((sample, place) => (

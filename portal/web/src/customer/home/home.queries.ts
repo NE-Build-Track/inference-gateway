@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import {
   customerBalance,
   customerCredits,
-  pricesForSale,
   readConnection,
+  servedModels,
 } from '../../api/generated/customer.ts'
 import { accountOf, samplesFor } from './home.model.ts'
 
@@ -22,7 +22,12 @@ export function useAccount() {
 export function useSamples() {
   return useQuery({
     queryKey: ['samples'],
-    queryFn: ({ signal }) => Promise.all([readConnection({ signal }), pricesForSale({ signal })]),
-    select: ([connection, prices]) => samplesFor(connection.api_url, prices.data),
+    queryFn: ({ signal }) =>
+      Promise.all([
+        readConnection({ signal }),
+        // Without it, the code still says how to connect, and where a model goes.
+        servedModels({ signal }).catch(() => ({ data: [] })),
+      ]),
+    select: ([connection, served]) => samplesFor(connection.api_url, served.data),
   })
 }

@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process'
 import { CUSTOMER, callModel, expect, looksRight, signIn, test } from './portal.ts'
+import { printedAtHome } from './samples.ts'
 
 test('a customer connects a program, and sees what it used and cost', async ({
   page,
@@ -9,7 +9,7 @@ test('a customer connects a program, and sees what it used and cost', async ({
   await signIn(page, CUSTOMER, `g-${browserName}@example.com`)
   await expect(page.getByRole('definition').first()).toHaveText('$5.00')
   await page.getByText('Without an SDK').click()
-  const sample = (await page.locator('details[open] code').textContent()) ?? ''
+  const examples = await page.locator('details[name=sample] code').allTextContents()
   await looksRight(page)
 
   await page.getByRole('link', { name: 'Create a key' }).click()
@@ -24,12 +24,15 @@ test('a customer connects a program, and sees what it used and cost', async ({
   await looksRight(page)
 
   // What the page tells a customer to type must work as it stands.
-  const typed = sample.replace('your key', secret)
-  expect(execFileSync('bash', ['-c', typed], { encoding: 'utf8' })).toContain('> Hello')
+  const [openai, anthropic, typesafe, curl] = await printedAtHome(examples, secret)
+  for (const said of [openai, anthropic, curl]) expect(said).toContain('> Hello')
+  expect(typesafe).toMatch(/^[01]\.\d+$/m)
 
   await page.getByRole('link', { name: 'Usage' }).click()
-  await expect(page.getByRole('row').filter({ hasText: 'mock-chat' })).toHaveCount(2)
-  await expect(page.getByRole('cell', { name: 'Succeeded' })).toBeVisible()
+  // One row for the model, and one for each request.
+  await expect(page.getByRole('row').filter({ hasText: 'mock-chat' })).toHaveCount(4)
+  await expect(page.getByRole('row').filter({ hasText: 'mock-systemone' })).toHaveCount(2)
+  await expect(page.getByRole('cell', { name: 'Succeeded' })).toHaveCount(4)
   await page.getByRole('link', { name: 'By day' }).click()
   await expect(page.getByRole('columnheader', { name: 'Day' })).toBeVisible()
   await looksRight(page)

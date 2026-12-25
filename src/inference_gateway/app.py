@@ -295,10 +295,11 @@ def create_app(
                 logger.warning(
                     json.dumps({"event": "catalog_price_ignored", "model": model})
                 )  # The database decides once a model has had a price.
-            # A route doesn't say what it sells, so only its first request finds a wrong unit.
-            priced = {(p["model"], p["unit"] == "minute") for p in ledger.prices() if p["active"]}
+            # Only a realtime route says what it sells. Another's wrong unit is found by a request.
+            units = {p["model"]: p["unit"] for p in ledger.prices() if p["active"]}
             for route in config.catalog_routes:
-                if (route.name, route.mode == "realtime") not in priced:
+                unit = units.get(route.name)
+                if unit is None or (route.mode == "realtime" and unit != "minute"):
                     logger.warning(json.dumps({"event": "model_not_for_sale", "model": route.name}))
             ledger.recover()
 
