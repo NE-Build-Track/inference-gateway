@@ -17,6 +17,7 @@ are shown only when issued or rotated. They are not saved in the database or log
 | --- | --- |
 | `inference` | Call the OpenAI, Anthropic and System One endpoints, hold realtime sessions and list models |
 | `reports` | Read the owner's usage and retail charges across their keys |
+| `portal` | Only [the customer portal's endpoints](../product-specs/admin-api.md#for-the-customer-portal), on the private port |
 | `admin` | Everything above across users, and the whole [admin API](../product-specs/admin-api.md) |
 
 A reporting key is user-scoped, not limited to its own key ID. Filters never broaden its
@@ -219,7 +220,7 @@ authorized requests; lower `limit` or narrow the window if it does. Request list
 
 Reports run in worker threads, at most two at once, so a large read never stalls inference. Each read
 uses an index; schema version 4 added `entries(request_id, created, id)` and `requests(created, id)`. Version 5 added prices by the minute and the
-seconds of a realtime session, which `/admin/usage` reports as `session_seconds`. Version 6 added balances, and version 7 the change log. Older gateways refuse a
+seconds of a realtime session, which `/admin/usage` reports as `session_seconds`. Version 6 added balances, and version 7 the change log. Version 8 added speech, version 9 images, and version 10 users' email addresses and the staff member in the change log. Older gateways refuse a
 newer database.
 `X-Gateway-Accounting-As-Of` identifies report generation time. Request records expose the
 actual wholesale observation time; it may be older. Responses use `Cache-Control: no-store`.

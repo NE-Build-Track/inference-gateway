@@ -311,7 +311,14 @@ schemas 1 to 4 are gone. A database with another number is refused and left as i
 
 Nothing is in production, so no record of an earlier release has to be read. A later schema change needs a
 number of its own and a step from 5 to it, tested on a database with data. Schema 6 added prepaid
-balances, schema 7 the change log, schema 8 speech, and schema 9 images.
+balances, schema 7 the change log, schema 8 speech, schema 9 images,
+and schema 10 users' email addresses.
+
+## The customer portal has its own endpoints and permission
+
+Decided 23 December 2026. The customer portal is open to the internet, so an admin key there would hand a thief everything. It gets
+a key with a permission of its own, `portal`, which opens only the endpoints under `/portal`. Each names one customer and does what that customer could do. The alternative was to
+open parts of `/admin` to the key, but then every new admin endpoint would need someone to remember to close it.
 
 ## Endpoints without runners are tested on mocks
 

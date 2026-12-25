@@ -16,7 +16,7 @@ import sqlite3
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -25,6 +25,7 @@ from typing import Any
 from uuid import uuid4
 
 from inference_gateway.core.accounting import (
+    CUSTOMER_SCOPES,
     DEFAULT_HOLD,
     QUANTUM,
     REALTIME,
@@ -39,6 +40,7 @@ from inference_gateway.core.accounting import (
     Price,
     Principal,
     Unit,
+    email_address,
     next_refresh,
     plain,
 )
@@ -122,9 +124,14 @@ ALTER TABLE requests ADD COLUMN images INTEGER;
 CREATE TRIGGER immutable_image_price BEFORE UPDATE OF per_image ON prices BEGIN
  SELECT RAISE(ABORT,'Price versions are immutable'); END;
 """
+PORTAL = """
+ALTER TABLE users ADD COLUMN email TEXT;
+CREATE UNIQUE INDEX user_email ON users(email) WHERE email IS NOT NULL;
+ALTER TABLE audit ADD COLUMN staff TEXT;
+"""
 # SCHEMA is number 5. Each later number is one step, and an earlier database takes those it lacks.
 FIRST_VERSION = 5
-STEPS = {6: BALANCES, 7: AUDIT, 8: SPEECH, 9: PICTURES}
+STEPS = {6: BALANCES, 7: AUDIT, 8: SPEECH, 9: PICTURES, 10: PORTAL}
 SCHEMA_VERSION = max(STEPS)
 BUSY_SECONDS = 5  # How long a write waits for another one.
 REPORT_FILTERS = frozenset({"key_id", "user_id", "model", "outcome"})
@@ -139,6 +146,7 @@ class _Change:
     action: str
     target: str | None
     detail: dict[str, Any]
+    staff: str | None = None
     done: bool = False
 
 
@@ -165,6 +173,10 @@ def _price(row: sqlite3.Row) -> Price:
         rate("per_million_characters"),
         rate("per_image"),
     )
+
+
+def is_customer_key(row: Mapping[str, Any] | sqlite3.Row) -> bool:
+    return CUSTOMER_SCOPES.issuperset(json.loads(row["scopes"]))
 
 
 class SQLiteLedger:
@@ -255,13 +267,14 @@ class SQLiteLedger:
         action: str,
         target: str | None = None,
         detail: dict[str, Any] | None = None,
+        staff: str | None = None,
     ) -> Iterator[None]:
         """Logs the first ledger write made inside, in that write's own transaction.
 
         Both happen or neither does. A write that creates its target names it, and one that repeats
         an operation already applied logs nothing.
         """
-        self._local.change = _Change(actor, action, target, detail or {})
+        self._local.change = _Change(actor, action, target, detail or {}, staff)
         try:
             yield
         finally:
@@ -273,8 +286,15 @@ class SQLiteLedger:
             return
         change.done = True
         db.execute(
-            "INSERT INTO audit(created,actor,action,target,detail) VALUES (?,?,?,?,?)",
-            (time.time(), change.actor, change.action, change.target, json.dumps(change.detail)),
+            "INSERT INTO audit(created,actor,action,target,detail,staff) VALUES (?,?,?,?,?,?)",
+            (
+                time.time(),
+                change.actor,
+                change.action,
+                change.target,
+                json.dumps(change.detail),
+                change.staff,
+            ),
         )
 
     def _created(self, target: str) -> None:
@@ -295,23 +315,86 @@ class SQLiteLedger:
                 )
             ]
 
-    def create_user(self, name: str, billing: Billing = "prepaid", currency: str = "usd") -> str:
+    def create_user(
+        self,
+        name: str,
+        billing: Billing = "prepaid",
+        currency: str = "usd",
+        email: str | None = None,
+    ) -> str:
         if not name.strip():
             raise ValueError("User name required")
         if len(currency) != 3 or not (currency.isascii() and currency.isalpha()):
             raise ValueError("Currency is three letters")
+        address = None if email is None else email_address(email)
         uid = "usr_" + uuid4().hex
-        with self.connection() as db:
+        with self._one_user_an_address(), self.connection() as db:
             db.execute(
-                "INSERT INTO users(id,name,billing,currency) VALUES (?,?,?,?)",
-                (uid, name, billing, currency.lower()),
+                "INSERT INTO users(id,name,billing,currency,email) VALUES (?,?,?,?,?)",
+                (uid, name, billing, currency.lower(), address),
             )
             self._created(uid)
         return uid
 
-    def users(self) -> list[dict[str, Any]]:
+    @staticmethod
+    @contextmanager
+    def _one_user_an_address() -> Iterator[None]:
+        try:
+            yield
+        except sqlite3.IntegrityError as exc:
+            if "users.email" not in str(exc):
+                raise
+            raise Conflict("Another user has this email address") from None
+
+    def users(
+        self,
+        search: str | None = None,
+        balance_below: Decimal | None = None,
+        after: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Users by name, with what their running requests hold and what is available.
+
+        `search` is part of a name or address, or a whole ID. `balance_below` finds the enabled
+        prepaid users with less than that. `after` is the last user of the page before.
+        """
+        where, params = ["1"], list[Any]()
+        if search:
+            where.append("(instr(folded(name),?) OR instr(folded(email),?) OR id=?)")
+            params += [search.casefold(), search.casefold(), search]
+        if balance_below is not None:
+            where.append("billing='prepaid' AND NOT disabled AND below(balance,?)")
+            params.append(str(balance_below))
         with self.connection() as db:
-            return [dict(r) for r in db.execute("SELECT * FROM users ORDER BY id")]
+            db.create_function("folded", 1, lambda text: (text or "").casefold())
+            db.create_function("below", 2, lambda a, b: Decimal(a) < Decimal(b))
+            db.execute("BEGIN")  # One view of the balances and of what is held from them.
+            if after is not None:
+                last = db.execute("SELECT name FROM users WHERE id=?", (after,)).fetchone()
+                if not last:
+                    raise Missing("Unknown user to continue after")
+                where.append("(folded(name),id)>(?,?)")
+                params += [last["name"].casefold(), after]
+            found = db.execute(
+                f"SELECT * FROM users WHERE {' AND '.join(where)} ORDER BY folded(name),id LIMIT ?",
+                [*params, -1 if limit is None else limit],
+            ).fetchall()
+            return [self._with_holds(db, row) for row in found]
+
+    def _with_holds(self, db: sqlite3.Connection, user: sqlite3.Row) -> dict[str, Any]:
+        balance, held = Decimal(user["balance"]), self._held(db, user["id"])
+        return {**dict(user), "held": plain(held), "available": plain(balance - held)}
+
+    def customer(self, user_id: str | None = None, email: str | None = None) -> dict[str, Any]:
+        """A user by ID or address, as the customer portal may know them: not if disabled."""
+        with self.connection() as db:
+            row = db.execute(
+                "SELECT * FROM users WHERE (id=? OR email=?) AND NOT disabled",
+                (user_id, None if email is None else email_address(email)),
+            ).fetchone()
+        if not row:
+            raise Missing("Unknown user")
+        return dict(row)
 
     def disable_user(self, user_id: str) -> None:
         with self.connection() as db:
@@ -320,10 +403,11 @@ class SQLiteLedger:
 
     def user(self, user_id: str) -> dict[str, Any]:
         with self.connection() as db:
+            db.execute("BEGIN")
             row = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
-        if not row:
-            raise Missing("Unknown user")
-        return dict(row)
+            if not row:
+                raise Missing("Unknown user")
+            return self._with_holds(db, row)
 
     def update_user(
         self,
@@ -331,15 +415,20 @@ class SQLiteLedger:
         name: str | None = None,
         disabled: bool | None = None,
         billing: Billing | None = None,
+        email: str | None = None,
     ) -> None:
-        """Applies what is given. Disabling and billing take effect on the next request."""
+        """Applies what is given. Disabling and billing take effect on the next request.
+
+        An empty `email` removes the address.
+        """
         if name is not None and not name.strip():
             raise ValueError("User name required")
-        with self.connection() as db:
+        address = email_address(email) if email else email
+        with self._one_user_an_address(), self.connection() as db:
             if not db.execute(
                 "UPDATE users SET name=COALESCE(?,name),disabled=COALESCE(?,disabled),"
-                "billing=COALESCE(?,billing) WHERE id=?",
-                (name, disabled, billing, user_id),
+                "billing=COALESCE(?,billing),email=NULLIF(COALESCE(?,email),'') WHERE id=?",
+                (name, disabled, billing, address, user_id),
             ).rowcount:
                 raise Missing("Unknown user")
 
@@ -471,9 +560,23 @@ class SQLiteLedger:
         return kid, secret
 
     def create_key(
-        self, user_id: str, name: str, scopes: frozenset[str], expires: float | None = None
+        self,
+        user_id: str,
+        name: str,
+        scopes: frozenset[str],
+        expires: float | None = None,
+        at_most: int | None = None,
     ) -> tuple[str, str]:
+        """`at_most` refuses another key to a user who already has that many working ones."""
         with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            working = db.execute(
+                "SELECT count(*) FROM api_keys WHERE user_id=? AND NOT revoked "
+                "AND (expires IS NULL OR expires>?)",
+                (user_id, time.time()),
+            ).fetchone()[0]
+            if at_most is not None and working >= at_most:
+                raise Conflict(f"A user can have {at_most} keys. Revoke one first")
             issued = self._issue(db, user_id, name, scopes, expires)
             self._created(issued[0])
             return issued
@@ -489,14 +592,27 @@ class SQLiteLedger:
                 )
             ]
 
-    def revoke_key(self, key_id: str) -> None:
+    @staticmethod
+    def _check_owner(db: sqlite3.Connection, key_id: str, customer: str | None) -> None:
+        """A customer changes only their own keys, and none that may do more than a customer."""
+        if customer is None:
+            return
+        row = db.execute(
+            "SELECT scopes FROM api_keys WHERE id=? AND user_id=?", (key_id, customer)
+        ).fetchone()
+        if not row or not is_customer_key(row):
+            raise Missing("Unknown key")
+
+    def revoke_key(self, key_id: str, customer: str | None = None) -> None:
         with self.connection() as db:
+            self._check_owner(db, key_id, customer)
             if not db.execute("UPDATE api_keys SET revoked=1 WHERE id=?", (key_id,)).rowcount:
                 raise Missing("Unknown key")
 
-    def rotate_key(self, key_id: str) -> tuple[str, str]:
+    def rotate_key(self, key_id: str, customer: str | None = None) -> tuple[str, str]:
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._check_owner(db, key_id, customer)
             row = db.execute(
                 "SELECT * FROM api_keys WHERE id=? AND revoked=0", (key_id,)
             ).fetchone()
