@@ -1,0 +1,65 @@
+import { execFile } from 'node:child_process'
+import { mkdir, readFile, rm } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
+import type { Page } from '@playwright/test'
+import { CUSTOMER } from './portal.ts'
+
+const run = promisify(execFile)
+/** Playwright asks for colours, which Node would add to what it prints. */
+const PLAIN = { ...process.env, FORCE_COLOR: '0' }
+const SERVER = resolve('../server')
+
+type Programs = { python: string; javascript: string }
+
+export async function newKey(page: Page): Promise<string> {
+  await page.goto(`${CUSTOMER}/keys`)
+  await page.getByRole('button', { name: 'Create a key' }).click()
+  await page.getByLabel('Name').fill('Samples')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  const secret = (await page.locator('.secret').textContent()) ?? ''
+  await page.getByRole('button', { name: 'I have it' }).click()
+  return secret
+}
+
+/** The two programs that the page gives for a request. */
+export async function samples(page: Page): Promise<Programs> {
+  const [python = '', javascript = ''] = await page
+    .getByRole('region', { name: 'Code for this request' })
+    .locator('code')
+    .allTextContents()
+  return { python, javascript }
+}
+
+/** Each program as a customer would run it in a folder, once a key is put in. It gives what it prints. */
+function runs(code: Programs, key: string, cwd: string): (() => Promise<string>)[] {
+  const python = code.python.replace('your key', key)
+  const javascript = code.javascript.replace('your key', key)
+  const uv = ['run', '--no-sync', '--project', SERVER, 'python', '-c', python]
+  const node = ['--input-type=module', '--eval', javascript]
+  return [
+    async () => (await run('uv', uv, { cwd, env: PLAIN })).stdout,
+    async () => (await run('node', node, { cwd, env: PLAIN })).stdout,
+  ]
+}
+
+export async function printed(code: Programs, key: string, folder: string): Promise<string[]> {
+  await mkdir(folder, { recursive: true })
+  return Promise.all(runs(code, key, folder).map((program) => program()))
+}
+
+/** The file that each program makes. They run in turn, because both give it the same name. */
+export async function made(
+  code: Programs,
+  key: string,
+  folder: string,
+  name: string,
+): Promise<Buffer[]> {
+  const files: Buffer[] = []
+  for (const program of runs(code, key, folder)) {
+    await rm(join(folder, name), { force: true })
+    await program()
+    files.push(await readFile(join(folder, name)))
+  }
+  return files
+}

@@ -77,6 +77,17 @@ def test_the_gateways_own_refusal_reaches_the_page(customers, office):
     assert rows(office, office.ann) == []
 
 
+def test_files_are_passed_on_as_they_were_sent(customers, office):
+    browser = customers.signed_in(office.ann.email)
+    sent = {"data": {"model": "fake-model"}, "files": {"image": ("a.png", b"\x89PNG\r\n\0")}}
+    # The gateway could read the form, because it knows which model is asked for.
+    refused = browser.post(ROOT + "/v1/images/variations", **sent)
+    assert refused.json()["error"]["message"] == "Model is not available on this endpoint"
+    sent["data"] = {}
+    refused = browser.post(ROOT + "/v1/images/variations", **sent)
+    assert "one model" in refused.json()["error"]["message"]
+
+
 def test_nobody_else_can_be_made_to_pay(customers, office):
     path = ROOT + "/v1/chat/completions"
     browser = customers.signed_in(office.ann.email)

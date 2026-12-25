@@ -63,6 +63,7 @@ test('an answer stays with the endpoint that gave it', async () => {
   const { page } = await open('models', { [LIST]: { body: LISTS.models[0] } })
   await page.getByRole('button', { name: 'Ask' }).click()
   await expect.element(page.getByRole('table')).toBeVisible()
+  await page.getByText('All endpoints').click()
   await page
     .getByRole('region', { name: 'Anthropic' })
     .getByRole('link', { name: 'Models' })

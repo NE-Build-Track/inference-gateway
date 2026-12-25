@@ -1,11 +1,8 @@
-import type { ReactNode } from 'react'
-import type { Offer } from '../playground.types.ts'
-import type { Ask } from '../run/run.types.ts'
+import type { FormState, Trying } from '../run/run.types.ts'
 
 export type TextField = 'text' | 'most'
 
-/** One endpoint that takes a text: its form, the request it makes, and how its answer looks. */
-export type TextTool<Request extends object, Found> = {
+export type TextFormOptions = {
   label: string
   hint?: string
   /** What the box holds at first, so that one click shows what the endpoint does. */
@@ -13,20 +10,16 @@ export type TextTool<Request extends object, Found> = {
   /** Asks for the longest answer too. */
   limited?: boolean
   submit: string
-  requestOf: (values: Record<TextField, string>, model: string) => Request
-  ask: Ask<Request, Found>
-  show: (found: Found, request: Request, offer: Offer) => ReactNode
 }
 
-export type TextFormProps = Pick<
-  TextTool<object, unknown>,
-  'label' | 'hint' | 'example' | 'limited' | 'submit'
-> & {
-  busy: boolean
-  problem: string | null
-  onSubmit: (values: Record<TextField, string>) => void
-  onStop: () => void
+type Values = Record<TextField, string>
+
+/** One endpoint that takes a text. */
+export type TextTool<Request extends object, Found> = Trying<Values, Request, Found> & {
+  form: TextFormOptions
 }
+
+export type TextFormProps = TextFormOptions & FormState<Values>
 
 export type ContinuedProps = { start: string; text: string }
 export type LikenessProps = {

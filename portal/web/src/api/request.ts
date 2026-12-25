@@ -16,8 +16,12 @@ function reasonIn(body: unknown): string {
   return typeof error?.message === 'string' ? error.message : UNEXPLAINED
 }
 
-/** What the SDKs call the network with. */
-export const send: typeof fetch = (url, init) => fetch(url, init)
+/**
+ * What the SDKs call the network with. OpenAI's needs `Response` before it uploads a file. It would
+ * otherwise get one from an address that the page's security policy doesn't allow.
+ */
+const calls: typeof fetch = (url, init) => fetch(url, init)
+export const send = Object.assign(calls, { Response })
 
 /** The generated client goes through this. Only this file calls the network. */
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {

@@ -1,4 +1,5 @@
 import type { Sdk, Tool } from '../playground.types.ts'
+import { filesIn } from '../run/run.model.ts'
 import type { Sample } from './code.types.ts'
 
 type Style = {
@@ -6,17 +7,21 @@ type Style = {
   words: Record<'true' | 'false' | 'null', string>
   /** One named part of an object. */
   pair: (name: string, value: string) => string
+  /** One of the person's own files, by its name in quotes. */
+  file: (name: string) => string
 }
 
 const PYTHON: Style = {
   step: '    ',
   words: { true: 'True', false: 'False', null: 'None' },
   pair: (name, value) => `${JSON.stringify(name)}: ${value}`,
+  file: (name) => `open(${name}, "rb")`,
 }
 const JAVASCRIPT: Style = {
   step: '  ',
   words: { true: 'true', false: 'false', null: 'null' },
   pair: (name, value) => `${/^[a-z_]\w*$/i.test(name) ? name : JSON.stringify(name)}: ${value}`,
+  file: (name) => `createReadStream(${name})`,
 }
 
 const WIDTH = 72
@@ -42,6 +47,7 @@ function between(
 /** A value as somebody would write it in a program. */
 function literal(value: unknown, style: Style, depth = 0, before = ''): string {
   if (typeof value === 'string' || typeof value === 'number') return JSON.stringify(value)
+  if (value instanceof File) return style.file(JSON.stringify(value.name))
   if (typeof value !== 'object' || value === null) return style.words[`${value as boolean | null}`]
   const deeper = (part: unknown) => literal(part, style, depth + 1)
   if (Array.isArray(value)) return between('[]', value.map(deeper), style, depth, before)
@@ -105,6 +111,16 @@ const arriving = (python: string, javascript: string, only?: Reading): Reading =
   ]
 }
 
+/** Keeps each picture as a file. */
+const PICTURES: Reading = [
+  `for number, picture in enumerate(answer.data, 1):
+    with open(f"picture-{number}.png", "wb") as file:
+        file.write(base64.b64decode(picture.b64_json))`,
+  `for (const [place, picture] of answer.data.entries()) {
+  writeFileSync(\`picture-\${place + 1}.png\`, Buffer.from(picture.b64_json, 'base64'))
+}`,
+]
+
 const WHOLE: Record<string, Reading> = {
   chat: printed('answer.choices[0].message.content'),
   responses: printed('answer.output_text'),
@@ -120,6 +136,34 @@ const WHOLE: Record<string, Reading> = {
   compaction: printed('answer.usage'),
   'token-count': printed('answer.input_tokens'),
   'messages-token-count': printed('answer.input_tokens'),
+  'image-generation': PICTURES,
+  'image-edits': PICTURES,
+  'image-variations': PICTURES,
+}
+
+/** How to read an answer whose form depends on the format that was asked for. */
+function readIn(slug: string, format: string): Reading | undefined {
+  if (slug === 'speech') {
+    const file = `speech.${format}`
+    return [
+      `answer.write_to_file("${file}")`,
+      `writeFileSync('${file}', Buffer.from(await answer.arrayBuffer()))`,
+    ]
+  }
+  if (slug !== 'transcription' && slug !== 'translation') return
+  return printed(format === 'srt' || format === 'vtt' ? 'answer' : 'answer.text')
+}
+
+/** What a program needs besides the SDK, to read files and to keep them. */
+function needsOf(request: object, [python, javascript]: Reading): Reading {
+  const names = [
+    ...(filesIn(request).length > 0 ? ['createReadStream'] : []),
+    ...(javascript.includes('writeFileSync') ? ['writeFileSync'] : []),
+  ]
+  return [
+    python.includes('base64') ? 'import base64\n\n' : '',
+    names.length > 0 ? `import { ${names.join(', ')} } from 'node:fs'\n` : '',
+  ]
 }
 
 const STREAMED: Record<string, Reading> = {
@@ -162,7 +206,11 @@ function askedIn(tool: Tool, request: object): Reading {
   const named = Object.entries(request).map(
     ([name, value]) => `${name}=${literal(value, PYTHON, 1)}`,
   )
-  const read = ('stream' in request ? STREAMED : WHOLE)[tool.slug] ?? printed('answer')
+  const format = 'response_format' in request ? String(request.response_format) : ''
+  const read =
+    readIn(tool.slug, format) ??
+    ('stream' in request ? STREAMED : WHOLE)[tool.slug] ??
+    printed('answer')
   const python = `answer = client.${snake(tool.call)}`
   const javascript = `const answer = await client.${tool.call}(`
   return [
@@ -174,9 +222,10 @@ function askedIn(tool: Tool, request: object): Reading {
 /** The same request as a program that works once a key is put in. */
 export function samplesOf(tool: Tool, request: object, url: string): Sample[] {
   const setup = SETUP[tool.sdk](url)
-  const [python, javascript] = askedIn(tool, request)
+  const asked = askedIn(tool, request)
+  const needs = needsOf(request, asked)
   return [
-    { name: 'This request in Python', code: `${setup.python}\n${python}` },
-    { name: 'This request in JavaScript', code: `${setup.javascript}\n${javascript}` },
+    { name: 'This request in Python', code: `${needs[0]}${setup.python}\n${asked[0]}` },
+    { name: 'This request in JavaScript', code: `${needs[1]}${setup.javascript}\n${asked[1]}` },
   ]
 }

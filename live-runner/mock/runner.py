@@ -8,11 +8,14 @@ test. Words in double brackets in the prompt make it misbehave, for example `[[f
 
 import asyncio
 import base64
+import io
 import json
+import math
 import random
 import re
 import struct
 import time
+import wave
 import zlib
 from collections.abc import AsyncIterator, Iterable, Mapping
 from email import message_from_bytes
@@ -39,6 +42,15 @@ from openai.types import (
     image_edit_params,
     image_generate_params,
     moderation_create_params,
+)
+from openai.types.audio import (
+    Transcription,
+    TranscriptionVerbose,
+    Translation,
+    TranslationVerbose,
+    speech_create_params,
+    transcription_create_params,
+    translation_create_params,
 )
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
 from openai.types.chat import completion_create_params as chat
@@ -74,6 +86,8 @@ MODELS: dict[str, tuple[str, tuple[str, ...]]] = {
     "mock-embedding": ("mock/embedding", ("embeddings",)),
     "mock-decision": ("mock/decision", ("decisions",)),
     "mock-moderation": ("mock/moderation", ("moderations",)),
+    "mock-speech": ("mock/speech", ("speech",)),
+    "mock-whisper": ("mock/whisper", ("transcriptions", "translations")),
     # Takes and answers what the network's FLUX.2 klein runner documented on 23 December 2026.
     "mock-flux": ("mock/flux", ("image_generations",)),
 }
@@ -151,12 +165,19 @@ async def form_of(request: Request, shape: Any) -> tuple[dict[str, str], dict[st
     return text, files
 
 
-def picture(size: str, noisy: bool = False) -> bytes:
-    """A real PNG. A noisy one doesn't compress, so it is as large as a detailed picture."""
+def picture(size: str, of: str = "", noisy: bool = False) -> bytes:
+    """A real PNG, which fades between two colours that depend on what it is of. A noisy one doesn't
+    compress, so it is as large as a detailed picture."""
     width, height = map(int, size.split("x"))
-    source = random.Random(1)
-    row = b"\0" + bytes([90, 140, 200]) * width
-    rows = b"".join(b"\0" + source.randbytes(3 * width) if noisy else row for _ in range(height))
+    source = random.Random(of)
+    top, bottom = source.randbytes(3), source.randbytes(3)
+
+    def row(y: int) -> bytes:
+        if noisy:
+            return source.randbytes(3 * width)
+        return bytes(a + (b - a) * y // height for a, b in zip(top, bottom, strict=True)) * width
+
+    rows = b"".join(b"\0" + row(y) for y in range(height))
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         whole = kind + data
@@ -184,8 +205,8 @@ async def pictures(prompt: str, n: int, size: str | None, form: str | None) -> R
         data = [{"url": f"https://images.example/{i}.png"} for i in range(made)]
     else:
         size = "1024x1024" if size in (None, "auto") else size
-        image = base64.b64encode(picture(size, "large" in asked)).decode()
-        data = [{"b64_json": image}] * made
+        images = (picture(size, f"{prompt} {i}", "large" in asked) for i in range(made))
+        data = [{"b64_json": base64.b64encode(image).decode()} for image in images]
     answer = {"created": int(time.time()), "data": data}
     ImagesResponse.model_validate(answer, strict=True)
     return JSONResponse(answer)
@@ -202,7 +223,7 @@ async def image_generations(request: Request) -> Response:
         if raw.get("n", 1) != 1 or raw.get("response_format", "b64_json") != "b64_json":
             raise Refused("n must be 1 and response_format b64_json")
         size = raw.get("size") or f"{raw.get('width', 1024)}x{raw.get('height', 1024)}"
-        image = base64.b64encode(picture(size)).decode()
+        image = base64.b64encode(picture(size, raw["prompt"])).decode()
         return JSONResponse(
             {
                 "created": int(time.time()),
@@ -240,6 +261,97 @@ async def image_variations(request: Request) -> Response:
         raise Refused("Send one image")
     n, size = int(text.get("n", "1")), text.get("size")
     return await pictures("", n, size, text.get("response_format"))
+
+
+RATE = 24_000
+SOUNDS = {"wav": "audio/wav", "pcm": "audio/pcm"}
+
+
+def spoken_aloud(text: str) -> bytes:
+    """A fifth of a second for each word. The same word always has the same note."""
+    sound = bytearray()
+    for word in text.split():
+        note = 220 * 2 ** (zlib.crc32(word.lower().encode()) % 24 / 12)
+        for i in range(RATE // 5):
+            fade = min(i, RATE // 5 - i, 600) / 600  # Without it, each note would click.
+            sound += struct.pack("<h", int(9000 * fade * math.sin(math.tau * note * i / RATE)))
+    return bytes(sound)
+
+
+async def speech(request: Request) -> Response:
+    data = await body_of(request, speech_create_params.SpeechCreateParams)
+    await behaves(data["input"])
+    kind = data.get("response_format", "mp3")
+    if kind not in SOUNDS:
+        raise Refused("The mock makes only wav and pcm")
+    if not 0.25 <= data.get("speed", 1) <= 4:
+        raise Refused("speed must be from 0.25 to 4")
+    sound = spoken_aloud(data["input"])
+    if kind == "wav":
+        file = io.BytesIO()
+        with wave.open(file, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(RATE)
+            out.writeframes(sound)
+        sound = file.getvalue()
+    return Response(sound, media_type=SOUNDS[kind])
+
+
+def length_of(recording: bytes) -> float:
+    """How many seconds it is. Only a WAV says so plainly; for the rest it is a guess by size."""
+    try:
+        with wave.open(io.BytesIO(recording)) as sound:
+            return sound.getnframes() / sound.getframerate()
+    except (wave.Error, EOFError):
+        return len(recording) / 4000
+
+
+async def written_down(request: Request, params: Any, whole: Any, verbose: Any) -> Response:
+    text, files = await form_of(request, params)
+    if len(files.get("file", ())) != 1:
+        raise Refused("file is required")
+    asked = await behaves(text.get("prompt", ""))
+    seconds = length_of(files["file"][0])
+    said = ["This is a mock transcript.", f"The recording is {seconds:.1f} seconds long."]
+    usage = {"usage": {"type": "duration", "seconds": math.ceil(seconds)}}
+    wanted = text.get("response_format", "json")
+    if wanted == "json":
+        return answered({"text": " ".join(said), **usage}, whole, asked, "usage")
+    if wanted != "verbose_json":
+        raise Refused("The gateway asks only for json and verbose_json")
+    half = seconds / 2
+    part = {"seek": 0, "tokens": [], "temperature": 0.0, "avg_logprob": -0.1}
+    segments = [
+        {
+            "id": i,
+            "start": i * half,
+            "end": (i + 1) * half,
+            "text": line,
+            "compression_ratio": 1.0,
+            "no_speech_prob": 0.0,
+            **part,
+        }
+        for i, line in enumerate(said)
+    ]
+    answer = {
+        "duration": seconds,
+        "language": text.get("language", "english"),
+        "text": " ".join(said),
+        "segments": segments,
+        **usage,
+    }
+    return answered(answer, verbose, asked, "usage")
+
+
+async def transcriptions(request: Request) -> Response:
+    params = transcription_create_params.TranscriptionCreateParamsNonStreaming
+    return await written_down(request, params, Transcription, TranscriptionVerbose)
+
+
+async def translations(request: Request) -> Response:
+    params = translation_create_params.TranslationCreateParams
+    return await written_down(request, params, Translation, TranslationVerbose)
 
 
 def words(value: Any) -> int:
@@ -745,6 +857,9 @@ ANSWERS = {
     "responses_compact": responses_compact,
     "responses_input_tokens": responses_input_tokens,
     "messages_count_tokens": messages_count_tokens,
+    "speech": speech,
+    "transcriptions": transcriptions,
+    "translations": translations,
     "image_generations": image_generations,
     "image_edits": image_edits,
     "image_variations": image_variations,

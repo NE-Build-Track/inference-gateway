@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react'
+import type { Offer } from '../playground.types.ts'
+
 /** What a request being made can tell the page before it has ended. */
 export type Progress<Found> = {
   signal: AbortSignal
@@ -7,6 +10,21 @@ export type Progress<Found> = {
 }
 
 export type Ask<Params, Found> = (params: Params, progress: Progress<Found>) => Promise<Found>
+
+/** How one endpoint is tried: the request that a form makes, and how its answer looks. */
+export type Trying<Values, Request extends object, Found> = {
+  requestOf: (values: Values, model: string) => Request
+  ask: Ask<Request, Found>
+  show: (found: Found, request: Request, offer: Offer) => ReactNode
+}
+
+/** What every form is given. */
+export type FormState<Values> = {
+  busy: boolean
+  problem: string | null
+  onSubmit: (values: Values) => void
+  onStop: () => void
+}
 
 export type Run<Params, Found> = {
   start: (params: Params) => void

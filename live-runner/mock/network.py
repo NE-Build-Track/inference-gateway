@@ -47,6 +47,7 @@ NODE_IMAGE = os.environ.get(
 )
 CREDIT = Decimal(100)
 IMAGE_PRICE = Decimal("0.03")
+MINUTE_PRICE = Decimal("0.60")  # A cent for each second.
 MILLIONTH = Decimal("0.000001")  # What an input token or a character costs. An output token is two.
 PRICES = [
     *(Price.by_image(f"{m}-1", m, "usd", IMAGE_PRICE) for m in ("mock-image", "mock-flux")),
@@ -54,7 +55,11 @@ PRICES = [
         Price(f"{m}-1", m, "usd", Decimal(1), Decimal(2))
         for m in ("mock-chat", "mock-text", "mock-embedding", "mock-decision", "mock-systemone")
     ),
-    Price.by_character("mock-moderation-1", "mock-moderation", "usd", Decimal(1)),
+    *(
+        Price.by_character(f"{m}-1", m, "usd", Decimal(1))
+        for m in ("mock-moderation", "mock-speech")
+    ),
+    Price.by_minute("mock-whisper-1", "mock-whisper", "usd", MINUTE_PRICE),
 ]
 
 
