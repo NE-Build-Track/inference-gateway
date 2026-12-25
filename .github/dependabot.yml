@@ -24,6 +24,8 @@ updates:
     cooldown: { default-days: 3 }
     versioning-strategy: increase-if-necessary
     ignore:
+      # Ours, from this repository. Dependabot takes it for a public package with the same name.
+      - dependency-name: inference-gateway
       - dependency-name: livepeer-builder
     groups:
       portal:
