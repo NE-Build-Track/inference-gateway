@@ -371,11 +371,13 @@
         outline: none;
       }
     }
-    & > header nav ul {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.25rem var(--space);
-    }
+  }
+
+  .switch ul,
+  .shell > header nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem var(--space);
   }
 
   .part {
