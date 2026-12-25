@@ -54,6 +54,13 @@ class BalanceTooLow(Exception):
         super().__init__(message)
 
 
+class LedgerUnavailable(Exception):
+    """The database can't be written now, so no new request may start. It can pass."""
+
+
+NOT_RECORDING = "The gateway can't record new requests right now. Try again shortly."
+
+
 def plain(amount: Decimal) -> str:
     """An amount as digits: `str` writes zero as `0E-9` and small charges as `3.00E-7`."""
     return format(amount, "f")

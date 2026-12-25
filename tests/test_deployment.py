@@ -221,6 +221,7 @@ def test_shutdown_is_bounded_and_compose_waits_for_it(monkeypatch):
     from livepeer_builder import EngineSettings
 
     from inference_gateway import __main__ as entry
+    from inference_gateway.adapters.ledger import BUSY_SECONDS
     from inference_gateway.listener import CLOSE_SECONDS
 
     started = {}
@@ -235,7 +236,9 @@ def test_shutdown_is_bounded_and_compose_waits_for_it(monkeypatch):
     [grace] = re.findall(
         r"^    stop_grace_period: (\d+)s$", (GATEWAY / "compose.yaml").read_text(), re.M
     )
-    assert int(grace) >= needed + 5  # and the ledger's last write, which waits 5 s for a lock
+    # Then the ledger. At worst a locked one is waited for by the write that runs, by the next one,
+    # and by the last try for what was set aside.
+    assert int(grace) >= needed + 3 * BUSY_SECONDS
 
 
 ENV_EXAMPLES = sorted(ROOT.glob("deploy/**/.env.example"))

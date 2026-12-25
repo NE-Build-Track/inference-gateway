@@ -59,8 +59,10 @@ from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
 from inference_gateway.core.accounting import (
     BALANCE_CODE,
     NOT_FOR_SALE,
+    NOT_RECORDING,
     AccountingSource,
     BalanceTooLow,
+    LedgerUnavailable,
     NoPrice,
     Unit,
 )
@@ -493,6 +495,8 @@ def create_app(
             return broke(protocol, exc, request_id, native_only == "systemone")
         except NoPrice:
             return failure(protocol, NOT_FOR_SALE, 400, request_id)
+        except LedgerUnavailable:
+            return failure(protocol, NOT_RECORDING, 503, request_id)
         except RefusedRequest as refused:
             return failure(protocol, str(refused), 400, request_id)
         except (ValueError, ValidationError, KeyError, TypeError, RecursionError):
@@ -510,6 +514,8 @@ def create_app(
                 return broke(protocol, exc, request_id)
             except NoPrice:
                 return failure(protocol, NOT_FOR_SALE, 400, request_id)
+            except LedgerUnavailable:
+                return failure(protocol, NOT_RECORDING, 503, request_id)
         identity = ResponseIdentity(
             ("resp_" if responses_api else "chatcmpl_" if protocol == "openai" else "msg_")
             + uuid4().hex,

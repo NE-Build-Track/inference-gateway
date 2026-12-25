@@ -150,6 +150,13 @@ the order they were queued, so a request's begin, job, usage and outcome land in
 write is queued before its caller waits, so cancelling a request cannot drop its outcome; a request
 cancelled while its begin waits queues a `disconnected` outcome after it. Each request waits for its
 own writes before it completes. Shutdown applies every queued write before releasing the database.
+
+**A locked database or a full disk delays a charge, and doesn't lose it.** A write waits five seconds for the lock. After that, what a
+request owes (its job, usage and outcome) is set aside, in order, and goes in before any other write; the loop below also tries it on
+each pass. Until then no new request is admitted: clients get a 503, and nothing runs. So nobody can spend money that is already owed. Requests that
+already run get their answers. What is set aside is in memory only: a gateway that is killed meanwhile loses it, and one that is stopped tries once more, then logs
+each write it lost.
+
 Key lookups and the model list's price read still run on the event loop. Each is a read that never
 waits for a commit, and took about 0.4 ms, never over 0.7 ms, on a slow SSD.
 

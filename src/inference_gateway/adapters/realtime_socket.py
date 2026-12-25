@@ -27,9 +27,11 @@ from inference_gateway.core.accounting import (
     BALANCE_CODE,
     BALANCE_MESSAGE,
     NOT_FOR_SALE,
+    NOT_RECORDING,
     REALTIME,
     SESSION_AHEAD,
     BalanceTooLow,
+    LedgerUnavailable,
     NoPrice,
     Principal,
 )
@@ -159,6 +161,8 @@ async def serve_realtime(
                     raise Refused(str(exc), 429, code=BALANCE_CODE) from None
                 except NoPrice:
                     raise Refused(NOT_FOR_SALE, 400) from None
+                except LedgerUnavailable:
+                    raise Refused(NOT_RECORDING, 503) from None
 
             async def funded(seconds: int) -> bool:
                 assert ledger and writer
