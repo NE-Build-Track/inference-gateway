@@ -57,6 +57,8 @@ backend rejects it.
 - [One catalog file](docs/product-specs/catalog.md) for models, runner apps and prices.
 - Multiple users and scoped API keys, with [prepaid balances](docs/design-docs/accounting.md#prepaid-balances).
 - [An admin API](docs/product-specs/admin-api.md) on a private port, and a local CLI, for users, keys, balances and prices.
+- [Web pages](portal/README.md) for your staff and customers, optional, with sign-in by email and a playground for every endpoint.
+- A warning before the [allowance](docs/OPERATIONS.md#the-gateways-allowance) that pays for all requests runs out.
 - Versioned retail rates, cached-input accounting, append-only charges and adjustments.
 - Backend wholesale evidence, correlated jobs and durable accounting reconciliation.
 - Provider-shaped usage/cost reports with user isolation and administrative reporting.
@@ -200,6 +202,7 @@ forward the client's message, with [three documented changes](docs/product-specs
 | `GATEWAY_ALLOW_UNAUTHENTICATED` | `true` lets `livepeer` start with neither of the two above; local use only |
 | `GATEWAY_TENANT_ID` | Required for Livepeer, which refuses to start without it: the id of the grant that pays for its jobs |
 | `GATEWAY_ALLOTMENT_USD` | Required for Livepeer: what the gateway's engine actor is allotted from that grant |
+| `GATEWAY_ALLOWANCE_WARNING_USD` | How little may be left of the [allowance](docs/OPERATIONS.md#the-gateways-allowance) before the gateway warns; a fifth of the allotment by default |
 | `GATEWAY_CATALOG_FILE` | [One file](docs/product-specs/catalog.md) with every model, its runner app and its price; replaces `GATEWAY_MODEL_ROUTES` |
 | `GATEWAY_ADMIN_PORT`, `GATEWAY_ADMIN_HOST` | Open [the admin API](docs/product-specs/admin-api.md) on a private port; off by default |
 | `GATEWAY_REALTIME_SESSIONS_PER_USER`, `GATEWAY_REALTIME_MAX_SESSIONS` | [Realtime sessions](docs/product-specs/realtime.md) open at once, for one customer (1) and in all (16) |
@@ -240,17 +243,17 @@ IMAGE_TAG=my-build scripts/build-images.sh   # inference-gateway:my-build
 ```
 
 The script builds locally and never publishes. To run a published release instead, see the
-[deployment guide](deploy/livepeer/README.md). `main` is version 0.5.0 and needs other settings than
+[deployment guide](deploy/livepeer/README.md). `main` is version 0.6.0 and needs other settings than
 v0.3.0, so don't tag a build of it `v0.3.0` or run the published v0.3.0 images with its files; see
 [upgrading](docs/OPERATIONS.md#upgrading-from-v030-to-v040).
 
 Two independent Compose deployments live under [deploy/livepeer](deploy/livepeer/README.md):
 
-- **Gateway:** API service, embedded Builder Core, discovery, Clearinghouse and payment signer.
+- **Gateway:** API service, embedded Builder Core, discovery, Clearinghouse and payment signer, and optionally the web pages.
 - **Orchestrator:** `livepeer/node` and local vLLM, with explicit off-chain/on-chain configuration.
 
 Each deployment has its own configuration, secrets and persistent volumes. No sibling
-application checkout is required. Livepeer dependencies build from pinned upstream commits;
+application checkout is required. The other Livepeer services are published images, pinned by digest;
 model weights, GPU drivers, operator credentials, RPC access and funding remain external
 prerequisites. A GPU is required for the supplied vLLM configuration. Neither funding nor
 image publication happens implicitly.
@@ -263,7 +266,7 @@ Never log prompts, tool arguments, credentials or raw upstream error bodies. Add
 and compatibility tests when contracts change; update the relevant documentation with them.
 
 `make check` runs lint, formatting, strict typing, offline tests and documentation checks.
-It includes a separate-process HTTP black-box suite. Paid acceptance is opt-in through
+It includes a separate-process HTTP black-box suite. The web pages have [their own checks](portal/README.md#working-on-it). Paid acceptance is opt-in through
 `make test-live`, `make test-live-sdks`, `make test-accounting-live` and `scripts/test-live-realtime.py`; see the deployment guide for credentials.
 Verification results and limits are recorded in [quality status](docs/QUALITY.md).
 
@@ -279,6 +282,6 @@ found that native transport had to move into Core after M3 moved the paid call t
 #55 did that and merged as `2134e29`. The gateway pins Builder Core `v0.5.0` (24 December 2026), which includes it; Core takes the Python SDK from PyPI
 (`livepeer-gateway`), and the payment stack runs Builder Core `v0.4.3`'s dev-stack pins, set in Compose:
 Clearinghouse Batteries at `3ce0471`, and the signer and discovery from livepeer/node `7fafb26` (v1.0.13). Discovery
-is that commit's `livepeer-discovery` (Core D63). The local orchestrator project builds the same Node commit. The
+is that commit's `livepeer-discovery` (Core D63). The local orchestrator project runs the same Node image. The
 [29 October repin evidence](live-runner/tests/m3-upstream-2026-10-29.md) records the tested
 combination. Use the locked dependencies (`uv sync --locked`).

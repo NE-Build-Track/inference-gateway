@@ -1,8 +1,8 @@
 # Upstream repin and image publication
 
-Status, 23 December 2026: the repin is done and has moved on, to Builder Core `v0.4.3` from PyPI (22 December), Node
+Status, 25 December 2026: the repin is done and has moved on, to Builder Core `v0.5.0` from PyPI (24 December), Node
 `7fafb26` and Batteries `3ce0471`. The gateway's
-`v0.4.0` and `v0.5.0` images were pushed to Docker Hub that day, and Compose now pulls the others from their own publishers. What remains is the
+`v0.4.0` and `v0.5.0` images were pushed to Docker Hub on 23 December, and Compose now pulls the others from their own publishers. What remains is the
 runner bundle's own node image.
 `v0.4.0` is incompatible with v0.3.0's images ([upgrading](../../OPERATIONS.md#upgrading-from-v030-to-v040)). The unticked items below are the open work; the rest is
 the record of October's repin, with that month's versions.

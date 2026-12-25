@@ -19,11 +19,11 @@ scripts/build-images.sh
 ```
 
 The script builds only the gateway unless you name other services. It builds locally, and never publishes. Set `IMAGE_TAG` to name a build, for example
-`IMAGE_TAG=my-build scripts/build-images.sh`. Don't use `v0.3.0`: these files are 0.5.0's, and v0.3.0's published images need
+`IMAGE_TAG=my-build scripts/build-images.sh`. Don't use `v0.3.0`: these files are 0.6.0's, and v0.3.0's published images need
 settings they no longer have ([upgrading](../../docs/OPERATIONS.md#upgrading-from-v030-to-v040)).
 
 To use the published gateway instead of building it, check out the files at that release's tag, set `IMAGE_REGISTRY=tztcloud` (on
-Docker Hub) and `IMAGE_TAG=v0.5.0` in `.env`, and start services with `up --no-build`.
+Docker Hub) and `IMAGE_TAG=v0.6.0` in `.env`, and start services with `up --no-build`.
 
 Compose pulls everything else, pinned by digest:
 
@@ -169,8 +169,8 @@ gateway again. Compose publishes that port on the host's loopback address only; 
 
 ## The web portals
 
-Two optional services give your staff and your customers [web pages](../../portal/README.md). They need a gateway built from these
-files: v0.5.0 lacks the calls they make.
+Two optional services give your staff and your customers [web pages](../../portal/README.md). They need
+gateway v0.6.0 or later.
 
 1. Put your name, colours and logo in [`portal/brand`](../../portal/README.md#working-on-it). They become part of the image, so it isn't published: each operator builds their own.
 2. In `.env`, set `GATEWAY_ADMIN_PORT=8001`, and start the gateway again.

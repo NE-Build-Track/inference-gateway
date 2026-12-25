@@ -117,9 +117,9 @@ on its first page. [Add to the allowance](product-specs/admin-api.md#the-gateway
 `GATEWAY_ALLOWANCE_WARNING_USD` sets the limit: a fifth of `GATEWAY_ALLOTMENT_USD` unless you choose. Choose what your customers spend in the time
 you need to react. Spending is reported late, so the allowance can run out a little before the figure reaches zero.
 
-## Upgrading from v0.5.0
+## Upgrading from v0.5.0 to v0.6.0
 
-Not released yet. **Back up the accounting database first**: the next version upgrades it from schema 9 to 10 at its first start and
+No setting has to change. **Back up the accounting database first**: v0.6.0 upgrades it from schema 9 to 10 at its first start and
 keeps the data, but v0.5.0 then refuses it.
 
 - **`GET /admin/users` now gives 100 users at a time**, by name. A script that needs them all must
@@ -131,6 +131,7 @@ keeps the data, but v0.5.0 then refuses it.
 - **The log warns before [the gateway's allowance](#the-gateways-allowance) runs out.** Set an alert on `allowance_low`.
 - **[Web pages](../portal/README.md) for your staff and customers** are new, and optional. [Two more services](../deploy/livepeer/README.md#the-web-portals) in
   Compose run them. Compose now puts the gateway on a second network, `portal`, so the next `up` starts the gateway again.
+- **Builder Core is now v0.5.0.** Its database stays as it is.
 
 ## Upgrading from v0.4.0 to v0.5.0
 

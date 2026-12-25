@@ -40,10 +40,10 @@ Use a short task note for small edits.
 - [M3 payment compatibility](completed/m3-payment-compatibility.md): latest Core review and startup guard; the native port it needed merged as Core `2134e29`.
 - [Ledger work off the event loop](completed/ledger-event-loop.md): report reads indexed, paged in SQL and threaded; reconciliation settles; writes on one thread; native logs; released in v0.2.3.
 - [System One route](completed/system-one-route.md): decision models and per-SDK model lists; verified offchain on four backends, and paid on one.
-- [Upstream repin and publication](active/upstream-repin-publication.md): repin done; publishing the next release's four images is pending.
+- [Upstream repin and publication](active/upstream-repin-publication.md): repin done and the gateway's images published; the live-runner bundle's own node image is left.
 - [Builder Core `releases/m4` repin and failure recovery](active/engine-recovery-repin.md): one allotted engine actor and answers read from `recovery`; run live, migrating the deployed gateway is pending.
 - [Realtime sessions](completed/realtime.md): OpenAI Realtime over WebSocket, per-minute prices and a catalog file; phase 1 built and run live, later phases described.
-- [Public and admin APIs](active/public-and-admin-apis.md): a private admin port, prepaid balances and new SDK endpoints; releases A and B1 done, B2 and C to come.
+- [Public and admin APIs](active/public-and-admin-apis.md): a private admin port, prepaid balances and new SDK endpoints; releases A and B built, with B2 tested on mock runners only; release C is deferred.
 - [The portal](active/portal.md): web pages for staff and customers, with sign-in by email. Built; the trial with a real email address is left.
 - [The playground](completed/playground.md): a page where customers try every endpoint with each SDK, live voice included; built.
 - [Card payments](active/card-payments.md): release C, deferred; questions for the owner.

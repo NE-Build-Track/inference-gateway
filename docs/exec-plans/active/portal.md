@@ -1,7 +1,7 @@
 # The portal: web pages for staff and customers
 
-Status: in progress. The gateway changes are built and in review. The owner agreed to the main choices on 23 December 2026, listed [below](#agreed-with-the-owner), and to start that day.
-People can sign in to both sites. All pages, invitations and the Compose services are built. The trial with a real Resend key is still to come.
+Status: built and merged, except for the trial with a real Resend key. The owner agreed to the main choices on 23 December 2026, listed [below](#agreed-with-the-owner), and to start that day.
+On 24 December both sites ran [against the real network](../../QUALITY.md), with a stand-in for Resend.
 
 Staff manage users, keys, balances and prices with `curl` or the `gateway` command, and customers can see nothing for themselves. The portal
 gives both of them web pages. Paying by card comes later, in [its own plan](card-payments.md).
@@ -127,7 +127,7 @@ Each feature has the same files, and each file has one job:
 ## The owner's web skills
 
 Three skills guide the web work. They are copied into `.claude/skills/`, with their source commit and CC BY 4.0 licence noted, so that every contributor gets the same
-version. `AGENTS.md` will say when to use each.
+version. `AGENTS.md` says when to use each.
 
 | Skill | Where it applies |
 | --- | --- |

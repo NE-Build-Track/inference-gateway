@@ -25,7 +25,8 @@ Local fake mode may intentionally have no authentication. Public deployments sho
 registry authentication, TLS termination, restricted management interfaces and appropriate
 request/concurrency limits. The [admin API](docs/product-specs/admin-api.md) has a port of its own, off by default: never
 expose it to the internet, because an admin key can add credit and create keys. The key-management CLI trusts filesystem access to the accounting
-database; treat it as administrative access. Secrets and state backups require access controls.
+database; treat it as administrative access. Of the two [web portals](portal/README.md), only the customers' one is made for the internet: keep the staff one
+private. Secrets and state backups require access controls.
 
 Runners belong to independent operators, who can read the prompts they serve. By default any orchestrator that discovery
 lists may serve; `GATEWAY_APPROVED_ORCHESTRATORS` [limits that](deploy/livepeer/README.md#which-orchestrators-may-serve).

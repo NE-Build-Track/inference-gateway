@@ -27,7 +27,7 @@ Repository maintainers own these entries. None is represented as implemented beh
 | Per-call wholesale versus per-token retail | Decisions are short, so a flat wholesale price can exceed retail at ordinary input rates. Price from real token counts; add a per-call fee only if rates cannot cover it |
 | Reporting scale | Request lists page in SQL without a cap. A bucket report still totals its page's rows in Python and fails above 10,000 requests per page; aggregate in SQL if pages grow past that, as `/admin/totals` does |
 | Ledger write throughput | One writer thread commits each write separately: about 12 ms per metered request on NVMe and 40 ms on a slow SSD, so metered requests top out near 80 or 25 per second. Batch commits if load approaches that |
-| Accounting operations | Automate backups and reconciliation alerts; incomplete usage remains explicit and may require an operator adjustment |
+| Accounting operations | Alert on failed reconciliation; incomplete usage remains explicit and may require an operator adjustment. Automatic backups were declined by the owner on 24 December 2026: [copy the volumes by hand](../../deploy/livepeer/README.md#verification-and-operations) |
 | Additional endpoints | Specify the next capability; add a port and adapters where needed |
 | Library extraction | Separate distributions when an external consumer needs independent releases |
 | Documentation freshness | Add targeted semantic checks when drift occurs; current checks cover links and required files |

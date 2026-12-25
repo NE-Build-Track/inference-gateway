@@ -210,7 +210,12 @@ empty. `make check` passes, and [every paid suite](../live-runner/tests/one-sche
 code is the same. `make check` passes on it.
 
 On 24 December the pin moved to the release `v0.5.0` (`4b1737f`). The database is the same, and no gateway code changed.
-`make check` passes. No paid suite was run on it.
+`make check` passes. No paid request has run on it yet.
+
+On 24 and 25 December the [portals](../portal/README.md) ran against the real network, with a gateway built from their branch on Builder Core `v0.4.3`
+and a stand-in for Resend. From the playground, chat, Responses, speech, transcription, translation and one System One decision were answered and charged. Voice calls connected, transcribed the
+speech and were charged by the minute, but on 24 December the one realtime runner on the network failed every answer, for speech and typed text alike. The run found that finished chats were recorded as `disconnected`; the
+fix passes on mock runners, and no paid chat has run with it yet. No real email has been sent.
 
 On 22 and 23 December release A was run live: prepaid balances, prices in the database, the admin API and Builder Core's API on
 a private port. Every paid suite passed on [the merged code](../live-runner/tests/release-a-main-2026-12-23.md), except for the
