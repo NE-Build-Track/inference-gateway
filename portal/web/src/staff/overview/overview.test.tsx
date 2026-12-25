@@ -58,6 +58,18 @@ afterEach(() => {
   history.replaceState(null, '', '/')
 })
 
+test('puts the ways to see the figures side by side', async () => {
+  open('/', { [from(7, 'model')]: found([row]) })
+  const page = await render(<StaffApp />)
+  await expect.element(page.getByRole('rowheader', { name: 'chat' })).toBeVisible()
+  for (const last of ['Last 31 days', 'By day']) {
+    const list = page.getByRole('link', { name: last }).element().closest('ul')
+    const tops = [...(list?.children ?? [])].map((one) => one.getBoundingClientRect().top)
+    expect(tops).toHaveLength(3)
+    expect(new Set(tops).size).toBe(1)
+  }
+})
+
 test('shows a week in four figures, and says what they leave out', async () => {
   open('/', { [from(7, 'model')]: found([row, { ...row, ...nothing, model: 'voice' }]) })
   const page = await render(<StaffApp />)
