@@ -23,12 +23,18 @@ application. Identity and retail accounting have durable state in a separate gat
 | --- | --- | --- |
 | `core/models.py` | Messages, tools, generation commands, output events | Standard library |
 | `core/backend.py` | Replaceable backend port | Core models |
+| `core/supply.py` | Port for the gateway's allowance and the runners found | Standard library |
 | `core/accounting.py` | Principal, immutable prices, wholesale observation port | Core, standard library |
 | `accounting.py` | Meter validated generation and reconcile accounting | Core, ledger adapter |
+| `allowance.py` | Warn before the allowance runs out | Core |
 | `adapters/ledger.py` | SQLite identity, retail ledger and dated wholesale projections | Core, standard library |
 | `adapters/ledger_writer.py` | Apply ledger writes on one thread, in order | Standard library |
 | `adapters/reports.py` | Report formats: two on the public port, the rest on the private one | Core, ledger adapter, FastAPI |
-| `adapters/admin_api.py` | The private port's API: users, keys, balances, prices, requests, change log | Core, ledger and report adapters, catalog, FastAPI |
+| `adapters/totals.py` | Add up any number of requests inside the database | Core, ledger adapter, answers |
+| `adapters/admin_api.py` | The operator's API on the private port: users, keys, balances, prices, requests, allowance, change log | Core, ledger, report and totals adapters, catalog, FastAPI |
+| `adapters/portal_api.py` | The customer portal's API on the private port: one customer at a time | Core, ledger, report, totals and model list adapters, FastAPI |
+| `adapters/private_api.py`, `answers.py` | What those two share: who may call, errors, and a description of every answer | Core, ledger adapter, Pydantic, FastAPI |
+| `backends/supply.py` | Read and add to the allowance, and list the runners found, through Builder Core | Core, configuration, public Livepeer API |
 | `backends/builder_api.py` | The Builder Core routes the private port serves, by name | Public Livepeer API, FastAPI |
 | `listener.py` | A second port in the same process | Uvicorn |
 | `cli.py` | Local user/key/price/adjustment administration | Core, ledger adapter, catalog |
@@ -65,6 +71,9 @@ The process can open two ports. The public one serves customers' SDKs. The priva
 [the admin API](docs/product-specs/admin-api.md), which is an app of its own: the public app never mounts it. With the
 Livepeer backend it also serves Builder Core's own API under `/builder`, limited to an allow-list. The
 private port opens after the engine and ledger are ready and closes before they stop.
+
+The [portal](portal/README.md) is a separate program with its own packages. It runs as two containers, one for staff and one for
+customers, and reaches the gateway only over HTTP. Users, balances and prices stay in the gateway; the portal keeps only sign-in codes and sessions.
 
 One ordered event stream feeds both response modes. Streaming encodes events as they
 arrive; nonstreaming accumulates them into a completion. Events are transient output

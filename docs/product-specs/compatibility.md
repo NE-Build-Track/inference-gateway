@@ -171,5 +171,5 @@ retain the compatibility guarantees above. In native mode the backend owns tools
 and generation controls; the gateway owns auth, admission, transport and usage accounting.
 See the [native contract](native-inference.md) for configuration, constraints and remaining live
 acceptance, and the [System One contract](system-one.md) for decision models. Dependencies pin Builder
-Core `v0.5.0`, which takes the Python SDK from PyPI. Compose builds Node and Clearinghouse Batteries from pinned
-`livepeer/` commits.
+Core `v0.5.0`, which takes the Python SDK from PyPI. Compose runs the images that `livepeer/`
+publishes of Node and Clearinghouse Batteries, pinned by digest.

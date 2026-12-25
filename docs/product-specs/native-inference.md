@@ -113,8 +113,8 @@ names its model serves validated routes but no native one, and a record in any o
 The gateway pins Builder Core `v0.5.0` (`4b1737f`, 24 December 2026), which includes `2134e29`, the merge of
 [NE-Build-Track PR #55](https://github.com/NE-Build-Track/livepeer-builder-core/pull/55).
 Core takes the SDK from PyPI as `livepeer-gateway`, recorded in `uv.lock`; the earlier SDK fork
-pin (`cd6ed5e`, NE PR #6) is gone. Deployment images build Node and Clearinghouse Batteries from pinned
-`livepeer/` commits. Image publication is restricted to NE-Build-Track infrastructure; no upstream
+pin (`cd6ed5e`, NE PR #6) is gone. Compose runs the images that `livepeer/` publishes of Node
+and Clearinghouse Batteries, pinned by digest. The gateway's own images go to `tztcloud` on Docker Hub; no upstream
 Livepeer PR or push is part of this release chain.
 
 See the [runner bundle](../../live-runner/README.md) and

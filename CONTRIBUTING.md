@@ -39,6 +39,9 @@ make check
 uv build
 ```
 
+For the web pages in `portal/`, run `make check-portal` and `make check-portal-journeys` too; they need
+[Node and pnpm](portal/README.md#working-on-it).
+
 For deployment changes, validate the affected Compose files and document any GPU or paid
 checks you could not run. Black-box acceptance tests must use public HTTP and CLI interfaces;
 they must not read implementation databases to make their assertions pass. Keep paid tests
