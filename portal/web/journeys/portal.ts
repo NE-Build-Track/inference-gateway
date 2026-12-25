@@ -35,17 +35,27 @@ export const test = base.extend<{ network: undefined; page: Page }>({
   },
 })
 
-export async function codeFor(email: string): Promise<string> {
-  let code = ''
+/** Waits for the newest email to this address that has the pattern in it, and gives that part. */
+async function mailed(email: string, pattern: RegExp): Promise<string> {
+  let found = ''
   await expect
     .poll(async () => {
       const sent = (await (await fetch(MAIL)).json()) as Sent[]
-      const mine = sent.filter((message) => message.to[0] === email)
-      code = mine.at(-1)?.text.match(/\b\d{6}\b/)?.[0] ?? ''
-      return code
+      const mine = sent.filter(({ to, text }) => to[0] === email && pattern.test(text))
+      found = mine.at(-1)?.text.match(pattern)?.[0] ?? ''
+      return found
     })
     .not.toBe('')
-  return code
+  return found
+}
+
+export function codeFor(email: string): Promise<string> {
+  return mailed(email, /\b\d{6}\b/)
+}
+
+/** The link in the invitation. */
+export function invitedTo(email: string): Promise<string> {
+  return mailed(email, /^http\S+$/m)
 }
 
 export async function signIn(page: Page, site: string, email: string): Promise<void> {

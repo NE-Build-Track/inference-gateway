@@ -15,6 +15,10 @@ class Unreachable(Exception):
     """The gateway didn't answer, or didn't take this portal's own key. Holds a kind only."""
 
 
+class UnknownId(Exception):
+    """An ID that would name another call."""
+
+
 class Gateway:
     def __init__(self, settings: Settings) -> None:
         self._http = httpx2.Client(
@@ -41,7 +45,7 @@ class Gateway:
     ) -> httpx2.Response:
         for value in (values or {}).values():
             if value in (".", ".."):  # Part of a path that would name another call.
-                raise ValueError("Unknown ID")
+                raise UnknownId
         real = path.format(**{k: quote(v, safe="") for k, v in (values or {}).items()})
         headers = {"Content-Type": "application/json"} if body else {}
         if staff is not None:

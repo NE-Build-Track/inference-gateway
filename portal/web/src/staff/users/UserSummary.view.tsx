@@ -3,7 +3,7 @@ import { Facts } from '../../shared/ui/Facts.view.tsx'
 import { Title } from '../../shared/ui/Title.view.tsx'
 import type { UserSummaryProps } from './users.types.ts'
 
-export function UserSummary({ user, onChange }: UserSummaryProps) {
+export function UserSummary({ user, sent, onChange, onInvite }: UserSummaryProps) {
   return (
     <>
       <Title>{user.name}</Title>
@@ -36,7 +36,13 @@ export function UserSummary({ user, onChange }: UserSummaryProps) {
         <button type="button" className="second" onClick={() => onChange('access')}>
           {user.disabled ? 'Enable' : 'Disable'}
         </button>
+        {user.email && !user.disabled && (
+          <button type="button" className="second" onClick={onInvite}>
+            Send an invitation
+          </button>
+        )}
       </div>
+      <p role="status">{sent}</p>
     </>
   )
 }

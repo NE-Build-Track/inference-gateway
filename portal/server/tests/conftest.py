@@ -134,6 +134,7 @@ def portals(office, resend, tmp_path, site):
             "database": str(tmp_path / f"{kind}-{port}.db"),
             "site": site,
             "api_url": "https://api.example.com" if kind == "customer" else None,
+            "customer_url": "https://portal.example.com" if kind == "staff" else None,
             **changes,
         }
         settings = Settings(**values)

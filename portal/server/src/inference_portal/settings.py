@@ -31,6 +31,7 @@ class Settings:
     site: Path | None = None
     name: str = "Relaywell"
     api_url: str | None = None
+    customer_url: str | None = None
 
     @property
     def secure(self) -> bool:
@@ -77,6 +78,7 @@ def load(env: Mapping[str, str]) -> Settings:
     public_url = _public("PORTAL_PUBLIC_URL", needed("PORTAL_PUBLIC_URL"))
     staff = frozenset[str]()
     api_url = None if kind == "staff" else _public("PORTAL_API_URL", needed("PORTAL_API_URL"))
+    customers = env.get("PORTAL_CUSTOMER_URL", "").strip() if kind == "staff" else ""
     if kind == "staff":
         try:
             staff = frozenset(
@@ -100,4 +102,5 @@ def load(env: Mapping[str, str]) -> Settings:
         site=Path(site) if site else None,
         name=json.loads(Path(brand).read_text("utf-8"))["name"] if brand else Settings.name,
         api_url=api_url,
+        customer_url=_public("PORTAL_CUSTOMER_URL", customers) if customers else None,
     )

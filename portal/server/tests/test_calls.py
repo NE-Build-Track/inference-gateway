@@ -11,7 +11,7 @@ from inference_gateway.adapters.admin_api import create_admin_app
 
 from inference_portal.app import create_app
 from inference_portal.calls import CALLS
-from inference_portal.gateway import Gateway
+from inference_portal.gateway import Gateway, UnknownId
 
 SINCE = {"start_time": int(time.time()) - 3600}
 
@@ -117,7 +117,7 @@ def test_a_customer_cannot_reach_another(customers, office):
 def test_dots_cannot_turn_one_call_into_another(office, staff):
     gateway = Gateway(staff.settings)
     for value in (".", ".."):
-        with pytest.raises(ValueError):
+        with pytest.raises(UnknownId):
             gateway.send("GET", "/admin/users/{user_id}/keys", {"user_id": value})
     odd = gateway.send("GET", "/admin/users/{user_id}", {"user_id": f"x/../{office.ann.id}?a#b"})
     assert odd.status_code == 404

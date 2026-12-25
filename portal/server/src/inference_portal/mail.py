@@ -34,7 +34,23 @@ class Mailer:
         ]
         self._send(email, f"Your {self.name} sign-in code", lines)
 
-    def _send(self, email: str, subject: str, lines: list[str]) -> None:
+    def send_invitation(self, email: str, link: str) -> None:
+        """The link holds no secret: only who reads mail at this address can get in."""
+        lines = [
+            f"You have an account at {self.name}. With it you can call AI models from your own "
+            "programs.",
+            "Sign in here with this email address:",
+            link,
+            "We send you a code each time, so there is no password to choose.",
+            "If you didn't expect this, ignore this email.",
+        ]
+        self._send(email, f"Your {self.name} account", lines, link)
+
+    def _send(self, email: str, subject: str, lines: list[str], link: str | None = None) -> None:
+        def shown(line: str) -> str:
+            text = escape(line)
+            return f'<a href="{text}">{text}</a>' if line == link else text
+
         try:
             resend.Emails.send(
                 {
@@ -42,7 +58,7 @@ class Mailer:
                     "to": [email],
                     "subject": subject,
                     "text": "\n\n".join(lines),
-                    "html": "".join(f"<p>{escape(line)}</p>" for line in lines),
+                    "html": "".join(f"<p>{shown(line)}</p>" for line in lines),
                 }
             )
         except ResendError as exc:

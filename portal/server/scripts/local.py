@@ -89,6 +89,7 @@ def main() -> None:
                         database=f"{folder}/{kind}.db",
                         site=HERE.parent / "web" / "dist" / kind,
                         api_url=f"http://127.0.0.1:{GATEWAY}",
+                        customer_url=f"http://localhost:{PORTS['customer']}",
                     )
                 )
                 for kind, port in PORTS.items()

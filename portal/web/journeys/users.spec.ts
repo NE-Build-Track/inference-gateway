@@ -1,6 +1,6 @@
-import { CUSTOMER, callModel, expect, looksRight, STAFF, signIn, test } from './portal.ts'
+import { callModel, expect, invitedTo, looksRight, STAFF, signIn, test } from './portal.ts'
 
-test('a user is added, given credit and a key, and later disabled', async ({
+test('a user is invited, given credit and a key, and later disabled', async ({
   page,
   browser,
   browserName,
@@ -17,7 +17,11 @@ test('a user is added, given credit and a key, and later disabled', async ({
   await looksRight(page)
   await page.getByLabel('Name', { exact: true }).fill(name)
   await page.getByLabel('Email address (optional)').fill(email)
+  await page.getByLabel('First credit (optional)').fill('0.000001')
   await page.keyboard.press('Enter')
+  await expect(page.getByText(`Goes to ${email}`)).toBeVisible()
+  await looksRight(page)
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.getByRole('heading', { name })).toBeVisible()
 
   await page.getByRole('button', { name: 'Create a key' }).click()
@@ -28,7 +32,7 @@ test('a user is added, given credit and a key, and later disabled', async ({
   await looksRight(page)
   await page.getByRole('button', { name: 'I have it' }).click()
   await expect(page.getByText(secret)).toHaveCount(0)
-  expect(await callModel(secret), 'without a balance').toBe(429)
+  expect(await callModel(secret), 'with too little credit').toBe(429)
 
   await page.getByRole('button', { name: 'Add credit' }).click()
   await page.getByLabel('Amount in USD').fill('20')
@@ -41,7 +45,8 @@ test('a user is added, given credit and a key, and later disabled', async ({
   expect(await callModel(secret), 'with a balance').toBe(200)
 
   const customer = await (await browser.newContext()).newPage()
-  await signIn(customer, CUSTOMER, email)
+  await signIn(customer, await invitedTo(email), email)
+  await expect(customer.getByRole('cell', { name: '$20.00' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Disable' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click()
