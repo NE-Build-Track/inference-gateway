@@ -832,7 +832,7 @@ dev = [
 requires-dist = [
     { name = "anyio", specifier = ">=4,<5" },
     { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "livepeer-builder", specifier = "==0.4.3" },
+    { name = "livepeer-builder", specifier = "==0.5.0" },
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "uvicorn", specifier = ">=0.30,<1" },
     { name = "websockets", specifier = ">=14,<18" },
@@ -1063,7 +1063,7 @@ wheels = [
 
 [[package]]
 name = "livepeer-builder"
-version = "0.4.3"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1077,9 +1077,9 @@ dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "yarl" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d1/9b/ae08ab120cdb1992e4ce0e7223a52db43e82f8285c9e66c17f33f4f879af/livepeer_builder-0.4.3.tar.gz", hash = "sha256:624d8f720f22bb8ab873f7b290ff8e054c54b6d0e3ac19b1be6157f0501d56d2", size = 2114806, upload-time = "2026-12-22T16:40:02.524Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a3/b1/064d5fa9ca9625714a826eef303cae501996f9fea7fef6172b9394a385b2/livepeer_builder-0.5.0.tar.gz", hash = "sha256:fb1f2021c19271b0efe5972b5cc24b90c859d2338a54fee932b38a8c6664affb", size = 2207349, upload-time = "2026-12-23T22:58:56.15Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8f/4f/b42bb06f5b78576f4187c050ab6efa8aa44203ac95a6909fd504d267b1bb/livepeer_builder-0.4.3-py3-none-any.whl", hash = "sha256:3bf632dd7ec8e6f2476d686e134dc9dbfd1e701c2769f30cb116928278ad5335", size = 555715, upload-time = "2026-12-22T16:40:00.278Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/d6/9f8cd59181b8fa03de42a4399eac3088cc14496943ed0c5f980fa7e8ce1e/livepeer_builder-0.5.0-py3-none-any.whl", hash = "sha256:eb887ae83283849a32c520889fbca321c3c1ca01a0c03b31135f0247d6da0dc0", size = 571147, upload-time = "2026-12-23T22:58:54.082Z" },
 ]
 
 [[package]]
