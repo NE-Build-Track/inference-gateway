@@ -49,6 +49,8 @@ The [run on `main`](release-a-main-2026-12-23.md) repeats all of it on the merge
 [Transcription and translation](transcription-live-2026-12-23.md) checks formats, subtitles, long recordings and charges by the minute.
 [Release B1](release-b1-live-2026-12-23.md) runs everything the gateway sells for one customer, and the model lookup.
 
+[Release 0.6.0](release-0.6.0-live-2026-12-25.md) runs the suites on Builder Core `v0.5.0`, and chats with the JavaScript SDK.
+
 
 ## Opt-in image acceptance
 
