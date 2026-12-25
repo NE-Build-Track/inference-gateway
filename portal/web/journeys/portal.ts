@@ -97,3 +97,16 @@ export async function callModel(key: string): Promise<number> {
   })
   return answer.status
 }
+
+/** Waits until none of a customer's requests is running. The gateway notes how one ended a moment
+ * after its answer, and the page reads that once. */
+export async function settled(page: Page): Promise<void> {
+  const hourAgo = Math.floor(Date.now() / 1000) - 3600
+  await expect
+    .poll(async () => {
+      const answer = await page.request.get(`${CUSTOMER}/api/requests?start_time=${hourAgo}`)
+      const { data } = (await answer.json()) as { data: { outcome: string }[] }
+      return data.filter(({ outcome }) => outcome === 'running').length
+    })
+    .toBe(0)
+}

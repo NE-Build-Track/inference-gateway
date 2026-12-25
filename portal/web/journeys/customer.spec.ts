@@ -1,4 +1,4 @@
-import { CUSTOMER, callModel, expect, looksRight, signIn, test } from './portal.ts'
+import { CUSTOMER, callModel, expect, looksRight, settled, signIn, test } from './portal.ts'
 import { printedAtHome } from './samples.ts'
 
 test('a customer connects a program, and sees what it used and cost', async ({
@@ -28,6 +28,7 @@ test('a customer connects a program, and sees what it used and cost', async ({
   for (const said of [openai, anthropic, curl]) expect(said).toContain('> Hello')
   expect(typesafe).toMatch(/^[01]\.\d+$/m)
 
+  await settled(page)
   await page.getByRole('link', { name: 'Usage' }).click()
   // One row for the model, and one for each request.
   await expect(page.getByRole('row').filter({ hasText: 'mock-chat' })).toHaveCount(4)
