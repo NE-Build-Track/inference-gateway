@@ -28,6 +28,13 @@ OPENAI_ALONE: Mapping[str, Unit] = {
     "decisions": "token",
     "moderations": "character",
 }
+
+
+def charged_by(endpoint: str) -> Unit:
+    """The unit of an endpoint's prices. A model priced in another unit isn't for sale there."""
+    return "minute" if endpoint == "realtime" else OPENAI_ALONE.get(endpoint, "token")
+
+
 # The gateway translates validated routes to these. Nothing translates decisions.
 TRANSLATED_ENDPOINTS = frozenset({"chat_completions", "responses", "messages"})
 

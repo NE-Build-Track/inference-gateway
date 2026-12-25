@@ -125,7 +125,7 @@ it. Send `"email": null` to remove an address.
 ## For the customer portal
 
 These endpoints are for the server behind a customer portal, which is open to the internet. They take a key with the `portal`
-permission, and that key opens nothing else: not `/admin`, not Builder Core's API, and no model.
+permission. That key opens neither `/admin` nor Builder Core's API, and it calls a model only [for a customer](#call-a-model-for-a-customer).
 
 ```sh
 gateway keys create USER_ID --name portal --scopes portal
@@ -141,6 +141,7 @@ gateway keys create USER_ID --name portal --scopes portal
 | `GET`, `POST /portal/users/{id}/keys` | Lists their keys, or creates one with `name`, `scopes` and `expires` |
 | `POST /portal/users/{id}/keys/{key_id}/rotate`, `/revoke` | Replaces a key of theirs, or ends it |
 | `GET /portal/prices` | The prices now for sale |
+| `GET /portal/models` | Each model for sale, and the endpoints it can be used on now, such as `chat_completions` or `speech`. The list is empty while no runner serves the model |
 
 - **A disabled user is a 404** everywhere here, so disabling someone ends their use of the portal too.
 - **Keys** can have only the `inference` and `reports` permissions. A user's key with any other permission isn't listed, and can't
@@ -148,7 +149,20 @@ gateway keys create USER_ID --name portal --scopes portal
 - **Left out:** what the network charged, margins, the reasons staff gave for credits and corrections, and any list of users.
 
 **Keep this key as safe as an admin key.** A thief who also knows a customer's address or user ID could read that customer's usage
-and replace their keys. So the private port must stay private, and only the portal's server may hold the key.
+and replace their keys. With the user ID, they could also spend that customer's balance. So the private port must stay private, and only the portal's server may hold the key.
+
+### Call a model for a customer
+
+On the public port, the portal's key can call a model for one customer. It names them by user ID in a header:
+
+```sh
+curl https://api.example.com/v1/chat/completions -H "Authorization: Bearer $PORTAL_KEY" -H "X-Gateway-Customer: $USER_ID" \
+  -H "Content-Type: application/json" -d '{"model": "qwen3.8-27b", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+- **The customer pays**, from their own balance, and the request is in their usage. Its `key_id` is the portal's key.
+- It works on every endpoint that calls or lists models. Without the header, the portal's key is refused with a 403.
+- **No other key may send the header.** A customer's key gets a 403 even for its owner, and so does an `admin` key. An unknown or disabled user is a 404.
 
 ## Builder Core's API
 

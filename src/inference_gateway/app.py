@@ -71,7 +71,9 @@ from inference_gateway.core.accounting import (
     AccountingSource,
     BalanceTooLow,
     LedgerUnavailable,
+    Missing,
     NoPrice,
+    Principal,
     Unit,
 )
 from inference_gateway.core.backend import Backend, BackendError
@@ -102,8 +104,18 @@ LIST_VARY = "anthropic-version, x-typesafe-sdk"
 ANTHROPIC_VERSIONS = ("2023-06-01", "2026-10-21")
 
 
+# Names the customer whom the portal's key calls for. Any other key is refused with it.
+CUSTOMER_HEADER = "x-gateway-customer"
+
+
 class ClientDisconnected(Exception):
     pass
+
+
+class NotAdmitted(Exception):
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 async def upload(request: Request) -> bytes | None:
@@ -385,6 +397,29 @@ def create_app(
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    def caller(headers: Mapping[str, str], protocol: Protocol) -> Principal | None:
+        """Whose request this is, which is nobody's without a ledger. Raises NotAdmitted."""
+        key = caller_key(headers, protocol)
+        principal = ledger.authenticate(key) if ledger else None
+        if (ledger and principal is None) or (
+            config.api_key is not None
+            and not hmac.compare_digest(key.encode(), config.api_key.encode())
+        ):
+            raise NotAdmitted("Invalid API key", 401)
+        customer = headers.get(CUSTOMER_HEADER)
+        if customer is not None:
+            # Named exactly: an admin key's permissions don't include spending a customer's money.
+            if ledger is None or principal is None or "portal" not in principal.scopes:
+                raise NotAdmitted("This key can't call for a customer", 403)
+            try:
+                user_id = ledger.customer(customer)["id"]
+            except Missing as exc:
+                raise NotAdmitted(str(exc), 404) from None
+            return Principal(user_id, principal.key_id, frozenset({"inference"}))
+        if principal and not principal.permits("inference"):
+            raise NotAdmitted("Insufficient inference permission", 403)
+        return principal
+
     async def generate(
         request: Request,
         protocol: Protocol,
@@ -395,16 +430,10 @@ def create_app(
         request_id = "req_" + uuid4().hex
         started = time.monotonic()
         headers = {"x-request-id": request_id, "request-id": request_id}
-        key = caller_key(request.headers, protocol)
-        principal = ledger.authenticate(key) if ledger else None
-        if ledger and principal is None:
-            return failure(protocol, "Invalid API key", 401, request_id)
-        if principal and not principal.permits("inference"):
-            return failure(protocol, "Insufficient inference permission", 403, request_id)
-        if config.api_key is not None and not hmac.compare_digest(
-            key.encode(), config.api_key.encode()
-        ):
-            return failure(protocol, "Invalid API key", 401, request_id)
+        try:
+            principal = caller(request.headers, protocol)
+        except NotAdmitted as exc:
+            return failure(protocol, str(exc), exc.status, request_id)
 
         async def begin(
             model: str,
@@ -648,15 +677,10 @@ def create_app(
             refused.headers["Vary"] = LIST_VARY
             return refused
 
-        key = caller_key(request.headers, protocol)
-        principal = ledger.authenticate(key) if ledger else None
-        if (ledger and principal is None) or (
-            config.api_key is not None
-            and not hmac.compare_digest(key.encode(), config.api_key.encode())
-        ):
-            return refuse("Invalid API key", 401)
-        if principal and not principal.permits("inference"):
-            return refuse("Insufficient inference permission", 403)
+        try:
+            caller(request.headers, protocol)
+        except NotAdmitted as exc:
+            return refuse(str(exc), exc.status)
         paged = family == "anthropic" and model is None
         if paged and UNSUPPORTED_LIST_QUERY & request.query_params.keys():
             return refuse("Model list pagination is not supported", 400)
@@ -714,15 +738,10 @@ def create_app(
         def refuse(message: str, status: int, code: str | None = None) -> JSONResponse:
             return failure("openai", message, status, request_id, code)
 
-        key = socket.headers.get("authorization", "").removeprefix("Bearer ")
-        principal = ledger.authenticate(key) if ledger else None
-        if (ledger and principal is None) or (
-            config.api_key is not None
-            and not hmac.compare_digest(key.encode(), config.api_key.encode())
-        ):
-            await socket.send_denial_response(refuse("Invalid API key", 401))
-        elif principal and not principal.permits("inference"):
-            await socket.send_denial_response(refuse("Insufficient inference permission", 403))
+        try:
+            principal = caller(socket.headers, "openai")
+        except NotAdmitted as exc:
+            await socket.send_denial_response(refuse(str(exc), exc.status))
         else:
             await serve_realtime(
                 socket,

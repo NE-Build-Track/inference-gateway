@@ -45,4 +45,5 @@ Use a short task note for small edits.
 - [Realtime sessions](completed/realtime.md): OpenAI Realtime over WebSocket, per-minute prices and a catalog file; phase 1 built and run live, later phases described.
 - [Public and admin APIs](active/public-and-admin-apis.md): a private admin port, prepaid balances and new SDK endpoints; releases A and B1 done, B2 and C to come.
 - [The portal](active/portal.md): web pages for staff and customers, with sign-in by email. Built; the trial with a real email address is left.
+- [The playground](active/playground.md): a page where customers try every endpoint with each SDK.
 - [Card payments](active/card-payments.md): release C, deferred; questions for the owner.

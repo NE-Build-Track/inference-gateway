@@ -158,12 +158,22 @@ def test_the_settings_are_read(tmp_path):
     assert usual.api_url is None and usual.customer_url is None
     inviting = load(ENV | {"PORTAL_CUSTOMER_URL": "https://portal.example.com/"})
     assert inviting.customer_url == "https://portal.example.com"
-    theirs = ENV | {"PORTAL_KIND": "customer", "PORTAL_STAFF_EMAILS": ""}
-    customer = load(theirs | {"PORTAL_API_URL": "https://api.example.com/"})
+    assert usual.gateway_api_url is None
+    theirs = ENV | {
+        "PORTAL_KIND": "customer",
+        "PORTAL_STAFF_EMAILS": "",
+        "PORTAL_API_URL": "https://api.example.com/",
+        "PORTAL_GATEWAY_API_URL": "http://gateway:8000/",
+    }
+    customer = load(theirs)
     assert (customer.staff, customer.api_url) == (frozenset(), "https://api.example.com")
+    assert customer.gateway_api_url == "http://gateway:8000"
     for wrong in ("", "http://api.example.com", "https://api.example.com/v1"):
         with pytest.raises(SettingsError, match="PORTAL_API_URL"):
             load(theirs | {"PORTAL_API_URL": wrong})
+    for wrong in ("", "gateway:8000", "http://gateway:8000/v1"):
+        with pytest.raises(SettingsError, match="PORTAL_GATEWAY_API_URL"):
+            load(theirs | {"PORTAL_GATEWAY_API_URL": wrong})
     local = load(ENV | {"PORTAL_PUBLIC_URL": "http://[::1]:8002"})
     assert local.public_url == "http://[::1]:8002"
 

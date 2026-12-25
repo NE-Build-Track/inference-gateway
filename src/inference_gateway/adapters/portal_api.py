@@ -1,12 +1,15 @@
 """What the customer portal may do: one customer at a time, and never more than that customer may.
 
 The portal is open to the internet, so its key must be worth little to a thief. These routes are the
-only ones that take a key with the `portal` permission. None lists users, adds money, sets a price,
-or shows what the network charged. A disabled user doesn't exist here.
+only ones on the private port that take a key with the `portal` permission. None lists users, adds
+money, sets a price, or shows what the network charged. A disabled user doesn't exist here.
+
+On the public port, the same key calls models for one customer at a time, and that customer pays.
 """
 
 import json
 import time
+from collections import defaultdict
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -17,7 +20,9 @@ from pydantic import BaseModel, Field
 
 from inference_gateway.adapters.answers import Balance, CustomerTotals, Done, IssuedKey, Listed
 from inference_gateway.adapters.ledger import SQLiteLedger, is_customer_key
+from inference_gateway.adapters.model_catalog import charged_by
 from inference_gateway.adapters.private_api import (
+    NO_SUPPLY,
     Body,
     Email,
     End,
@@ -30,6 +35,7 @@ from inference_gateway.adapters.private_api import (
 from inference_gateway.adapters.reports import CUSTOMER_REPORTS, attach_reports
 from inference_gateway.adapters.totals import totals
 from inference_gateway.core.accounting import Billing, Principal, Unit
+from inference_gateway.core.supply import Supply, SupplyUnavailable
 
 # Enough for any customer, and a bound on what a stolen session can create.
 MOST_KEYS = 50
@@ -84,7 +90,15 @@ class PriceForSale(BaseModel):
     per_image: str | None = None
 
 
-def attach_portal(app: FastAPI, ledger: SQLiteLedger) -> None:
+class ServedModel(BaseModel):
+    """A model for sale, and what it can be used for now: names such as `chat_completions`. None
+    while no runner that serves it is found."""
+
+    model: str
+    endpoints: list[str]
+
+
+def attach_portal(app: FastAPI, ledger: SQLiteLedger, supply: Supply | None = None) -> None:
     Portal = Annotated[Principal, Depends(permitted(ledger, "portal"))]  # noqa: N806 - it names a type
     # Not the staff's own, so that customers can't keep them waiting.
     adding = anyio.CapacityLimiter(1)
@@ -162,6 +176,21 @@ def attach_portal(app: FastAPI, ledger: SQLiteLedger) -> None:
     @app.get("/portal/prices")
     def prices_for_sale(_: Portal) -> Listed[PriceForSale]:
         return Listed(data=[_for_sale(row) for row in ledger.prices() if row["active"]])
+
+    @app.get("/portal/models")
+    async def served_models(_: Portal) -> Listed[ServedModel]:
+        """What each model for sale can be used for, to offer a customer only what can work."""
+        if supply is None:
+            raise SupplyUnavailable(NO_SUPPLY)
+        served: dict[str, set[str]] = defaultdict(set)
+        for found in supply.found().models:
+            served[found.model].update(*(runner.endpoints for runner in found.runners))
+
+        def of(price: dict[str, Any]) -> ServedModel:
+            fits = {e for e in served[price["model"]] if charged_by(e) == price["unit"]}
+            return ServedModel(model=price["model"], endpoints=sorted(fits))
+
+        return Listed(data=[of(row) for row in ledger.prices() if row["active"]])
 
     attach_reports(app, ledger, CUSTOMER_REPORTS)
 
