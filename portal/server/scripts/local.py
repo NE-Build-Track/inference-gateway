@@ -2,33 +2,38 @@
 
     uv run python scripts/local.py
 
-Nothing leaves the computer: the gateway answers with its fake backend, and each email is printed
-here instead of being sent. Everything is thrown away at the end.
+Nothing leaves the computer. The gateway is real and sells mock models, which cost nothing and
+answer in every endpoint's own form. Each email is printed here instead of being sent. Everything
+is thrown away at the end.
 """
 
+import asyncio
+import os
 import re
 import signal
 import sys
 import tempfile
-import threading
-import time
 from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(HERE / "tests"))
+sys.path[:0] = [str(HERE / "tests"), str(HERE.parents[1] / "live-runner" / "mock")]
 
 from inference_gateway.adapters.ledger import SQLiteLedger  # noqa: E402
 from inference_gateway.app import create_app as create_gateway  # noqa: E402
 from inference_gateway.config import Settings as GatewaySettings  # noqa: E402
-from inference_gateway.core.accounting import Price  # noqa: E402
-from stand_ins import Resend, serving  # noqa: E402
+from network import PRICES, served, supplied  # noqa: E402
+from stand_ins import Resend  # noqa: E402
 
 from inference_portal.app import create_app  # noqa: E402
 from inference_portal.settings import Settings  # noqa: E402
 
-PORTS = {"staff": 18102, "customer": 18103}
-MAIL, GATEWAY = 18104, 18105
+# Four in a row. Another first one lets two copies run side by side.
+STAFF_PORT = int(os.environ.get("LOCAL_PORT", "18102"))
+CUSTOMER_PORT, MAIL, GATEWAY = STAFF_PORT + 1, STAFF_PORT + 2, STAFF_PORT + 3
+WORD_SECONDS = float(
+    os.environ.get("LOCAL_WORD_SECONDS", "0.04")
+)  # So that words are seen to arrive.
 BROWSERS = ("chromium", "firefox", "webkit")
 STAFF = (
     "zoe",
@@ -41,13 +46,14 @@ STAFF = (
 CUSTOMERS = (
     "ann",
     "bob",
-    *(f"{n}-{b}" for n in "abcdefg" for b in BROWSERS),
+    *(f"{n}-{b}" for n in "abcdefghijkl" for b in BROWSERS),
 )
 
 
 def seed(path: str) -> dict[str, str]:
     ledger = SQLiteLedger(path)
-    ledger.set_price(Price("v1", "fake-model", "usd", Decimal(1), Decimal(2)))
+    for price in PRICES:
+        ledger.set_price(price)
     operator = ledger.create_user("Operator", "unlimited")
     for name in CUSTOMERS:
         user = ledger.create_user(name.title(), email=f"{name}@example.com")
@@ -58,29 +64,32 @@ def seed(path: str) -> dict[str, str]:
     }
 
 
-def show_emails(resend: Resend) -> None:
+async def show_emails(resend: Resend) -> None:
     seen = 0
     while True:
         for email in resend.sent[seen:]:
             code = re.findall(r"\b[0-9]{6}\b", email["text"])
             print(f"email to {email['to'][0]}: {code[0] if code else email['subject']}", flush=True)
             seen += 1
-        time.sleep(0.1)
+        await asyncio.sleep(0.1)
 
 
-def main() -> None:
-    stop = threading.Event()
+async def main() -> None:
+    stop = asyncio.Event()
     for sent in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sent, lambda *_: stop.set())
+        asyncio.get_running_loop().add_signal_handler(sent, stop.set)
     resend = Resend(MAIL)
     with tempfile.TemporaryDirectory() as folder:
-        keys = seed(f"{folder}/gateway.db")
-        gateway = create_gateway(
-            settings=GatewaySettings(accounting_db=f"{folder}/gateway.db", admin_port=0)
-        )
-        with serving(gateway, GATEWAY):
-            portals = [
-                create_app(
+        path = f"{folder}/gateway.db"
+        keys = seed(path)
+        async with supplied(Path(folder), pace=WORD_SECONDS) as supply:
+            gateway = create_gateway(
+                settings=GatewaySettings(backend="livepeer", accounting_db=path, admin_port=0),
+                **supply.gateway,
+            )
+
+            def portal(kind: str, port: int):
+                return create_app(
                     Settings(
                         kind=kind,
                         public_url=f"http://localhost:{port}",
@@ -93,21 +102,24 @@ def main() -> None:
                         database=f"{folder}/{kind}.db",
                         site=HERE.parent / "web" / "dist" / kind,
                         api_url=f"http://127.0.0.1:{GATEWAY}",
-                        customer_url=f"http://localhost:{PORTS['customer']}",
+                        gateway_api_url=f"http://127.0.0.1:{GATEWAY}",
+                        customer_url=f"http://localhost:{CUSTOMER_PORT}",
                     )
                 )
-                for kind, port in PORTS.items()
-            ]
-            with serving(portals[0], PORTS["staff"]), serving(portals[1], PORTS["customer"]):
-                print(f"staff:    http://localhost:{PORTS['staff']}     sign in as zoe@example.com")
-                print(
-                    f"customer: http://localhost:{PORTS['customer']}     sign in as ann@example.com"
-                )
+
+            async with (
+                served(gateway, GATEWAY),
+                served(portal("staff", STAFF_PORT), STAFF_PORT),
+                served(portal("customer", CUSTOMER_PORT), CUSTOMER_PORT),
+            ):
+                print(f"staff:    http://localhost:{STAFF_PORT}     sign in as zoe@example.com")
+                print(f"customer: http://localhost:{CUSTOMER_PORT}     sign in as ann@example.com")
                 print(f"gateway:  http://127.0.0.1:{GATEWAY}/v1     for an SDK, with a key")
                 print("Codes appear below. Ctrl+C stops everything.", flush=True)
-                threading.Thread(target=show_emails, args=(resend,), daemon=True).start()
-                stop.wait()
+                printing = asyncio.create_task(show_emails(resend))
+                await stop.wait()
+                printing.cancel()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

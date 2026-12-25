@@ -9,6 +9,10 @@ export type FormProps<Name extends string> = {
   onSubmit: (values: Record<Name, string>) => void
   /** Adds a Cancel button. */
   onCancel?: () => void
+  /** Adds a Stop button while it is busy. */
+  onStop?: () => void
+  /** Empties this field once its value is submitted. */
+  clears?: Name
   children: ReactNode
 }
 
@@ -16,9 +20,13 @@ export type FormProps<Name extends string> = {
 export function Form<Name extends string>(props: FormProps<Name>) {
   const submitted = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const given = new FormData(event.currentTarget)
+    if (props.busy) return
+    const form = event.currentTarget
+    const given = new FormData(form)
     const values = props.fields.map((name) => [name, String(given.get(name) ?? '').trim()])
     props.onSubmit(Object.fromEntries(values) as Record<Name, string>)
+    const cleared = props.clears && form.elements.namedItem(props.clears)
+    if (cleared instanceof HTMLTextAreaElement) cleared.value = ''
   }
   return (
     <form onSubmit={submitted}>
@@ -30,6 +38,11 @@ export function Form<Name extends string>(props: FormProps<Name>) {
         {props.onCancel && (
           <button type="button" className="second" onClick={props.onCancel}>
             Cancel
+          </button>
+        )}
+        {props.onStop && props.busy && (
+          <button type="button" className="second" onClick={props.onStop}>
+            Stop
           </button>
         )}
         <button type="submit" disabled={props.busy}>

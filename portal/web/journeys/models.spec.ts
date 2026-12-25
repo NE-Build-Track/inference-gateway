@@ -7,7 +7,7 @@ test('anyone can read the models and prices, even without scripts', async ({ bro
   expect(answer?.headers()['x-robots-tag']).toBeUndefined()
   await expect(page).toHaveTitle('Models and prices · Relaywell')
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', `${CUSTOMER}/models`)
-  const price = page.getByRole('row').filter({ hasText: 'fake-model' })
+  const price = page.getByRole('row').filter({ hasText: 'mock-chat' })
   await expect(price.getByRole('cell')).toHaveText(['$1.00', '$1.00', '$2.00'])
   await context.close()
 })

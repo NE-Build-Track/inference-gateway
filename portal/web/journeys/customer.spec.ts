@@ -25,10 +25,10 @@ test('a customer connects a program, and sees what it used and cost', async ({
 
   // What the page tells a customer to type must work as it stands.
   const typed = sample.replace('your key', secret)
-  expect(execFileSync('bash', ['-c', typed], { encoding: 'utf8' })).toContain('Echo: Hello')
+  expect(execFileSync('bash', ['-c', typed], { encoding: 'utf8' })).toContain('> Hello')
 
   await page.getByRole('link', { name: 'Usage' }).click()
-  await expect(page.getByRole('row').filter({ hasText: 'fake-model' })).toHaveCount(2)
+  await expect(page.getByRole('row').filter({ hasText: 'mock-chat' })).toHaveCount(2)
   await expect(page.getByRole('cell', { name: 'Succeeded' })).toBeVisible()
   await page.getByRole('link', { name: 'By day' }).click()
   await expect(page.getByRole('columnheader', { name: 'Day' })).toBeVisible()

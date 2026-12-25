@@ -6,8 +6,10 @@ import struct
 from decimal import Decimal
 from typing import Any
 
+import anthropic
 import openai
 import pytest
+import typesafe_sdk
 from network import IMAGE_PRICE, MILLIONTH, Network
 from runner import picture
 
@@ -131,10 +133,11 @@ async def what_cant_be_served_is_refused_before_a_job(net: Network) -> None:
 async def texts_are_embedded(net: Network) -> None:
     async with net.client(strict=False) as sdk:
         # The SDK asks for base64 and decodes it, unless told which form to use.
-        packed = await sdk.embeddings.create(
-            model="mock-embedding", input=["two words", "and three words"], dimensions=8
-        )
-        assert [(e.index, e.embedding) for e in packed.data] == [(0, [0.5] * 8), (1, [0.5] * 8)]
+        texts = ["two words", "and three words", "two words"]
+        packed = await sdk.embeddings.create(model="mock-embedding", input=texts, dimensions=8)
+        first, second, again = (e.embedding for e in packed.data)
+        assert [e.index for e in packed.data] == [0, 1, 2] and len(first) == 8
+        assert first == again != second
         plain = await sdk.embeddings.create(
             model="mock-embedding", input=[5, 6, 7], encoding_format="float"
         )
@@ -146,7 +149,7 @@ async def texts_are_embedded(net: Network) -> None:
             await sdk.embeddings.create(model="mock-embedding", input="[[none]]")
         assert unmeasured.value.status_code == 502
         assert "mock-embedding" in {m.id async for m in sdk.models.list()}
-    assert await settled(net, 4) == [5 * MILLIONTH, 3 * MILLIONTH, 2000 * MILLIONTH, 0]
+    assert await settled(net, 4) == [7 * MILLIONTH, 3 * MILLIONTH, 2000 * MILLIONTH, 0]
 
 
 async def questions_are_decided(net: Network) -> None:
@@ -204,13 +207,93 @@ async def text_is_moderated_by_the_character(net: Network) -> None:
     assert await settled(net, 4) == [4 * MILLIONTH, 5 * MILLIONTH, 8 * MILLIONTH, 0]
 
 
+async def every_sdk_holds_a_conversation(net: Network) -> None:
+    said = "Good morning,\nharbour"
+    ask: Any = {"model": "mock-chat"}
+    talk: Any = [{"role": "user", "content": said}]
+    # The mock's tokens are words: three said and two of instructions, then its own.
+    text = (
+        "**This is a mock model.** It can only repeat what you send:\n\n"
+        "> Good morning,\n> harbour\n\nIt was told: *Be brief.*"
+    )
+    out = len(text.split())
+    whole = (5 + out * 2) * MILLIONTH
+    async with net.client() as sdk, net.anthropic() as claude:
+        first: Any = [{"role": "system", "content": "Be brief."}, *talk]
+        chat = await sdk.chat.completions.create(**ask, messages=first)
+        assert chat.choices[0].message.content == text and chat.usage
+        assert (chat.usage.prompt_tokens, chat.usage.completion_tokens) == (5, out)
+        chunks = [
+            c async for c in await sdk.chat.completions.create(**ask, messages=first, stream=True)
+        ]
+        assert "".join(c.choices[0].delta.content or "" for c in chunks) == text
+        assert chunks[-1].choices[0].finish_reason == "stop"
+
+        given: Any = {**ask, "input": talk, "instructions": "Be brief."}
+        assert (await sdk.responses.create(**given)).output_text == text
+        async with sdk.responses.stream(**given) as steps:
+            deltas = [e.delta async for e in steps if e.type == "response.output_text.delta"]
+            assert "".join(deltas) == text
+            assert (await steps.get_final_response()).output_text == text
+
+        told: Any = {**ask, "messages": talk, "system": "Be brief.", "max_tokens": 500}
+        (block,) = (await claude.messages.create(**told)).content
+        assert block.type == "text" and block.text == text
+        async with claude.messages.stream(**told) as stream:
+            assert "".join([part async for part in stream.text_stream]) == text
+            assert (await stream.get_final_message()).usage.output_tokens == out
+
+        # Cut short, each says why.
+        short = await sdk.chat.completions.create(**ask, messages=talk, max_completion_tokens=2)
+        assert short.choices[0].finish_reason == "length"
+        cut = await sdk.responses.create(**ask, input=said, max_output_tokens=2)
+        assert cut.incomplete_details and cut.incomplete_details.reason == "max_output_tokens"
+        ended = await claude.messages.create(**ask, messages=talk, max_tokens=2)
+        assert ended.stop_reason == "max_tokens"
+
+        wrong: Any = [{"role": "user", "content": "[[fail]]"}]
+        with pytest.raises(openai.InternalServerError, match="The model failed"):
+            await sdk.chat.completions.create(**ask, messages=wrong)
+        with pytest.raises(openai.InternalServerError, match="The model failed"):
+            await sdk.responses.create(**ask, input="[[fail]]")
+        with pytest.raises(anthropic.InternalServerError, match="The model failed"):
+            await claude.messages.create(**ask, messages=wrong, max_tokens=9)
+        assert "mock-chat" in {m.id async for m in sdk.models.list()}
+        assert "mock-chat" in {m.id async for m in claude.models.list()}
+    assert await settled(net, 12) == [whole] * 6 + [(3 + 2 * 2) * MILLIONTH] * 3 + [0] * 3
+
+
+async def a_state_is_judged(net: Network) -> None:
+    async with net.typesafe("mock-systemone") as sdk:
+        judged = await sdk.system_one(
+            state="The parcel arrived damaged",
+            questions={
+                "help": typesafe_sdk.Noul(instructions="Needs help?"),
+                "team": typesafe_sdk.Choice(criteria={"returns": None, "sales": "New orders"}),
+                "mood": typesafe_sdk.Score(criteria=["calm", "cross"]),
+            },
+        )
+        assert judged.nouls["help"].noul == 0.9 and judged.choices["team"].choice == "returns"
+        assert judged.scores["mood"].legend == {0: "calm", 1: "cross"}
+        assert round(judged.scores["mood"].score, 3) == 0.333
+        assert judged.usage.input_tokens and "mock-systemone" in {
+            m.name for m in (await sdk.models.list()).models
+        }
+        with pytest.raises(typesafe_sdk.TypeSafeInternalServerError):
+            await sdk.system_one(
+                state="[[fail]]", questions={"help": typesafe_sdk.Noul(instructions="Help?")}
+            )
+    charges = await settled(net, 2)
+    assert charges == [judged.usage.input_tokens * MILLIONTH, 0]
+
+
 async def older_completions_work(net: Network) -> None:
     ask: Any = {"model": "mock-text", "prompt": "How is the harbour"}
     async with net.client(strict=False) as sdk:
         whole = await sdk.completions.create(**ask)
-        assert whole.choices[0].text == "All is well"
+        assert whole.choices[0].text == " All is well"
         plain = [e async for e in await sdk.completions.create(**ask, stream=True)]
-        assert "".join(e.choices[0].text for e in plain) == "All is well"
+        assert "".join(e.choices[0].text for e in plain) == " All is well"
         assert all(e.usage is None for e in plain)  # It asked for none, so it sees none.
         counted = [
             e
@@ -258,6 +341,8 @@ async def conversations_are_compacted_and_counted(net: Network) -> None:
 
 
 CHECKS = [
+    every_sdk_holds_a_conversation,
+    a_state_is_judged,
     texts_are_embedded,
     questions_are_decided,
     text_is_moderated_by_the_character,

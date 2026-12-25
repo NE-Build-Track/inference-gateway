@@ -15,7 +15,7 @@ test('staff see what the gateway may spend, and add to it', async ({ page, brows
   const zoe = `staff-e-${browserName}@example.com`
   await signIn(page, STAFF, zoe)
   await page.getByRole('link', { name: 'Network' }).click()
-  await expect(page.getByRole('row', { name: /fake-model/ })).toContainText('3 of 4')
+  await expect(page.getByRole('row', { name: /mock-chat/ })).toContainText('8 of 8')
   await looksRight(page)
   await page.getByRole('button', { name: 'Add to the allowance' }).click()
   await page.getByLabel('Amount in USD').fill('20.5')

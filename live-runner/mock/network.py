@@ -10,10 +10,11 @@ import json
 import os
 import socket
 import subprocess
-from collections.abc import AsyncIterator
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from itertools import count
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -21,6 +22,7 @@ from uuid import uuid4
 import anthropic
 import httpx2
 import openai
+import typesafe_sdk
 import uvicorn
 from livepeer_builder import EngineSupply
 from livepeer_builder.adapters.clock import SystemClock
@@ -50,7 +52,7 @@ PRICES = [
     *(Price.by_image(f"{m}-1", m, "usd", IMAGE_PRICE) for m in ("mock-image", "mock-flux")),
     *(
         Price(f"{m}-1", m, "usd", Decimal(1), Decimal(2))
-        for m in ("mock-text", "mock-embedding", "mock-decision")
+        for m in ("mock-chat", "mock-text", "mock-embedding", "mock-decision", "mock-systemone")
     ),
     Price.by_character("mock-moderation-1", "mock-moderation", "usd", Decimal(1)),
 ]
@@ -95,6 +97,15 @@ class Network:
             **options,
         )
 
+    def typesafe(self, model: str) -> typesafe_sdk.AsyncTypeSafeClient:
+        return typesafe_sdk.AsyncTypeSafeClient(
+            base_url=self.base,
+            api_key=self.key,
+            model=model,
+            retry=typesafe_sdk.RetryPolicy(max_retries=0),
+            compression=False,
+        )
+
     def http(self) -> httpx2.AsyncClient:
         headers = {"Authorization": f"Bearer {self.key}"}
         return httpx2.AsyncClient(base_url=self.base, headers=headers, timeout=60)
@@ -119,11 +130,19 @@ class Network:
         return CREDIT - Decimal(found["balance"]), Decimal(found["held"])
 
 
+class Server(uvicorn.Server):
+    """Leaves Ctrl+C to the program, which stops its servers in order."""
+
+    @contextmanager
+    def capture_signals(self) -> Iterator[None]:
+        yield
+
+
 @asynccontextmanager
-async def served(app: Any) -> AsyncIterator[str]:
-    """The app on a free loopback port."""
-    listener = socket.create_server(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="on"))
+async def served(app: Any, port: int = 0) -> AsyncIterator[str]:
+    """The app on a loopback port, or on any that is free."""
+    listener = socket.create_server(("127.0.0.1", port))
+    server = Server(uvicorn.Config(app, log_level="error", lifespan="on"))
     task = asyncio.create_task(server.serve(sockets=[listener]))
     try:
         while not server.started:
@@ -162,9 +181,21 @@ def inventory() -> Starlette:
     return Starlette(routes=[Route("/discovery", discovery)])
 
 
+# Eight for each process, below those that the system gives out by itself. Otherwise somebody else
+# could take one before the container that it is meant for has started.
+PORTS = count(20_000 + os.getpid() % 1500 * 8)
+
+
+def is_free(port: int) -> bool:
+    try:
+        socket.create_server(("127.0.0.1", port)).close()
+    except OSError:
+        return False
+    return True
+
+
 def free_port() -> int:
-    with socket.create_server(("127.0.0.1", 0)) as listener:
-        return int(listener.getsockname()[1])
+    return next(filter(is_free, PORTS))
 
 
 async def docker(*command: str) -> None:
@@ -180,7 +211,7 @@ async def container(name: str, image: str, program: str, config: Path) -> AsyncI
     """Runs on the host's own network, listening on loopback only, and leaves nothing behind."""
     try:
         await docker(
-            *("run", "-d", "--rm", "--name", name, "--network", "host", "--tmpfs", "/data"),
+            *("run", "-d", "--name", name, "--network", "host", "--tmpfs", "/data"),
             *("--user", "0:0", "-v", f"{config}:/etc/mock:ro", "--entrypoint", program),
             *(image, "--config", f"/etc/mock/{config.name}.toml"),
         )
@@ -245,15 +276,36 @@ async def real_node(runner: str, directory: Path) -> AsyncIterator[str]:
             except (httpx2.HTTPError, ValueError):
                 pass
             await asyncio.sleep(0.2)
-        logs = await asyncio.to_thread(
-            subprocess.run, ["docker", "logs", name + "-node"], capture_output=True, text=True
-        )
-        raise RuntimeError("The node didn't list the mock runner: " + logs.stderr[-1500:])
+        said = ""
+        for part in settings:
+            command = ["docker", "logs", "--tail", "8", f"{name}-{part}"]
+            logs = await asyncio.to_thread(subprocess.run, command, capture_output=True, text=True)
+            said += f"\n{part}:\n{logs.stdout}{logs.stderr}"
+        raise RuntimeError("The node didn't list the mock runner" + said)
+
+
+@dataclass
+class Supplied:
+    """What a gateway needs to buy from the mock runner: `create_app(**supplied.gateway)`."""
+
+    options: LivepeerSettings
+    engine: Any
+    calls: list[str]
+
+    @property
+    def gateway(self) -> dict[str, Any]:
+        async def factory(_: LivepeerSettings) -> Any:
+            return self.engine
+
+        return {"livepeer_settings": self.options, "engine_factory": factory}
 
 
 @asynccontextmanager
-async def network(directory: Path, *, node: bool = False) -> AsyncIterator[Network]:
-    runner = mock_runner()
+async def supplied(
+    directory: Path, *, node: bool = False, pace: float = 0
+) -> AsyncIterator[Supplied]:
+    """The mock runner, whoever lists it, and an engine that finds it there."""
+    runner = mock_runner(pace)
     async with AsyncExitStack() as stack:
         runner_url = await stack.enter_async_context(served(runner))
         if node:
@@ -279,20 +331,18 @@ async def network(directory: Path, *, node: bool = False) -> AsyncIterator[Netwo
             )
         )
         await allot_actor(engine, options)
+        yield Supplied(options, engine, runner.state.calls)
+
+
+@asynccontextmanager
+async def network(directory: Path, *, node: bool = False) -> AsyncIterator[Network]:
+    async with supplied(directory, node=node) as supply:
         ledger = SQLiteLedger(str(directory / "gateway.db"))
         user = ledger.create_user("Customer")
         ledger.credit(user, CREDIT, "opening", "opening")
         key = ledger.create_key(user, "k", frozenset({"inference", "reports"}))[1]
         for price in PRICES:
             ledger.set_price(price)
-
-        async def factory(_: LivepeerSettings) -> Any:
-            return engine
-
-        app = create_app(
-            settings=Settings(backend="livepeer", accounting_db=ledger.path),
-            livepeer_settings=options,
-            engine_factory=factory,
-        )
-        base = await stack.enter_async_context(served(app))
-        yield Network(base, key, user, ledger, runner.state.calls)
+        settings = Settings(backend="livepeer", accounting_db=ledger.path)
+        async with served(create_app(settings=settings, **supply.gateway)) as base:
+            yield Network(base, key, user, ledger, supply.calls)

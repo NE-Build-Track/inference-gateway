@@ -59,6 +59,17 @@ def caller_family(headers: Mapping[str, str]) -> Family:
     return "openai"
 
 
+# The SDK's type has these too, and null in them means that there is nothing to say.
+ANTHROPIC_UNKNOWN = (
+    "capabilities",
+    "deprecated_at",
+    "line",
+    "max_input_tokens",
+    "max_tokens",
+    "retires_at",
+)
+
+
 def entry(family: Family, listing: Listing, owned_by: str) -> dict[str, Any]:
     """One model, as the caller's SDK reads it in a list or by itself."""
     if family == "systemone":
@@ -73,6 +84,9 @@ def entry(family: Family, listing: Listing, owned_by: str) -> dict[str, Any]:
             "id": listing.name,
             "display_name": listing.display_name,
             "created_at": f"{listing.release_date}T00:00:00Z",
+            # A listed model can be used, and the gateway knows nothing about the rest.
+            "lifecycle": "active",
+            **dict.fromkeys(ANTHROPIC_UNKNOWN),
         }
     return {"id": listing.name, "object": "model", "created": 0, "owned_by": owned_by}
 

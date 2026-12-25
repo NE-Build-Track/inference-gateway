@@ -118,7 +118,7 @@
     font-weight: 600;
   }
 
-  :is(input:not([type="radio"], [type="checkbox"]), select) {
+  :is(input:not([type="radio"], [type="checkbox"]), select, textarea) {
     inline-size: 100%;
     min-block-size: 3rem;
     padding: 0.7rem 0.9rem;
@@ -134,6 +134,12 @@
       font-variant-numeric: tabular-nums;
       letter-spacing: 0.3em;
     }
+  }
+
+  textarea {
+    field-sizing: content;
+    max-block-size: 20rem;
+    resize: vertical;
   }
 
   button {
@@ -277,6 +283,36 @@
     }
   }
 
+  .tools {
+    display: grid;
+    align-content: start;
+    gap: var(--space);
+
+    & h2 {
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-stretch: inherit;
+      font-weight: 500;
+    }
+    & a {
+      padding-block: 0.3rem;
+    }
+
+    & ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem var(--space);
+    }
+
+    @media (width > 56rem) {
+      & ul {
+        display: grid;
+        gap: 0;
+        margin-block-start: 0.35rem;
+      }
+    }
+  }
+
   .shell {
     display: grid;
     grid-template-rows: auto 1fr;
@@ -302,7 +338,7 @@
         outline: none;
       }
     }
-    & nav ul {
+    & > header nav ul {
       display: flex;
       flex-wrap: wrap;
       gap: 0.25rem var(--space);
@@ -340,6 +376,66 @@
     &.start {
       justify-content: start;
     }
+  }
+
+  .playground {
+    display: grid;
+    gap: calc(var(--space) * 2);
+
+    @media (width > 56rem) {
+      grid-template-columns: 12rem minmax(0, 1fr);
+    }
+  }
+
+  .tool {
+    display: grid;
+    align-content: start;
+    gap: var(--space);
+    min-inline-size: 0;
+
+    & > * {
+      min-inline-size: 0;
+    }
+  }
+
+  .picker {
+    display: grid;
+    gap: 0.35rem;
+    padding-block-end: var(--space);
+    border-block-end: 1px solid var(--line);
+  }
+
+  .settings,
+  .questions,
+  .answer {
+    display: grid;
+    gap: var(--space);
+    min-inline-size: 0;
+  }
+
+  .questions {
+    padding: 0;
+    list-style: none;
+
+    & li {
+      container-type: inline-size;
+      padding: var(--space);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+    & .quiet {
+      padding-block: 0;
+    }
+    @container (inline-size > 32rem) {
+      & .asked {
+        grid-template-columns: 1fr 11rem;
+      }
+    }
+  }
+
+  .asked {
+    display: grid;
+    gap: 0.75rem;
   }
 
   .find {
@@ -411,8 +507,18 @@
     }
   }
 
+  /* Beside the page, a list of links is marked along its side. */
+  @media (width > 56rem) {
+    .tools a {
+      padding-inline-start: 0.75rem;
+      border-block-end: none;
+      border-inline-start: 3px solid var(--line);
+    }
+  }
+
   .field {
     display: grid;
+    align-content: start;
     gap: 0.35rem;
   }
 
@@ -587,5 +693,149 @@
 
   .sign-in .actions > button {
     flex: 1;
+  }
+
+  .receipt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+    max-inline-size: none;
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* As an answer grows, the browser keeps the form below it where it is. */
+  .conversation {
+    overflow-anchor: none;
+
+    & .notice {
+      margin-inline: 0;
+    }
+  }
+
+  .turns {
+    display: grid;
+    gap: var(--space);
+    padding: 0;
+    list-style: none;
+
+    & > li {
+      display: grid;
+      gap: 0.35rem;
+      min-inline-size: 0;
+    }
+    & > li > h2 {
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+    & .user {
+      justify-self: end;
+      max-inline-size: 85%;
+      text-align: end;
+    }
+  }
+
+  .mine {
+    padding: 0.75rem 1rem;
+    background: var(--raised);
+    border-radius: calc(var(--radius) * 1.5);
+    overflow-wrap: anywhere;
+    text-align: start;
+    white-space: pre-wrap;
+  }
+
+  /* A text whose own line breaks matter. */
+  .kept {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  mark {
+    background: color-mix(in oklab, var(--brand-accent) 30%, var(--surface));
+    color: inherit;
+  }
+
+  .markdown {
+    display: grid;
+    gap: 0.75rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+
+    & > * {
+      min-inline-size: 0;
+    }
+    & :is(ul, ol) {
+      padding-inline-start: 1.5rem;
+    }
+    & ul {
+      list-style: disc;
+    }
+    & :is(h3, h4, h5, h6) {
+      color: inherit;
+      font-size: 1.1rem;
+      font-weight: 650;
+    }
+    & blockquote {
+      display: grid;
+      gap: 0.75rem;
+      padding-inline-start: 1rem;
+      border-inline-start: 3px solid var(--line);
+    }
+    & table {
+      display: block;
+      overflow-x: auto;
+    }
+  }
+
+  .verdict {
+    font-size: var(--step-2);
+    font-weight: 650;
+    line-height: 1.3;
+  }
+
+  .judged {
+    display: grid;
+    gap: calc(var(--space) * 1.5);
+    padding: 0;
+    list-style: none;
+
+    & > li {
+      display: grid;
+      gap: 0.35rem;
+    }
+    & > li > h2 {
+      color: var(--muted);
+      font-size: 1rem;
+      font-weight: 500;
+    }
+    & dl > div {
+      display: grid;
+      grid-template-columns: minmax(0, 14rem) minmax(8rem, 1fr);
+      align-items: center;
+      gap: var(--space);
+      padding-block: 0.25rem;
+    }
+    & dt {
+      overflow-wrap: anywhere;
+    }
+    & dd {
+      margin: 0;
+    }
+  }
+
+  .share {
+    display: grid;
+    grid-template-columns: minmax(2rem, 16rem) 3.5rem;
+    align-items: center;
+    gap: 0.75rem;
+
+    & .bar {
+      block-size: 0.5rem;
+      background: linear-gradient(var(--link) 0 0) no-repeat 0 / calc(var(--share) * 100%) 100%;
+      background-color: var(--line);
+      border-radius: 99px;
+    }
   }
 }

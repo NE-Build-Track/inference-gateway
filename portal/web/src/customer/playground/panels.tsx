@@ -1,0 +1,32 @@
+import type { ComponentType } from 'react'
+import { ChatPanel } from './chat/ChatPanel.tsx'
+import { ModelsPanel } from './models/ModelsPanel.tsx'
+import type { PanelProps } from './playground.types.ts'
+import { QuestionsPanel } from './questions/QuestionsPanel.tsx'
+import { TextPanel } from './texts/TextPanel.tsx'
+import {
+  COMPACTION,
+  COMPLETIONS,
+  EMBEDDINGS,
+  MESSAGES_COUNT,
+  MODERATION,
+  RESPONSES_COUNT,
+} from './texts/tools.tsx'
+
+/** What tries each endpoint, by its place in the address. */
+export const PANELS: Record<string, ComponentType<PanelProps>> = {
+  chat: (props) => <ChatPanel {...props} api="chat" />,
+  responses: (props) => <ChatPanel {...props} api="responses" />,
+  completions: (props) => <TextPanel {...props} of={COMPLETIONS} />,
+  embeddings: (props) => <TextPanel {...props} of={EMBEDDINGS} />,
+  moderation: (props) => <TextPanel {...props} of={MODERATION} />,
+  decisions: (props) => <QuestionsPanel {...props} api="decisions" />,
+  compaction: (props) => <TextPanel {...props} of={COMPACTION} />,
+  'token-count': (props) => <TextPanel {...props} of={RESPONSES_COUNT} />,
+  models: ModelsPanel,
+  messages: (props) => <ChatPanel {...props} api="messages" />,
+  'messages-token-count': (props) => <TextPanel {...props} of={MESSAGES_COUNT} />,
+  'anthropic-models': ModelsPanel,
+  'system-one': (props) => <QuestionsPanel {...props} api="systemone" />,
+  'typesafe-models': ModelsPanel,
+}

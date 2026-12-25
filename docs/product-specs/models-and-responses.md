@@ -50,7 +50,7 @@ the request headers to choose which models to list and which format to return:
 
 | Caller | Detected by | Native models must serve | Format |
 | --- | --- | --- | --- |
-| Anthropic SDK | `anthropic-version` | `messages` | `{"data":[{type,id,display_name,created_at}],"has_more":false,first_id,last_id}` |
+| Anthropic SDK | `anthropic-version` | `messages` | `{"data":[{type,id,display_name,created_at,lifecycle}],"has_more":false,first_id,last_id}`. `lifecycle` is always `active`, and the SDK's other fields are null |
 | TypeSafe SDK | `X-TypeSafe-SDK` | `systemone` | `{"models":[{name,description,release_date}]}` |
 | Anything else | Default | `chat_completions` and `responses` | `{"object":"list","data":[{id,object,created,owned_by}]}` |
 

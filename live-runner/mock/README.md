@@ -1,10 +1,11 @@
 # Mock runners
 
-These test endpoints that no runner on the network serves yet. The models are fake, and nothing is paid. The rest is real:
+These serve every text endpoint, image endpoints and System One without a GPU. They test what no runner on the network serves yet, and
+`make run-portal` uses them, so that the [playground](../../portal/README.md#the-playground) can be tried for free. The models are fake, and nothing is paid. The rest is real:
 
 | Part | `make check` | `make test-mock` |
 | --- | --- | --- |
-| OpenAI's SDK, the gateway, its prices and balances | Real | Real |
+| The SDKs, the gateway, its prices and balances | Real | Real |
 | Builder Core's engine and its HTTP calls | Real | Real |
 | livepeer/node's orchestrator and discovery service | A stand-in lists the runners | Real, offchain, in Docker |
 | The model | Mock | Mock |
@@ -18,11 +19,12 @@ make test-mock   # About 15 seconds, on Linux. The first run downloads livepeer/
 
 ## How the mock stays close to the real thing
 
-- **Requests** are checked against the parameters in OpenAI's and Anthropic's SDKs. An unknown field or a wrong type is a 400.
+- **Requests** are checked against the parameters in the SDKs. An unknown field or a wrong type is a 400.
 - **Uploads** are read by Python's standard library, not by the gateway's own reader, so the two must agree.
 - **Answers** must match the SDK's response types. The mock checks them when it sends them, and the SDK when it receives them.
   Two real answers don't match OpenAI's own types, so their checks use a less strict client: a vector in base64, and the null
   `finish_reason` of a streamed completion.
+- **`mock-chat`** repeats what it is sent, in Markdown. A token is a word. Embeddings are as alike as the words that two texts share.
 - **`mock-flux`** has the fields and limits that the network's FLUX.2 klein runner documents.
 
 A mock can't show how a real model behaves: its speed, its limits, or fields it ignores. Run a paid check when a runner appears.

@@ -18,7 +18,9 @@ export default defineConfig({
   webServer: {
     command: 'uv run python scripts/local.py',
     cwd: '../server',
-    url: 'http://localhost:18103/healthz',
+    url: `http://localhost:${Number(process.env.LOCAL_PORT ?? 18102) + 1}/healthz`,
+    // Words needn't arrive slowly for a test.
+    env: { LOCAL_WORD_SECONDS: '0' },
     gracefulShutdown: { signal: 'SIGINT', timeout: 5000 },
   },
 })
