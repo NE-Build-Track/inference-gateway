@@ -2,7 +2,8 @@
 
 Status, 25 December 2026: the repin is done and has moved on, to Builder Core `v0.5.0` from PyPI (24 December), Node
 `7fafb26` and Batteries `3ce0471`. The gateway's
-`v0.4.0` and `v0.5.0` images were pushed to Docker Hub on 23 December, and Compose now pulls the others from their own publishers. What remains is the
+`v0.4.0` and `v0.5.0` images were pushed to Docker Hub on 23 December and `v0.6.0` on 25 December, and Compose now pulls the others
+from their own publishers. What remains is the
 runner bundle's own node image.
 `v0.4.0` is incompatible with v0.3.0's images ([upgrading](../../OPERATIONS.md#upgrading-from-v030-to-v040)). The unticked items below are the open work; the rest is
 the record of October's repin, with that month's versions.
@@ -59,6 +60,16 @@ infrastructure only; nothing is pushed to upstream Livepeer repositories.
       from capacity. A paid check passed at 8 concurrent streams; see the
       [capacity benchmark](../../../live-runner/tests/vllm-capacity-2026-10-29.md).
 - [ ] Observe finality for the October winning tickets held by the private paid node.
+
+## `v0.6.0` image
+
+| Image | Source | Platforms | Digest |
+| --- | --- | --- | --- |
+| `tztcloud/inference-gateway:v0.6.0` | `773ac72` | amd64 | `sha256:d50e692dad6f8775ce64364fbe3631cd0b0e38dbdda123ab19e28a05e6ae8825` |
+
+Its source files match its commit. Downloaded without signing in, it passed `scripts/smoke-image.py` and `scripts/smoke-livepeer.py`. The
+[paid suites](../../../live-runner/tests/release-0.6.0-live-2026-12-25.md) ran before it was built, on an image from
+`c236e0c`, with the same files in `src`. The portal's image isn't published; Compose builds it.
 
 ## `v0.5.0` image
 
