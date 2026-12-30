@@ -11,7 +11,7 @@ COPY brand ../brand
 COPY web ./
 RUN pnpm generate && pnpm build
 
-FROM python:3.12-slim-trixie AS python
+FROM python:3.15-slim-trixie AS python
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /bin/
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-ins
 COPY server/src ./src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
-FROM python:3.12-slim-trixie
+FROM python:3.15-slim-trixie
 RUN groupadd --gid 10001 portal && useradd --uid 10001 --gid portal --no-create-home portal \
     && mkdir -p /data && chown 10001:10001 /data
 COPY --from=python /app/.venv /app/.venv
