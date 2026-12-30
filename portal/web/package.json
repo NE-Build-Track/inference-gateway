@@ -22,9 +22,9 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
     "@fontsource-variable/archivo": "5.3.1",
-    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-query": "5.108.10",
     "@typesafe-ai/sdk": "0.7.0",
-    "openai": "7.80.0",
+    "openai": "7.82.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
@@ -33,7 +33,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
@@ -41,10 +41,10 @@
     "@vitejs/plugin-react": "6.4.0",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
-    "orval": "8.55.0",
+    "orval": "8.56.0",
     "playwright": "1.66.1",
     "typescript": "7.1.2",
-    "vite": "8.4.5",
+    "vite": "8.4.6",
     "vitest": "5.1.2",
     "vitest-browser-react": "2.3.0"
   }
