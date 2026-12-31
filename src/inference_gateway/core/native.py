@@ -4,7 +4,8 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from inference_gateway.core.models import Finished
+from inference_gateway.core.accounting import Unit
+from inference_gateway.core.models import Finished, Images
 from inference_gateway.core.payer import Payer
 
 # What a streamed chat's answer holds: usage the client asked for, usage only the gateway asked for,
@@ -24,6 +25,27 @@ class NativeRequest:
     streaming: bool
     stream_usage: StreamUsage = "deliver"
     payer: Payer | None = None  # Who pays, when callers pay for themselves.
+    images: int | None = None  # How many are asked for. Pictures are charged by the image.
+
+    @property
+    def unit(self) -> Unit:
+        """What the request is charged by."""
+        return "image" if self.images is not None else "token"
+
+    @property
+    def count(self) -> int:
+        """The most of its unit it can be charged for, where that is known before it starts."""
+        return self.images or 0
+
+    @property
+    def answered_at_once(self) -> bool:
+        """Nothing arrives until the whole answer is made, however long that takes."""
+        return self.images is not None
+
+    @property
+    def answer_limit(self) -> int:
+        """How much of an answer is kept in memory. A 1024-pixel PNG is about 2 MB in base64."""
+        return (32 if self.images is not None else 8) * 1024 * 1024
 
 
 class NativeStream(Protocol):
@@ -60,7 +82,9 @@ class NativeBackend(Protocol):
         """Models with eligible supply right now for every one of these endpoints."""
         ...
 
-    async def report_usage(self, request: NativeRequest, job_id: str, usage: Finished) -> None:
+    async def report_usage(
+        self, request: NativeRequest, job_id: str, usage: Finished | Images
+    ) -> None:
         """Record what the request's job measured, as whoever paid for it."""
         ...
 

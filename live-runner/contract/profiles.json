@@ -22,5 +22,11 @@
     "profile": "typesafe.systemone.v1",
     "usage": "systemone.final.v1",
     "stream_usage": "unsupported"
+  },
+  "image_generations": {
+    "path": "/v1/images/generations",
+    "profile": "openai.images.generations.v1",
+    "usage": "images.count.v1",
+    "stream_usage": "none"
   }
 }

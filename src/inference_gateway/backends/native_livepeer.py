@@ -24,7 +24,7 @@ from inference_gateway.core.backend import (
     BackendError,
     BackendUnavailable,
 )
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Finished, Images
 from inference_gateway.core.native import NativeRequest
 
 
@@ -73,7 +73,12 @@ class LivepeerNativeBackend:
             sorted({r.name for r in self.routes if any(self.eligible(r, e) for e in PROFILES)})
         )
 
-    async def report_usage(self, request: NativeRequest, job_id: str, usage: Finished) -> None:
+    async def report_usage(
+        self, request: NativeRequest, job_id: str, usage: Finished | Images
+    ) -> None:
+        # An image count is the gateway's own measurement; the engine has no token usage for it.
+        if not isinstance(usage, Finished):
+            return
         await self.engine.jobs.report_usage(
             self.actors.paying(request.payer), UUID(job_id), quantities(usage)
         )
@@ -92,6 +97,10 @@ class LivepeerNativeBackend:
             raise BackendUnavailable("No admitted native model/endpoint")
         headers = dict(request.headers)
         content_type = headers.pop("content-type", "application/json")
+        whole = self.settings.timeout_seconds
+        first_byte = min(self.settings.first_byte_timeout_seconds, whole)
+        if request.answered_at_once:
+            first_byte = whole  # Nothing arrives until the whole answer is made.
         job = JobRequest(
             app=route.app,
             path=request.path,
@@ -103,10 +112,8 @@ class LivepeerNativeBackend:
             return_http_errors=True,
             operation_ref=request.request_id,
             max_attempts=self.settings.max_attempts,
-            timeout_s=self.settings.timeout_seconds,
-            first_byte_timeout_s=min(
-                self.settings.first_byte_timeout_seconds, self.settings.timeout_seconds
-            ),
+            timeout_s=whole,
+            first_byte_timeout_s=first_byte,
             idle_timeout_s=self.settings.idle_timeout_seconds,
         )
         actor = self.actors.paying(request.payer)

@@ -54,6 +54,10 @@ class UsageObserver:
         self.initial: dict[str, Any] | None = None
         self.message_delta = False
 
+    def so_far(self) -> Finished | None:
+        """The last measurement, for a delivery cut short before its end."""
+        return self.measured
+
     def feed(self, chunk: bytes) -> bytes:
         """Return the original object; unknown events remain untouched in delivery."""
         try:

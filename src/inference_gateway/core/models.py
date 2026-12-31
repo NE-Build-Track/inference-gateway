@@ -156,6 +156,13 @@ class Finished:
     stop_sequence: str | None = None
 
 
+@dataclass(frozen=True)
+class Images:
+    """What pictures are measured by: how many were made."""
+
+    count: int
+
+
 type Event = BlockStart | Delta | BlockEnd | Finished
 
 

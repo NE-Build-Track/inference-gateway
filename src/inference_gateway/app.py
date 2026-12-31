@@ -31,6 +31,7 @@ from inference_gateway.adapters.ledger import SQLiteLedger
 from inference_gateway.adapters.ledger_writer import LedgerWriter
 from inference_gateway.adapters.model_catalog import (
     FAMILY_ENDPOINTS,
+    OPENAI_ALONE,
     TRANSLATED_ENDPOINTS,
     UNKNOWN_DATE,
     Listing,
@@ -56,7 +57,7 @@ from inference_gateway.backends.accounting import FakeAccounting, UnavailableAcc
 from inference_gateway.backends.livepeer import LivepeerBackend
 from inference_gateway.catalog import CatalogError
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
-from inference_gateway.core.accounting import AccountingSource
+from inference_gateway.core.accounting import AccountingSource, Unit
 from inference_gateway.core.admission import Admission, NotAdmitted
 from inference_gateway.core.backend import Backend, BackendError
 from inference_gateway.core.models import Event
@@ -250,11 +251,19 @@ def create_app(
     @asynccontextmanager
     async def resources(app: FastAPI) -> AsyncIterator[None]:
         nonlocal service, ready, source, catalog, native, realtime, routes, admission
+        image_priced = {p.model for p in config.catalog_prices if p.unit == "image"}
         if ledger:
             ledger.use_prices(config.catalog_prices)
             priced = {(p["model"], p["unit"]) for p in ledger.prices() if p["active"]}
             for route in config.catalog_routes:
-                if (route.name, "minute" if route.mode == "realtime" else "token") not in priced:
+                expected = (
+                    "minute"
+                    if route.mode == "realtime"
+                    else "image"
+                    if route.name in image_priced
+                    else "token"
+                )
+                if (route.name, expected) not in priced:
                     raise CatalogError(
                         f"GATEWAY_CATALOG_FILE gives model {route.name!r} no price, and customers "
                         "are billed (GATEWAY_ACCOUNTING_DB)"
@@ -356,6 +365,7 @@ def create_app(
         *,
         responses_api: bool = False,
         native_only: bool = False,
+        images: bool = False,
     ) -> Response:
         request_id = "req_" + uuid4().hex
         started = time.monotonic()
@@ -367,11 +377,17 @@ def create_app(
             return not_admitted(protocol, refused, request_id)
         principal = caller.principal
 
-        async def begin(model: str, recorded_protocol: str) -> None:
+        async def begin(model: str, recorded_protocol: str, unit: Unit = "token") -> None:
             assert ledger is not None and writer is not None and principal is not None
             try:
                 await writer.write(
-                    ledger.begin, request_id, principal, model, config.backend, recorded_protocol
+                    ledger.begin,
+                    request_id,
+                    principal,
+                    model,
+                    config.backend,
+                    recorded_protocol,
+                    unit,
                 )
             except asyncio.CancelledError:
                 # If the begin committed, close it rather than leave it running until restart.
@@ -399,7 +415,14 @@ def create_app(
                     # Permanent until configuration changes, so unlike 503 it invites no retry.
                     return failure(protocol, UNAVAILABLE_ON_ENDPOINT, 400, request_id)
                 if ledger and principal:
-                    await begin(raw.model, "systemone" if native_only else protocol)
+                    try:
+                        await begin(raw.model, "systemone" if native_only else protocol, raw.unit)
+                    except ValueError:
+                        # No price of the unit this endpoint is charged in: the operator's to fix,
+                        # and nothing ran, so nothing was paid.
+                        return failure(
+                            protocol, "Model has no configured retail price", 400, request_id
+                        )
                 return NativeHTTPResponse(
                     native,
                     raw,
@@ -411,6 +434,9 @@ def create_app(
                 )
             if native_only:
                 # Never fall through: a chat body posted here must not run as chat.
+                return failure(protocol, UNAVAILABLE_ON_ENDPOINT, 400, request_id)
+            if images:
+                # Images are native-only: the gateway never translates a picture request.
                 return failure(protocol, UNAVAILABLE_ON_ENDPOINT, 400, request_id)
             if protocol == "anthropic" and request.headers.get("anthropic-version") != "2023-06-01":
                 return failure(protocol, "Use anthropic-version: 2023-06-01", 400, request_id)
@@ -582,11 +608,16 @@ def create_app(
             if native:
                 names.update(native.models_for(endpoints))
         sessions = set(realtime.models()) if realtime and family == "openai" else set()
+        alone: dict[str, set[str]] = {"token": set(names), "minute": sessions}
+        if native and family == "openai":
+            for endpoint, unit in OPENAI_ALONE.items():
+                alone.setdefault(unit, set()).update(native.models_for((endpoint,)))
         if ledger:
-            active = [p for p in ledger.prices() if p["active"]]
-            names &= {p["model"] for p in active if p["unit"] == "token"}
-            sessions &= {p["model"] for p in active if p["unit"] == "minute"}
-        names |= sessions
+            active = {(p["model"], p["unit"]) for p in ledger.prices() if p["active"]}
+            alone = {
+                unit: {m for m in found if (m, unit) in active} for unit, found in alone.items()
+            }
+        names = set().union(*alone.values())
         return JSONResponse(
             render(
                 family,
@@ -636,6 +667,10 @@ def create_app(
     async def systemone(request: Request) -> Response:
         # System One clients send Bearer keys and parse this error envelope.
         return await generate(request, "openai", native_only=True)
+
+    @app.post("/v1/images/generations", response_model=None)
+    async def images(request: Request) -> Response:
+        return await generate(request, "openai", images=True)
 
     if engine_slot and config.engine_routes_prefix:
         app.mount(config.engine_routes_prefix, engine_slot)

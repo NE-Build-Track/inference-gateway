@@ -34,6 +34,12 @@ PROFILES = {
         "usage": "systemone.final.v1",
         "stream_usage": "unsupported",
     },
+    "image_generations": {
+        "path": "/v1/images/generations",
+        "profile": "openai.images.generations.v1",
+        "usage": "images.count.v1",
+        "stream_usage": "none",
+    },
 }
 
 
@@ -105,7 +111,7 @@ class EndpointProfile(ContractModel):
     path: str
     profile: str
     usage: str
-    stream_usage: Literal["include_usage_required", "terminal", "unsupported"]
+    stream_usage: Literal["include_usage_required", "terminal", "unsupported", "none"]
 
 
 class Limits(ContractModel):

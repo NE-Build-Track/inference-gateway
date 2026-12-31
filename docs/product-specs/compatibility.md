@@ -17,6 +17,7 @@ It does not mean every provider feature or every agent application is supported.
 | Model list | `GET /v1/models` | Format and contents follow the calling SDK; see [model lists](models-and-responses.md#model-lists) |
 | OpenAI Responses | `POST /v1/responses` | Stateless text/image/function subset; Bearer authentication |
 | System One | `POST /v1/systemone` | Native routes only; Bearer authentication; text and inline images; see the [System One contract](system-one.md) |
+| OpenAI Images | `POST /v1/images/generations` | Native routes only; Bearer authentication; charged by the image; see [images](images.md) |
 | OpenAI Realtime | WebSocket `/v1/realtime` | Realtime routes only; Bearer authentication; see [realtime sessions](realtime.md) |
 | Liveness | `GET /healthz` | Unauthenticated; returns `{"status":"ok"}` |
 | Readiness | `GET /readyz` | Backend/discovery readiness; 503 when unavailable |

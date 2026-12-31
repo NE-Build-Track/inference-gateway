@@ -44,12 +44,13 @@ class Principal:
         return scope in self.scopes or "admin" in self.scopes
 
 
-Unit = Literal["token", "minute"]
+Unit = Literal["token", "minute", "image"]
 
 
 @dataclass(frozen=True)
 class Price:
-    """A model's retail rate: by tokens, or with `per_minute` by the time a session is open."""
+    """A model's retail rate: by tokens, by the image, or with `per_minute` by the time a session
+    is open."""
 
     version: str
     model: str
@@ -58,14 +59,28 @@ class Price:
     output_per_million: Decimal
     cached_input_per_million: Decimal | None = None
     per_minute: Decimal | None = None
+    per_image: Decimal | None = None
 
     @classmethod
     def by_minute(cls, version: str, model: str, currency: str, rate: Decimal) -> "Price":
         return cls(version, model, currency, Decimal(0), Decimal(0), None, rate)
 
+    @classmethod
+    def by_image(cls, version: str, model: str, currency: str, rate: Decimal) -> "Price":
+        return cls(version, model, currency, Decimal(0), Decimal(0), None, None, rate)
+
     @property
     def unit(self) -> Unit:
+        if self.per_image is not None:
+            return "image"
         return "token" if self.per_minute is None else "minute"
+
+    def charge_images(self, images: int) -> Decimal:
+        if self.per_image is None or images < 0:
+            raise ValueError("Images need an image price and a count")
+        with localcontext() as context:
+            context.prec = 50
+            return (images * self.per_image).quantize(QUANTUM, rounding=ROUND_HALF_EVEN)
 
     def charge_time(self, seconds: int) -> Decimal:
         if self.per_minute is None or seconds < 0:
@@ -90,6 +105,7 @@ class Price:
             self.output_per_million,
             self.cached_input_per_million or self.input_per_million,
             self.per_minute or Decimal(0),
+            self.per_image or Decimal(0),
         ):
             if not rate.is_finite() or rate < 0 or rate > Decimal("1000000000"):
                 raise ValueError("Invalid retail rate")
@@ -97,6 +113,8 @@ class Price:
     def charge(self, usage: Finished) -> Decimal:
         if self.per_minute is not None:
             raise ValueError("A minute price doesn't charge tokens")
+        if self.per_image is not None:
+            raise ValueError("An image price doesn't charge tokens")
         if (
             usage.input_tokens < 0
             or usage.output_tokens < 0

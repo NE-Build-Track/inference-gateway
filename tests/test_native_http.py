@@ -20,6 +20,7 @@ BODIES = {
     "responses": {"model": "m", "store": False, "input": "hi"},
     "messages": {"model": "m", "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]},
     "systemone": {"model": "m", "state": "s", "questions": {"q": {"type": "noul"}}},
+    "image_generations": {"model": "m", "prompt": "A quay", "n": 2, "size": "1024x1024"},
 }
 
 USAGES = {
@@ -29,7 +30,9 @@ USAGES = {
     "systemone": {"input_tokens": 5, "output_tokens": 3},
 }
 # System One has its own contract and rejects streaming and images; see test_system_one.py.
-GENERATION = [endpoint for endpoint in PATHS if endpoint != "systemone"]
+# System One has its own contract and rejects images; see test_system_one.py. Images have no token
+# usage and are charged by the image; see test_images.py.
+TEXT = [endpoint for endpoint in PATHS if endpoint not in {"systemone", "image_generations"}]
 
 
 def setup(endpoint, reply, tmp_path=None, capacity=1, **gateway):
@@ -56,7 +59,11 @@ def setup(endpoint, reply, tmp_path=None, capacity=1, **gateway):
         ledger = SQLiteLedger(str(tmp_path / "retail.db"))
         uid = ledger.create_user("Alice")
         _, secret = ledger.create_key(uid, "test", frozenset({"inference", "reports"}))
-        ledger.set_price(Price("v1", "m", "usd", Decimal("1"), Decimal("2")))
+        ledger.set_price(
+            Price.by_image("v1", "m", "usd", Decimal("0.02"))
+            if endpoint == "image_generations"
+            else Price("v1", "m", "usd", Decimal("1"), Decimal("2"))
+        )
     config = Settings(
         backend="livepeer",
         accounting_db=str(tmp_path / "retail.db") if tmp_path else None,
@@ -76,10 +83,18 @@ def setup(endpoint, reply, tmp_path=None, capacity=1, **gateway):
 
 @pytest.mark.parametrize("endpoint", list(PATHS))
 async def test_native_http_keeps_bytes_and_accounts(endpoint, tmp_path):
-    raw_response = json.dumps(
-        {"id": "native", "status": "completed", "usage": USAGES[endpoint], "future": "untouched"},
-        indent=2,
-    ).encode()
+    drawn = {"created": 1, "data": [{"b64_json": "aA=="}, {"b64_json": "bg=="}]}
+    answer = (
+        {**drawn, "future": "untouched"}
+        if endpoint == "image_generations"
+        else {
+            "id": "native",
+            "status": "completed",
+            "usage": USAGES[endpoint],
+            "future": "untouched",
+        }
+    )
+    raw_response = json.dumps(answer, indent=2).encode()
     reply = Reply(
         content_type="application/json",
         chunks=(raw_response[:10], raw_response[10:]),
@@ -109,10 +124,14 @@ async def test_native_http_keeps_bytes_and_accounts(endpoint, tmp_path):
         "anthropic-beta": "future-beta",
         "accept": "*/*",
     }
-    assert len(engine.jobs.usage_reports) == 1
+    assert len(engine.jobs.usage_reports) == (0 if endpoint == "image_generations" else 1)
     row = ledger.rows(ledger.authenticate(secret), 0, time.time() + 1)[0]
-    assert (row["input_tokens"], row["output_tokens"]) == (5, 3)
-    assert row["retail_amount"] == "0.000011000"
+    if endpoint == "image_generations":
+        assert row["images"] == 2 and row["input_tokens"] is None
+        assert row["retail_amount"] == "0.040000000"
+    else:
+        assert (row["input_tokens"], row["output_tokens"]) == (5, 3)
+        assert row["retail_amount"] == "0.000011000"
     with ledger.connection() as db:
         assert db.execute("SELECT job_id FROM requests WHERE id=?", (row["id"],)).fetchone()[0]
 
@@ -443,7 +462,7 @@ async def test_asgi_disconnect_closes_native_stream_without_fabricated_events():
     assert len([m for m in sent if m["type"] == "http.response.body"]) == 1
 
 
-@pytest.mark.parametrize("endpoint", GENERATION)
+@pytest.mark.parametrize("endpoint", TEXT)
 async def test_native_routes_work_through_provider_sdks(endpoint):
     from anthropic import AsyncAnthropic
     from openai import AsyncOpenAI
@@ -552,7 +571,7 @@ async def test_engine_failures_keep_timeout_and_availability_status(kind, paid, 
     assert "private backend detail" not in response.text
 
 
-@pytest.mark.parametrize("endpoint", GENERATION)
+@pytest.mark.parametrize("endpoint", TEXT)
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_native_image_input_preserves_bytes_and_accounts(endpoint, streaming, tmp_path):
     image = (

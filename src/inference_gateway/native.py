@@ -10,8 +10,9 @@ import anyio
 
 from inference_gateway.adapters.alterations import StreamUsageFilter
 from inference_gateway.adapters.native_usage import UsageObserver
+from inference_gateway.adapters.pictures import ImagesObserver
 from inference_gateway.core.backend import BackendError
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Finished, Images
 from inference_gateway.core.native import NativeBackend, NativeRequest
 
 
@@ -37,7 +38,7 @@ async def forward(
     request: NativeRequest,
     *,
     bind_job: Callable[[str, str], None],
-    record_usage: Callable[[str, Finished], None],
+    record_usage: Callable[[str, Finished | Images], None],
     record_outcome: Callable[[str, str], None],
     deadline_seconds: float = 300,
 ) -> AsyncIterator[NativeDelivery]:
@@ -51,14 +52,19 @@ async def forward(
     body = None
     iterator = None
     recorded = False
-    observer = UsageObserver(request.endpoint, request.streaming, limit=8 * 1024 * 1024)
+    observer: UsageObserver | ImagesObserver
+    if request.images is not None:
+        observer = ImagesObserver(request.images, request.answer_limit)
+    else:
+        observer = UsageObserver(request.endpoint, request.streaming, limit=request.answer_limit)
 
     def persist() -> None:
         """Record the last measurement once: at the end, or when the delivery is cut short."""
         nonlocal recorded
-        if observer.measured is not None and not recorded:
+        measured = observer.so_far() if outcome == "disconnected" else observer.measured
+        if measured is not None and not recorded:
             recorded = True
-            record_usage(request.request_id, observer.measured)
+            record_usage(request.request_id, measured)
 
     try:
         async with asyncio.timeout(deadline_seconds):

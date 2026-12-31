@@ -24,7 +24,7 @@ from inference_gateway.backends.realtime_livepeer import LivepeerRealtimeBackend
 from inference_gateway.config import LivepeerSettings, ModelRoute, Settings
 from inference_gateway.core.admission import NotAdmitted, Presented
 from inference_gateway.core.backend import BackendError, NotPermitted, QuotaExhausted
-from inference_gateway.core.models import Finished, Generate, Message, Text
+from inference_gateway.core.models import Finished, Generate, Images, Message, Text
 from inference_gateway.core.realtime import RealtimeRequest
 from inference_gateway.core.service import GenerationService
 
@@ -180,6 +180,39 @@ async def test_native_jobs_run_and_report_usage_as_the_payer():
     assert engine.jobs.requests[0][0] is BOB
     (job,) = await engine.jobs.list_jobs(BOB)
     assert job.usage.quantities["input_tokens"] == 4
+    await stream.aclose()
+
+
+async def test_an_image_job_runs_as_the_payer_and_reports_no_tokens():
+    """A picture is measured by the gateway, so the engine gets no usage report for it."""
+    settings = LivepeerSettings(
+        allocation="per_actor", routes=(ModelRoute(name="flux", app=APP, mode="native"),)
+    )
+    candidate = runner(
+        APP, metadata=runner_metadata("flux", ("image_generations",)), capacity_available=1
+    )
+    engine = FakeEngine(
+        streaming=True,
+        runners=[candidate],
+        replies={
+            (APP, "/v1/images/generations"): Reply(
+                content_type="application/json", chunks=(b'{"created":1,"data":[{"b64_json":"a"}]}')
+            )
+        },
+    )
+    backend = LivepeerNativeBackend(engine, settings)
+    request = envelope(
+        b'{"model":"flux","prompt":"A quay","n":1}',
+        path="/v1/images/generations",
+        request_id="req_i",
+        payer=payer_of(ALICE),
+    )
+    assert (request.unit, request.count, request.answered_at_once) == ("image", 1, True)
+    stream = await backend.open(request)
+    await stream.complete()
+    await backend.report_usage(request, stream.job_id, Images(1))
+    assert engine.jobs.requests[0][0] is ALICE
+    assert not engine.jobs.usage_reports
     await stream.aclose()
 
 

@@ -31,7 +31,7 @@ from inference_gateway.core.accounting import (
     next_refresh,
     plain,
 )
-from inference_gateway.core.models import Finished
+from inference_gateway.core.models import Finished, Images
 
 SCHEMA = """
 CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT NOT NULL, disabled INTEGER NOT NULL DEFAULT 0);
@@ -94,6 +94,7 @@ def _price(row: sqlite3.Row) -> Price:
         Decimal(row["output_rate"]),
         rate("cached_rate"),
         rate("per_minute"),
+        rate("per_image") if "per_image" in row.keys() else None,
     )
 
 
@@ -142,7 +143,16 @@ class SQLiteLedger:
                     PRAGMA user_version=5;
                     COMMIT;""")
                 version = 5
-            if version != 5:
+            if version == 5:
+                db.executescript("""BEGIN IMMEDIATE;
+                    ALTER TABLE prices ADD COLUMN per_image TEXT;
+                    ALTER TABLE requests ADD COLUMN images INTEGER;
+                    CREATE TRIGGER immutable_image_price BEFORE UPDATE OF per_image ON prices
+                      BEGIN SELECT RAISE(ABORT,'Price versions are immutable'); END;
+                    PRAGMA user_version=6;
+                    COMMIT;""")
+                version = 6
+            if version != 6:
                 raise ValueError("Unsupported accounting schema version")
         Path(path).chmod(0o600)
 
@@ -303,7 +313,7 @@ class SQLiteLedger:
 
         db.execute(
             "INSERT INTO prices(version,model,currency,input_rate,output_rate,active,cached_rate,"
-            "unit,per_minute) VALUES (?,?,?,?,?,1,?,?,?)",
+            "unit,per_minute,per_image) VALUES (?,?,?,?,?,1,?,?,?,?)",
             (
                 price.version,
                 price.model,
@@ -313,6 +323,7 @@ class SQLiteLedger:
                 text(price.cached_input_per_million),
                 price.unit,
                 text(price.per_minute),
+                text(price.per_image),
             ),
         )
 
@@ -329,6 +340,11 @@ class SQLiteLedger:
         protocol: str,
         unit: Unit = "token",
     ) -> None:
+        """Admits a request against its model's active price of this unit.
+
+        The unit decides which price answers, so a model with a price by the image is not charged
+        for tokens and one priced by tokens is not charged for images.
+        """
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             price = db.execute(
@@ -355,7 +371,10 @@ class SQLiteLedger:
                 ),
             )
 
-    def record_usage(self, request_id: str, usage: Finished) -> None:
+    def record_usage(self, request_id: str, usage: Finished | Images) -> None:
+        if isinstance(usage, Images):
+            self.record_images(request_id, usage)
+            return
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
@@ -442,6 +461,43 @@ class SQLiteLedger:
                     now,
                     request_id,
                 ),
+            )
+
+    def record_images(self, request_id: str, used: Images) -> None:
+        """Charges images once, for the number that arrived. A repeat of the same count is nothing;
+        a different one for an already charged request is an explicit adjustment's business."""
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT p.* FROM requests r JOIN prices p ON p.version=r.price_version "
+                "WHERE r.id=?",
+                (request_id,),
+            ).fetchone()
+            if not row:
+                raise ValueError("Unknown request")
+            charged = db.execute(
+                "SELECT amount FROM entries WHERE request_id=? AND kind='charge'", (request_id,)
+            ).fetchone()
+            if charged is not None:
+                if Decimal(charged["amount"]) != _price(row).charge_images(used.count):
+                    raise ValueError("Conflicting image count; use an explicit adjustment")
+                return
+            price = _price(row)
+            db.execute(
+                "INSERT INTO entries VALUES (?,?,?,?,?,?,?)",
+                (
+                    "charge_" + request_id,
+                    request_id,
+                    "charge",
+                    plain(price.charge_images(used.count)),
+                    price.currency,
+                    "images made",
+                    time.time(),
+                ),
+            )
+            db.execute(
+                "UPDATE requests SET images=?,billing_status='charged',updated=? WHERE id=?",
+                (used.count, time.time(), request_id),
             )
 
     def adjustment(self, request_id: str, amount: Decimal, reason: str, operation_id: str) -> None:
@@ -550,7 +606,7 @@ class SQLiteLedger:
             if value.status == "none":
                 db.execute(
                     "UPDATE requests SET billing_status='not_billable' WHERE id=? AND "
-                    "input_tokens IS NULL AND seconds IS NULL",
+                    "input_tokens IS NULL AND seconds IS NULL AND images IS NULL",
                     (request_id,),
                 )
 

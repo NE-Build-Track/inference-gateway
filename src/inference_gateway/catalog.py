@@ -28,18 +28,29 @@ class CatalogPrice(BaseModel):
     cached_input_per_million: Decimal | None = Field(default=None, ge=0)
     output_per_million: Decimal | None = Field(default=None, ge=0)
     per_minute: Decimal | None = Field(default=None, ge=0)
+    per_image: Decimal | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def one_unit(self) -> "CatalogPrice":
         tokens = (self.input_per_million, self.output_per_million)
-        if self.per_minute is None:
+        if self.per_image is not None:
+            if (*tokens, self.cached_input_per_million, self.per_minute) != (
+                None,
+                None,
+                None,
+                None,
+            ):
+                raise ValueError("per_image replaces every other rate")
+        elif self.per_minute is None:
             if None in tokens:
                 raise ValueError("give input_per_million and output_per_million, or per_minute")
-        elif (*tokens, self.cached_input_per_million) != (None, None, None):
+        elif (*tokens, self.cached_input_per_million, self.per_image) != (None, None, None, None):
             raise ValueError("per_minute replaces the token rates")
         return self
 
     def of(self, model: str) -> Price:
+        if self.per_image is not None:
+            return Price.by_image(self.version, model, self.currency.lower(), self.per_image)
         if self.per_minute is not None:
             return Price.by_minute(self.version, model, self.currency.lower(), self.per_minute)
         assert self.input_per_million is not None and self.output_per_million is not None
@@ -87,7 +98,9 @@ def load_catalog(path: str) -> Catalog:
         except ValueError as exc:
             raise CatalogError(f"{where}: {exc}") from None
         if price is not None:
-            if (price.unit == "minute") != (route.mode == "realtime"):
+            if price.unit == "image":
+                pass  # An image price belongs to a native route; the gateway never translates it.
+            elif (price.unit == "minute") != (route.mode == "realtime"):
                 raise CatalogError(
                     f"{where}: a realtime model is priced per_minute, and any other by tokens"
                 )

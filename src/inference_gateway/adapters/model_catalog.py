@@ -16,6 +16,12 @@ FAMILY_ENDPOINTS: Mapping[Family, tuple[str, ...]] = {
 # The gateway translates validated routes to these. Nothing translates decisions.
 TRANSLATED_ENDPOINTS = frozenset({"chat_completions", "responses", "messages"})
 
+# Endpoints a model may serve alone: its price is in another unit, so it is listed only when it has
+# that price, and only for the SDK that can call it. Maps endpoint to its price unit.
+OPENAI_ALONE: Mapping[str, str] = {
+    "image_generations": "image",
+}
+
 # Matches the catalog's `created: 0`: the date is unknown, not 1970.
 UNKNOWN_DATE = "1970-01-01"
 

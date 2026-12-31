@@ -13,6 +13,7 @@ from inference_gateway.adapters.alterations import (
     with_stream_usage,
     without_storage,
 )
+from inference_gateway.adapters.pictures import images_asked
 from inference_gateway.adapters.runner_metadata import PROFILES
 from inference_gateway.core.native import NativeRequest, StreamUsage
 from inference_gateway.core.payer import Payer
@@ -91,6 +92,7 @@ def envelope(
     if endpoint is None or len(body) > max_bytes:
         raise InvalidNativeRequest("Unsupported endpoint or oversized request")
     stream_usage: StreamUsage = "deliver"
+    images: int | None = None
     try:
         sent = text = body.decode("utf-8")
         data = json.loads(
@@ -114,6 +116,9 @@ def envelope(
                 raise ValueError()
             if "images" in data and not _inline_images(data["images"]):
                 raise ValueError()
+        if endpoint == "image_generations":
+            images = images_asked(data)
+            streaming = False  # Images arrive together, when all are finished.
         if endpoint == "chat_completions" and streaming:
             text, stream_usage = with_stream_usage(data, text, alterations, metered=metered)
         text = without_storage(endpoint, data, text, alterations)
@@ -138,5 +143,15 @@ def envelope(
     # Dropped: a job goes to the entry's own path, and `anthropic-beta`, which is forwarded, is what
     # names the features.
     return NativeRequest(
-        request_id, model, endpoint, path, b"", forwarded, body, streaming, stream_usage, payer
+        request_id,
+        model,
+        endpoint,
+        path,
+        b"",
+        forwarded,
+        body,
+        streaming,
+        stream_usage,
+        payer,
+        images=images,
     )
